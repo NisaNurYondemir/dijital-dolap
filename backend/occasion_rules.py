@@ -14,6 +14,7 @@ from typing import Iterable, Optional
 
 from category_utils import normalize_category
 from occasion_types import OCCASION_TYPE_LABELS, OCCASION_TYPES
+from taxonomy import ACCESSORY_SUBTYPES, SHOE_SUBTYPES
 
 ALLOWED = 1.0
 SOFT = 0.45
@@ -21,33 +22,32 @@ BLOCKED = 0.0
 
 # Gerçek aksesuarlar: kombin skoruna 0,3 ağırlıkla girer. Ayakkabılar
 # burada değil; onlar kombin için işlevsel parçadır ve tam ağırlık alır.
-ACCESSORY_CATEGORIES = {
-    "sapka", "sal", "atki", "bere", "kemer", "canta", "taki", "gozluk",
-}
+# Taksonomideki aksesuar alt türleri (+ eski adlar atki/taki/gozluk).
+ACCESSORY_CATEGORIES = ACCESSORY_SUBTYPES
 ACCESSORY_WEIGHT = 0.3
 
 # Etkinlik tipine göre hiç önerilmeyecek kategoriler.
 OCCASION_BLOCKED: dict[str, set[str]] = {
     "formal": {
-        "esofman", "sweatshirt", "hoodie", "kapusonlu",
+        "esofman", "esofmanust", "sweatshirt", "hoodie", "kapusonlu",
         "sort", "tayt", "atlet", "iccamasir", "iccamasiri",
         "terlik", "pijama", "gecelik", "mayo",
     },
     "sport": {
-        "topuklu", "sandalet", "terlik", "cizme", "blazer", "takimelbise",
+        "ayakkabi", "loafer", "topuklu", "sandalet", "terlik", "cizme", "blazer", "takimelbise",
         "sal", "taki", "gomlek", "bluz", "jean", "kot", "pantolon",
         "elbise", "tulum", "kemer", "iccamasir", "iccamasiri",
         "pijama", "gecelik", "mayo",
     },
     "work": {
-        "esofman", "sort", "tayt", "atlet", "iccamasir", "iccamasiri",
+        "esofman", "esofmanust", "sort", "tayt", "atlet", "iccamasir", "iccamasiri",
         "terlik", "pijama", "gecelik", "mayo",
     },
     "casual": {
         "iccamasir", "iccamasiri", "pijama", "gecelik", "mayo",
     },
     "romantic": {
-        "esofman", "atlet", "iccamasir", "iccamasiri",
+        "esofman", "esofmanust", "atlet", "iccamasir", "iccamasiri",
         "terlik", "pijama", "gecelik", "mayo",
     },
 }
@@ -78,11 +78,16 @@ OCCASION_SOFT: dict[str, set[str]] = {
 FORMAL_ANCHORS = {
     "gomlek", "bluz", "kazak", "ceket", "blazer", "elbise", "tulum",
     "takimelbise", "etek", "yelek", "topuklu", "bot", "body",
+    "loafer", "kaban", "trenckot",
 }
 
 
 def _normalized_tokens(items: Iterable) -> list[str]:
     return [normalize_category(getattr(item, "category", "")) for item in items]
+
+
+def _is_shoe(item, name: str) -> bool:
+    return name in SHOE_SUBTYPES or getattr(item, "main_category", None) == "ayakkabi"
 
 
 def item_occasion_fit(category: str, occasion_type: Optional[str]) -> float:
@@ -116,6 +121,12 @@ def outfit_occasion_fit(items: Iterable, occasion_type: Optional[str]) -> float:
 
     names = _normalized_tokens(item_list)
     scores = [item_occasion_fit(n, occasion_type) for n in names]
+    if occasion_type == "sport":
+        # Sporda ayakkabı yuvasındaki parça sneaker değilse yumuşak ceza.
+        scores = [
+            min(score, SOFT) if _is_shoe(it, n) and n != "sneaker" else score
+            for it, n, score in zip(item_list, names, scores)
+        ]
     if any(score == BLOCKED for score in scores):
         return BLOCKED
     if occasion_type == "formal" and not any(

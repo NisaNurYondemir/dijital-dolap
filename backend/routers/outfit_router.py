@@ -21,7 +21,7 @@ from schemas.outfit import (
 )
 from schemas.wear import WearOut
 from suggestion import (
-    ItemHistory, PairHistory, WeatherContext, group_of, suggest_outfits,
+    ItemHistory, PairHistory, WeatherContext, group_of_item, suggest_outfits,
 )
 from style_profile import (
     StyleItem,
@@ -352,9 +352,9 @@ def suggest(
             if signals.occasion_wear_count or signals.occasion_outfit_count
         }
         related = [item for item in all_clothes if item.id in related_ids]
-        has_top = any(group_of(item.category) == "ust" for item in related)
-        has_bottom = any(group_of(item.category) == "alt" for item in related)
-        has_dress = any(group_of(item.category) == "elbise" for item in related)
+        has_top = any(group_of_item(item) == "ust" for item in related)
+        has_bottom = any(group_of_item(item) == "alt" for item in related)
+        has_dress = any(group_of_item(item) == "elbise" for item in related)
         if (has_top and has_bottom) or has_dress:
             clothes = related
 

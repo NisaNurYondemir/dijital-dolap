@@ -79,3 +79,23 @@ def test_soft_penalty_lowers_occasion_score_and_adds_reason():
     assert result[0].occasion_score < 1.0
     joined = " | ".join(result[0].reasons)
     assert "için uygun parçalar" in joined
+
+
+def test_tracksuit_top_and_bottom_form_sport_outfit():
+    # Eşofman üstü "ust", eşofman altı "alt" yuvasına düşer.
+    clothes = [
+        item("esofmanust", sat=0, light=20),
+        item("esofman", sat=0, light=20),
+        item("sneaker", sat=0, light=95),
+    ]
+    result = suggest_outfits(clothes, occasion_type="sport", rng=rng())
+    assert result
+    assert {"esofmanust", "esofman"} <= categories(result[0])
+
+
+def test_tracksuit_top_not_suggested_for_work():
+    clothes = [
+        item("esofmanust", sat=0, light=20),
+        item("pantolon", sat=0, light=20),
+    ]
+    assert suggest_outfits(clothes, occasion_type="work", rng=rng()) == []

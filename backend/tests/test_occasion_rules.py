@@ -58,3 +58,44 @@ def test_sport_outfit_with_heels_is_invalid():
 def test_unknown_occasion_type_is_permissive():
     assert item_occasion_fit("esofman", None) == ALLOWED
     assert outfit_occasion_fit([item("esofman")], None) == 1.0
+
+
+def test_tracksuit_top_blocked_for_dressy_occasions():
+    for occasion in ("formal", "work", "romantic"):
+        assert item_occasion_fit("esofmanust", occasion) == BLOCKED
+    assert item_occasion_fit("esofmanust", "sport") == ALLOWED
+    assert item_occasion_fit("esofmanust", "casual") == ALLOWED
+
+
+def test_sandals_stay_soft_for_formal():
+    # Kullanıcı kararı: sandalet resmi etkinlikte yasak değil, yumuşak ceza.
+    assert item_occasion_fit("sandalet", "formal") == SOFT
+
+
+def test_sport_blocks_dress_shoes_and_loafers():
+    assert item_occasion_fit("ayakkabi", "sport") == BLOCKED
+    assert item_occasion_fit("loafer", "sport") == BLOCKED
+
+
+def test_new_formal_anchors():
+    for anchor in ("loafer", "kaban", "trenckot"):
+        assert outfit_occasion_fit(
+            [item("tshirt"), item("pantolon"), item(anchor)], "formal"
+        ) > 0
+
+
+def test_sport_outfit_penalizes_non_sneaker_shoes():
+    with_sneaker = outfit_occasion_fit(
+        [item("tshirt"), item("esofman"), item("sneaker")], "sport"
+    )
+    with_boots = outfit_occasion_fit(
+        [item("tshirt"), item("esofman"), item("bot")], "sport"
+    )
+    assert with_sneaker == 1.0
+    assert 0 < with_boots < with_sneaker
+
+
+def test_sport_penalty_uses_main_category_for_unknown_shoes():
+    shoe = SimpleNamespace(category="kosu ayakkabisi", main_category="ayakkabi")
+    fit = outfit_occasion_fit([item("tshirt"), item("esofman"), shoe], "sport")
+    assert 0 < fit < 1

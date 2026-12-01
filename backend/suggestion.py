@@ -16,40 +16,50 @@ from category_utils import normalize_category
 from color_engine import ItemProfile, evaluate_outfit
 from occasion_rules import is_blocked, occasion_label, outfit_occasion_fit
 from style_profile import StyleWeights, hue_bucket, style_affinity
+from taxonomy import (
+    ACCESSORY_SUBTYPES, FALLBACK_MAIN, SHOE_SUBTYPES, SUBTYPES, is_valid_main, main_of,
+)
 
 MAX_PER_GROUP = 40   # her gruptan en fazla bu kadar parça değerlendirilir
 
 # Aksesuar kategorileri: desen kuralında ana parçalarla aynı sertliğe tabi
-# değildir (şapka/atkı/çanta deseni çizgili tişörtle giyilebilir).
-# Not: bunlar CATEGORY_GROUPS'a eklenmez; kombin üretiminde ana parça olmazlar.
-ACCESSORY_CATEGORIES = {
-    "sapka", "sal", "atki", "bere", "kemer", "canta", "taki", "gozluk",
-    "ayakkabi", "sneaker", "bot", "cizme", "sandalet", "terlik", "topuklu",
+# değildir (şapka/atkı/çanta deseni çizgili tişörtle giyilebilir). Ayakkabılar
+# da desen kuralında aksesuar sayılır. Taksonomiden türetilir.
+ACCESSORY_CATEGORIES = ACCESSORY_SUBTYPES | SHOE_SUBTYPES
+
+# Ana kategori -> kombin yuvası. aksesuar/ic/diger kombinde ana parça olmaz.
+SLOT_OF_MAIN = {
+    "ust": "ust",
+    "alt": "alt",
+    "tek": "elbise",
+    "dis": "dis",
+    "ayakkabi": "ayakkabi",
 }
 
-# Kategori adı -> grup eşlemesi (normalize edilmiş adlar: küçük harf, Türkçe
-# karakter ve - _ boşluk yok). Kendi kategorilerini buraya ekleyebilirsin.
-CATEGORY_GROUPS = {
-    "ust": {"tshirt", "tisort", "gomlek", "bluz", "kazak", "sweatshirt",
-            "polo", "atlet", "body", "top", "hoodie", "kapusonlu"},
-    "alt": {"pantolon", "jean", "kot", "etek", "sort", "tayt", "esofman"},
-    "elbise": {"elbise", "tulum", "dress", "takimelbise"},
-    "dis": {"ceket", "mont", "kaban", "hirka", "blazer", "trenckot", "yelek"},
-    "ayakkabi": {"ayakkabi", "sneaker", "bot", "cizme", "sandalet",
-                 "terlik", "topuklu"},
-}
+# Geriye dönük: yuva -> o yuvaya düşen (normalize edilmiş) alt tür adları.
+CATEGORY_GROUPS: dict[str, set[str]] = {slot: set() for slot in SLOT_OF_MAIN.values()}
+for _key in SUBTYPES:
+    _slot = SLOT_OF_MAIN.get(main_of(_key))
+    if _slot:
+        CATEGORY_GROUPS[_slot].add(normalize_category(_key))
 
 def normalize(text: str) -> str:
     """Geriye dönük uyumluluk için ortak normalizasyonu kullanır."""
     return normalize_category(text)
 
 
-def group_of(category: str) -> Optional[str]:
-    name = normalize(category)
-    for group, names in CATEGORY_GROUPS.items():
-        if name in names:
-            return group
-    return None
+def group_of(category: str, main_category: Optional[str] = None) -> Optional[str]:
+    """Parçanın kombin yuvası (ust/alt/elbise/dis/ayakkabi) ya da None.
+
+    Kayıtlı ana kategori (main_category) varsa o kullanılır; yoksa alt türden
+    taksonomi ile hesaplanır. Böylece eşofman altı "alt", eşofman üstü "ust" olur.
+    """
+    main = main_category if is_valid_main(main_category) and main_category != FALLBACK_MAIN         else main_of(category)
+    return SLOT_OF_MAIN.get(main)
+
+
+def group_of_item(item) -> Optional[str]:
+    return group_of(item.category, getattr(item, "main_category", None))
 
 
 @dataclass
@@ -123,7 +133,11 @@ class Suggestion:
 def scope_of(item) -> str:
     """Parçanın desen kuralındaki rolü: gövde mi aksesuar mı?"""
     name = normalize(item.category)
-    return "accessory" if name in ACCESSORY_CATEGORIES else "body"
+    if name in ACCESSORY_CATEGORIES:
+        return "accessory"
+    if getattr(item, "main_category", None) in ("aksesuar", "ayakkabi"):
+        return "accessory"
+    return "body"
 
 
 def _profiles(items) -> list[ItemProfile]:
@@ -347,7 +361,7 @@ def suggest_outfits(
     for item in clothes:
         if not _is_candidate(item, season, occasion_type):
             continue
-        group = group_of(item.category)
+        group = group_of_item(item)
         if group:
             groups[group].append(item)
 

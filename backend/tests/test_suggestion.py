@@ -72,3 +72,25 @@ def test_unknown_category_is_ignored():
 def test_limit():
     clothes = [item("tshirt", hue=h) for h in (0, 60, 120)] + [item("pantolon")]
     assert len(suggest_outfits(clothes, limit=2, rng=rng())) == 2
+
+def test_group_of_uses_taxonomy_for_tracksuits():
+    assert group_of("esofman") == "alt"
+    assert group_of("esofmanust") == "ust"
+    assert group_of("mont") == "dis"
+    assert group_of("tulum") == "elbise"
+    assert group_of("corap") is None
+    assert group_of("kemer") is None
+
+
+def test_group_of_prefers_stored_main_category():
+    # Taksonomide olmayan alt tür, kayıtlı ana kategoriyle doğru yuvaya düşer.
+    assert group_of("kimono", "dis") == "dis"
+    assert group_of("kimono") is None
+    # 'diger' veya geçersiz değer: taksonomiye geri dönülür.
+    assert group_of("jean", "diger") == "alt"
+    assert group_of("jean", "uydurma") == "alt"
+
+
+def test_accessory_categories_include_shoes():
+    from suggestion import ACCESSORY_CATEGORIES
+    assert {"sapka", "kemer", "sneaker", "ayakkabi", "loafer"} <= ACCESSORY_CATEGORIES
