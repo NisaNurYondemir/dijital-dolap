@@ -31,12 +31,46 @@ class CategoryCandidate {
   double get percent => probability <= 1 ? probability * 100 : probability;
 }
 
+/// CLIP'in önerdiği bir ana kategori adayı (alt tür olasılıklarının toplamı).
+class MainCandidate {
+  final String mainCategory;
+  final double probability;
+
+  const MainCandidate({required this.mainCategory, required this.probability});
+
+  factory MainCandidate.fromJson(dynamic json) {
+    if (json is Map) {
+      final main = json['main_category'] ?? json['category'] ?? '';
+      final prob = json['probability'] ?? 0;
+      return MainCandidate(
+        mainCategory: main.toString(),
+        probability: (prob as num).toDouble(),
+      );
+    }
+    if (json is List && json.length >= 2) {
+      return MainCandidate(
+        mainCategory: json[0].toString(),
+        probability: (json[1] as num).toDouble(),
+      );
+    }
+    return const MainCandidate(mainCategory: '', probability: 0);
+  }
+
+  double get percent => probability <= 1 ? probability * 100 : probability;
+}
+
 /// POST /clothes/analyze yanıtı (kayıt açmadan yapılan analiz).
 class AnalysisResult {
   final String tempImage;
   final String previewPath;
   final String category;
+  /// Seçilen ana kategorinin içinden CLIP'in en olası alt türleri.
   final List<CategoryCandidate> candidates;
+  /// Ana kategori (eski backend göndermezse null).
+  final String? mainCategory;
+  final List<MainCandidate> mainCandidates;
+  /// Seçilen alt türün olasılığı (0-1).
+  final double? categoryConfidence;
   final String season;
   final double? hue;
   final double? saturation;
@@ -53,6 +87,9 @@ class AnalysisResult {
     required this.previewPath,
     required this.category,
     required this.candidates,
+    this.mainCategory,
+    this.mainCandidates = const [],
+    this.categoryConfidence,
     required this.season,
     this.hue,
     this.saturation,
@@ -67,6 +104,7 @@ class AnalysisResult {
 
   factory AnalysisResult.fromJson(Map<String, dynamic> json) {
     final rawCandidates = json['category_candidates'];
+    final rawMains = json['main_candidates'];
     return AnalysisResult(
       tempImage: json['temp_image'] as String,
       previewPath: json['preview_path'] as String,
@@ -74,6 +112,11 @@ class AnalysisResult {
       candidates: rawCandidates is List
           ? rawCandidates.map(CategoryCandidate.fromJson).toList()
           : const [],
+      mainCategory: json['main_category'] as String?,
+      mainCandidates: rawMains is List
+          ? rawMains.map(MainCandidate.fromJson).toList()
+          : const [],
+      categoryConfidence: (json['category_confidence'] as num?)?.toDouble(),
       season: json['season'] as String,
       hue: (json['hue'] as num?)?.toDouble(),
       saturation: (json['saturation'] as num?)?.toDouble(),

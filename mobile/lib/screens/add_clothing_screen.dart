@@ -26,6 +26,7 @@ class _AddClothingScreenState extends State<AddClothingScreen> {
   bool _analyzing = false;
   bool _saving = false;
 
+  String _mainCategory = 'ust';
   String _category = 'tshirt';
   String _season = 'tum';
   String? _pattern;
@@ -80,6 +81,12 @@ class _AddClothingScreenState extends State<AddClothingScreen> {
         _category = kCategoryLabels.containsKey(result.category)
             ? result.category
             : 'tshirt';
+        final main = result.mainCategory;
+        _mainCategory = main != null &&
+                kMainCategories.containsKey(main) &&
+                subtypesOf(main).contains(_category)
+            ? main
+            : mainOf(_category);
         _season = kSeasonLabels.containsKey(result.season) ? result.season : 'tum';
         _colorNameCtrl.text = result.colorName ?? '';
         _pattern = result.pattern;
@@ -116,6 +123,7 @@ class _AddClothingScreenState extends State<AddClothingScreen> {
     final created = await provider.createFromAnalysis(
       analysis: analysis,
       category: _category,
+      mainCategory: _mainCategory,
       season: _season,
       colorName: _colorNameCtrl.text.trim().isEmpty
           ? null
@@ -168,44 +176,84 @@ class _AddClothingScreenState extends State<AddClothingScreen> {
     );
   }
 
+  /// Ana kategori değişince alt tür, o kategorideki ilk CLIP adayına
+  /// (yoksa ilk alt türe) geçer.
+  void _selectMain(String main, AnalysisResult analysis) {
+    final subtypes = subtypesOf(main);
+    if (subtypes.isEmpty) return;
+    String next = subtypes.first;
+    for (final c in analysis.candidates) {
+      if (subtypes.contains(c.category)) {
+        next = c.category;
+        break;
+      }
+    }
+    setState(() {
+      _mainCategory = main;
+      _category = next;
+    });
+  }
+
+  List<Widget> _buildCategoryPicker(AnalysisResult analysis) {
+    final mainPercent = {
+      for (final m in analysis.mainCandidates) m.mainCategory: m.percent,
+    };
+    final subtypes = subtypesOf(_mainCategory);
+    // CLIP'in aday alt türleri önde (yüzdesiyle), kalanlar tanım sırasıyla.
+    final candidatePercent = <String, double>{
+      for (final c in analysis.candidates)
+        if (subtypes.contains(c.category)) c.category: c.percent,
+    };
+    final ordered = [
+      ...candidatePercent.keys,
+      ...subtypes.where((s) => !candidatePercent.containsKey(s)),
+    ];
+    final textTheme = Theme.of(context).textTheme;
+    return [
+      Text('Ana kategori', style: textTheme.titleSmall),
+      const SizedBox(height: 8),
+      Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        children: [
+          for (final e in kMainCategories.entries)
+            if (subtypesOf(e.key).isNotEmpty)
+              ChoiceChip(
+                label: Text(mainPercent[e.key] != null
+                    ? '${e.value} %${mainPercent[e.key]!.toStringAsFixed(0)}'
+                    : e.value),
+                selected: _mainCategory == e.key,
+                onSelected: (_) => _selectMain(e.key, analysis),
+              ),
+        ],
+      ),
+      const SizedBox(height: 16),
+      Text('Tür', style: textTheme.titleSmall),
+      const SizedBox(height: 8),
+      Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        children: [
+          for (final s in ordered)
+            ChoiceChip(
+              avatar: candidatePercent.containsKey(s)
+                  ? const Icon(Icons.auto_awesome, size: 16)
+                  : null,
+              label: Text(candidatePercent[s] != null
+                  ? '${categoryLabel(s)} %${candidatePercent[s]!.toStringAsFixed(0)}'
+                  : categoryLabel(s)),
+              selected: _category == s,
+              onSelected: (_) => setState(() => _category = s),
+            ),
+        ],
+      ),
+    ];
+  }
+
   List<Widget> _buildForm(AnalysisResult analysis) {
     final color = analysis.color;
     return [
-      Text('Kıyafet türü', style: Theme.of(context).textTheme.titleSmall),
-      const SizedBox(height: 8),
-      if (analysis.candidates.isNotEmpty)
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            for (final c in analysis.candidates)
-              if (c.category.isNotEmpty)
-                ChoiceChip(
-                  label: Text(
-                    '${categoryLabel(c.category)} %${c.percent.toStringAsFixed(0)}',
-                  ),
-                  selected: _category == c.category,
-                  onSelected: kCategoryLabels.containsKey(c.category)
-                      ? (_) => setState(() => _category = c.category)
-                      : null,
-                ),
-          ],
-        ),
-      const SizedBox(height: 12),
-      DropdownButtonFormField<String>(
-        key: ValueKey(_category),
-        initialValue: _category,
-        decoration: const InputDecoration(
-          labelText: 'Tür',
-          border: OutlineInputBorder(),
-          prefixIcon: Icon(Icons.checkroom_outlined),
-        ),
-        items: [
-          for (final e in kCategoryLabels.entries)
-            DropdownMenuItem(value: e.key, child: Text(e.value)),
-        ],
-        onChanged: (v) => setState(() => _category = v ?? _category),
-      ),
+      ..._buildCategoryPicker(analysis),
       const SizedBox(height: 20),
       DropdownButtonFormField<String>(
         key: ValueKey(_season),

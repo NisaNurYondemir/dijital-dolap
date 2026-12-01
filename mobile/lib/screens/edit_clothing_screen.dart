@@ -18,6 +18,7 @@ class EditClothingScreen extends StatefulWidget {
 
 class _EditClothingScreenState extends State<EditClothingScreen> {
   late final TextEditingController _colorNameCtrl;
+  late String _mainCategory;
   late String _category;
   late String _season;
   String? _pattern;
@@ -37,6 +38,7 @@ class _EditClothingScreenState extends State<EditClothingScreen> {
     final i = widget.item;
     _colorNameCtrl = TextEditingController(text: i.colorName ?? '');
     _category = i.category;
+    _mainCategory = i.effectiveMainCategory;
     _season = i.season;
     _pattern = i.pattern;
     _patternScale = i.patternScale;
@@ -66,6 +68,18 @@ class _EditClothingScreenState extends State<EditClothingScreen> {
     ];
   }
 
+  /// Ana kategori değişince alt tür o kategorinin ilk alt türüne geçer
+  /// (mevcut alt tür zaten o kategorideyse korunur).
+  void _selectMain(String main) {
+    final subtypes = subtypesOf(main);
+    setState(() {
+      _mainCategory = main;
+      if (subtypes.isNotEmpty && !subtypes.contains(_category)) {
+        _category = subtypes.first;
+      }
+    });
+  }
+
   Future<void> _save() async {
     final provider = context.read<ClothingProvider>();
     final messenger = ScaffoldMessenger.of(context);
@@ -76,8 +90,13 @@ class _EditClothingScreenState extends State<EditClothingScreen> {
     final patternChanged = _pattern != widget.item.pattern ||
         _patternScale != widget.item.patternScale;
 
+    final categoryChanged = _category != widget.item.category ||
+        _mainCategory != widget.item.effectiveMainCategory;
+
     final updated = await provider.updateItem(widget.item.id, {
       'category': _category,
+      'main_category': _mainCategory,
+      if (categoryChanged) 'category_source': 'manual',
       'season': _season,
       'color_name': name.isEmpty ? null : name,
       'pattern': _pattern,
@@ -181,14 +200,37 @@ class _EditClothingScreenState extends State<EditClothingScreen> {
           ),
           const SizedBox(height: 24),
           DropdownButtonFormField<String>(
-            key: ValueKey('cat_$_category'),
+            key: ValueKey('main_$_mainCategory'),
+            initialValue: _mainCategory,
+            decoration: const InputDecoration(
+              labelText: 'Ana kategori',
+              border: OutlineInputBorder(),
+              prefixIcon: Icon(Icons.category_outlined),
+            ),
+            items: _menuItems(
+              {
+                for (final e in kMainCategories.entries)
+                  if (subtypesOf(e.key).isNotEmpty) e.key: e.value,
+              },
+              _mainCategory,
+              mainCategoryLabel(_mainCategory),
+            ),
+            onChanged: _busy ? null : (v) => _selectMain(v ?? _mainCategory),
+          ),
+          const SizedBox(height: 20),
+          DropdownButtonFormField<String>(
+            key: ValueKey('cat_${_mainCategory}_$_category'),
             initialValue: _category,
             decoration: const InputDecoration(
               labelText: 'Tür',
               border: OutlineInputBorder(),
               prefixIcon: Icon(Icons.checkroom_outlined),
             ),
-            items: _menuItems(kCategoryLabels, _category, categoryLabel(_category)),
+            items: _menuItems(
+              {for (final s in subtypesOf(_mainCategory)) s: categoryLabel(s)},
+              _category,
+              categoryLabel(_category),
+            ),
             onChanged: _busy
                 ? null
                 : (v) => setState(() => _category = v ?? _category),

@@ -82,6 +82,7 @@ class ClothingProvider extends ChangeNotifier {
   Future<ClothingItem?> createFromAnalysis({
     required AnalysisResult analysis,
     required String category,
+    String? mainCategory,
     required String season,
     String? colorName,
     String? pattern,
@@ -97,8 +98,21 @@ class ClothingProvider extends ChangeNotifier {
       final effectiveScale = patternScale ?? analysis.patternScale;
       final manual = (pattern != null && pattern != analysis.pattern) ||
           (patternScale != null && patternScale != analysis.patternScale);
+      // Kullanıcı CLIP önerisini değiştirmediyse kaynak 'clip', değiştirdiyse 'manual'.
+      final clipChoice = category == analysis.category &&
+          (mainCategory == null || mainCategory == analysis.mainCategory);
+      double? confidence = clipChoice ? analysis.categoryConfidence : null;
+      if (confidence == null) {
+        for (final c in analysis.candidates) {
+          if (c.category == category) confidence = c.probability;
+        }
+      }
+      if (confidence != null && confidence > 1) confidence = confidence / 100;
       final item = await _repo.create({
         'category': category,
+        'main_category': ?mainCategory,
+        'category_source': clipChoice ? 'clip' : 'manual',
+        'category_confidence': ?confidence,
         'season': season,
         'color_name': colorName,
         'hue': analysis.hue,

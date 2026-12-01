@@ -1,11 +1,14 @@
 import 'package:flutter/material.dart';
 
+import 'clothing_categories.dart';
 import 'palette_color.dart';
 
 class ClothingItem {
   final int id;                    // backend int
   final int userId;
-  final String category;           // backend string (ör. "tshirt", "pantolon")
+  final String category;           // alt tür anahtarı (ör. "tshirt", "pantolon")
+  final String? mainCategory;      // ana kategori (ör. "ust", "alt"); eski kayıtta null olabilir
+  final String? categorySource;    // clip | manual
   final String season;             // "yaz", "kis", "ilkbahar", "sonbahar", "tum"
   final double? hue;               // 0-360
   final double? saturation;        // 0-100
@@ -27,6 +30,8 @@ class ClothingItem {
     required this.id,
     required this.userId,
     required this.category,
+    this.mainCategory,
+    this.categorySource,
     required this.season,
     this.hue,
     this.saturation,
@@ -51,6 +56,8 @@ class ClothingItem {
       id: json['id'] as int,
       userId: json['user_id'] as int,
       category: json['category'] as String,
+      mainCategory: json['main_category'] as String?,
+      categorySource: json['category_source'] as String?,
       season: json['season'] as String,
       hue: (json['hue'] as num?)?.toDouble(),
       saturation: (json['saturation'] as num?)?.toDouble(),
@@ -86,6 +93,13 @@ class ClothingItem {
       (saturation! / 100).clamp(0, 1),
       (lightness! / 100).clamp(0, 1),
     ).toColor();
+  }
+
+  /// Kayıtlı ana kategori yoksa alt türden hesaplanır.
+  String get effectiveMainCategory {
+    final stored = mainCategory;
+    if (stored != null && stored.isNotEmpty && stored != 'diger') return stored;
+    return mainOf(category);
   }
 
   bool get isWearable => !isDirty && (!needsIroning || isIroned);
