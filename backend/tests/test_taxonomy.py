@@ -85,3 +85,14 @@ def test_hierarchical_prediction_sums_main_probabilities():
     assert result["category"] == "tshirt"
     assert result["category_confidence"] == 0.25
     assert [c for c, _ in result["category_candidates"]] == ["tshirt", "kazak"]
+
+
+def test_resolve_main_category():
+    # Tanınan alt türde sunucu hesabı geçerli; istemci değeri yok sayılır.
+    assert taxonomy.resolve_main_category("jean", "ust") == "alt"
+    assert taxonomy.resolve_main_category("esofmanust") == "ust"
+    # Tanınmayan alt tür: geçerli istemci değeri saklanır.
+    assert taxonomy.resolve_main_category("kimono", "dis") == "dis"
+    # Tanınmayan alt tür + geçersiz/eksik istemci değeri: diger.
+    assert taxonomy.resolve_main_category("kimono", "uzay") == "diger"
+    assert taxonomy.resolve_main_category("kimono") == "diger"

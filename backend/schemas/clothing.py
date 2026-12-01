@@ -8,6 +8,8 @@ PatternType = Literal[
     "geometrik", "hayvan", "baskili", "diger", "bilinmiyor",
 ]
 PatternScale = Literal["ince", "orta", "iri", "bilinmiyor"]
+MainCategory = Literal["ust", "dis", "alt", "tek", "ayakkabi", "aksesuar", "ic", "diger"]
+CategorySource = Literal["clip", "manual"]
 
 
 class PaletteColor(BaseModel):
@@ -22,6 +24,9 @@ class PaletteColor(BaseModel):
 
 class ClothingCreate(BaseModel):
     category: str = Field(min_length=1, max_length=50)
+    main_category: Optional[MainCategory] = None
+    category_source: Optional[CategorySource] = None
+    category_confidence: Optional[float] = Field(default=None, ge=0, le=1)
     season: Season
     hue: Optional[float] = Field(default=None, ge=0, le=360)
     saturation: Optional[float] = Field(default=None, ge=0, le=100)
@@ -40,6 +45,9 @@ class ClothingCreate(BaseModel):
 
 class ClothingUpdate(BaseModel):
     category: Optional[str] = Field(default=None, min_length=1, max_length=50)
+    main_category: Optional[MainCategory] = None
+    category_source: Optional[CategorySource] = None
+    category_confidence: Optional[float] = Field(default=None, ge=0, le=1)
     season: Optional[Season] = None
     hue: Optional[float] = Field(default=None, ge=0, le=360)
     saturation: Optional[float] = Field(default=None, ge=0, le=100)
@@ -68,6 +76,9 @@ class ClothingOut(BaseModel):
     id: int
     user_id: int
     category: str
+    main_category: Optional[str] = None
+    category_source: Optional[str] = None
+    category_confidence: Optional[float] = None
     season: str
     hue: Optional[float]
     saturation: Optional[float]

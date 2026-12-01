@@ -11,7 +11,12 @@ class Clothing(Base):
     user_id     = Column(Integer, ForeignKey("users.id"), nullable=False)
 
     # Kategori
-    category    = Column(String, nullable=False)   # "tshirt", "pantolon", "elbise" vb.
+    # Alt tür anahtarı ("tshirt", "jean", "takim elbise" ...; bkz. taxonomy.py)
+    category    = Column(String, nullable=False)
+    # Ana kategori ("ust", "alt", "dis", "tek", "ayakkabi", "aksesuar", "ic", "diger")
+    main_category = Column(String, nullable=False, index=True)
+    category_source = Column(String, nullable=True)       # clip | manual
+    category_confidence = Column(Float, nullable=True)    # CLIP alt tür olasılığı (0-1)
     season      = Column(String, nullable=False)   # "yaz", "kis", "ilkbahar", "sonbahar", "tum"
 
     # Renk (HSL) - baskın renk

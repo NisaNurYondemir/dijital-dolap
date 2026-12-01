@@ -14,14 +14,13 @@ from sqlalchemy.orm import Session
 
 from analysis import color_name, suggest_season
 from auth import get_current_user, get_db
-from clip_category import (
-    image_features, predict_category, top_categories_from_features,
-)
+from clip_category import image_features, predict_hierarchical
 from image_processing import process_clothing_image
 from models.clothing import Clothing
 from models.user import User
 from pattern import predict_pattern_from_features
 from schemas.clothing import ClothingCreate, ClothingOut, ClothingUpdate, WashRequest
+from taxonomy import resolve_main_category
 logger = logging.getLogger(__name__)
 
 # Çalıştırma klasöründen bağımsız: backend/uploads
@@ -128,7 +127,7 @@ def analyze_clothing_image(
         flat = _flatten_on_white(result.image_bytes)
         # Görsel yalnızca bir kez kodlanır; kategori ve desen aynı vektörü kullanır.
         features = image_features(flat)
-        top = top_categories_from_features(features, k=3)
+        hier = predict_hierarchical(features, k=3)
         pattern = predict_pattern_from_features(features, flat)
     except Exception:
         logger.exception("Analiz hatası")
@@ -141,15 +140,23 @@ def analyze_clothing_image(
     hue = color.hue if color else None
     saturation = color.saturation if color else None
     lightness = color.lightness if color else None
-    category = top[0][0]
+    category = hier["category"]
     palette = [p.as_dict() for p in result.palette]
 
     response = {
         "temp_image": filename,
         "preview_path": f"uploads/tmp/{filename}",
+        "main_category": hier["main_category"],
+        "main_candidates": [
+            {"main_category": m, "probability": round(p, 3)}
+            for m, p in hier["main_candidates"]
+        ],
         "category": category,
+        "category_confidence": round(hier["category_confidence"], 3),
+        # Seçilen ana kategorinin içinden en olası alt türler
         "category_candidates": [
-            {"category": c, "probability": round(p, 3)} for c, p in top
+            {"category": c, "probability": round(p, 3)}
+            for c, p in hier["category_candidates"]
         ],
         "season": suggest_season(category),
         "hue": hue,
@@ -187,6 +194,7 @@ def create_clothing(
                     "pattern_source", "pattern_confidence"):
             if data.get(key) is None and side.get(key) is not None:
                 data[key] = side[key]
+    data["main_category"] = resolve_main_category(data["category"], data.get("main_category"))
     image_path = _claim_tmp_image(req.temp_image, current_user) if req.temp_image else None
 
     item = Clothing(user_id=current_user.id, image_path=image_path, **data)
@@ -219,17 +227,26 @@ def predict_clothing_category(
     with open(item.image_path, "rb") as f:
         image_bytes = f.read()
 
-    category = predict_category(image_bytes)
+    hier = predict_hierarchical(image_features(image_bytes), k=3)
 
-    item.category = category
+    item.category = hier["category"]
+    item.main_category = hier["main_category"]
+    item.category_source = "clip"
+    item.category_confidence = round(hier["category_confidence"], 3)
     db.commit()
     db.refresh(item)
-    return {"id": item.id, "category": item.category}
+    return {
+        "id": item.id,
+        "category": item.category,
+        "main_category": item.main_category,
+        "category_confidence": item.category_confidence,
+    }
 
 
 @router.get("/")
 def list_clothes(
     category: Optional[str] = Query(None),
+    main_category: Optional[str] = Query(None),
     season: Optional[str] = Query(None),
     is_dirty: Optional[bool] = Query(None),
     needs_ironing: Optional[bool] = Query(None),
@@ -241,6 +258,8 @@ def list_clothes(
 
     if category is not None:
         q = q.filter(Clothing.category == category)
+    if main_category is not None:
+        q = q.filter(Clothing.main_category == main_category)
     if season is not None:
         q = q.filter(Clothing.season == season)
     if is_dirty is not None:
@@ -275,6 +294,11 @@ def update_clothing(
         if value is None and field in REQUIRED_FIELDS:
             raise HTTPException(422, f"'{field}' alanı boş bırakılamaz")
         setattr(item, field, value)
+
+    if "category" in changes or "main_category" in changes:
+        item.main_category = resolve_main_category(
+            item.category, changes.get("main_category", item.main_category)
+        )
 
     # Manuel temiz işaretleme = yıkandı sayılır: giyilme sayacı sıfırlanır
     if changes.get("is_dirty") is False:

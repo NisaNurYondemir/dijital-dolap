@@ -188,3 +188,16 @@ def hierarchical_prediction(subtypes: list[str], probs: list[float], k: int = 3)
         "category_confidence": inside[0][1],
         "category_candidates": inside[:k],
     }
+
+
+def resolve_main_category(category: str, requested: Optional[str] = None) -> str:
+    """Kayıt için ana kategori: sunucuda alt türden hesaplanır.
+
+    Alt tür taksonomide tanınmıyorsa ('diger') ve istemci geçerli bir ana
+    kategori gönderdiyse o saklanır; böylece serbest yazılmış bir alt tür de
+    doğru gruba girer. Tanınan alt türde istemcinin değeri yok sayılır.
+    """
+    main = main_of(category)
+    if main == FALLBACK_MAIN and requested and is_valid_main(requested):
+        return requested
+    return main
