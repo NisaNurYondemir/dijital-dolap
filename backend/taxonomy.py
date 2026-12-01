@@ -160,3 +160,31 @@ DATASET_MAP: dict[str, tuple[str, set[str]]] = {
     "shoes": ("ayakkabi", set(subtypes_of("ayakkabi"))),
     "hat": ("aksesuar", {"sapka", "bere"}),
 }
+
+
+def hierarchical_prediction(subtypes: list[str], probs: list[float], k: int = 3) -> dict:
+    """Alt tür olasılıklarından iki seviyeli tahmin (model gerektirmez).
+
+    Ana kategori olasılığı = o ana kategorideki alt türlerin olasılık toplamı.
+    Alt tür = seçilen ana kategorinin içindeki en olası alt tür.
+    Dönüş: {main_category, main_candidates (ilk 3), category,
+    category_confidence, category_candidates (seçilen ana içinden ilk k)}.
+    """
+    main_scores: dict[str, float] = {}
+    for key, p in zip(subtypes, probs):
+        main = main_of(key)
+        main_scores[main] = main_scores.get(main, 0.0) + float(p)
+    mains = sorted(main_scores.items(), key=lambda kv: kv[1], reverse=True)
+    best_main = mains[0][0]
+    inside = sorted(
+        ((key, float(p)) for key, p in zip(subtypes, probs) if main_of(key) == best_main),
+        key=lambda kv: kv[1],
+        reverse=True,
+    )
+    return {
+        "main_category": best_main,
+        "main_candidates": mains[:3],
+        "category": inside[0][0],
+        "category_confidence": inside[0][1],
+        "category_candidates": inside[:k],
+    }

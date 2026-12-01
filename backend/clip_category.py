@@ -6,7 +6,10 @@ yerine her anahtar İngilizce karşılıklarına ve birden çok prompt şablonun
 (prompt ensembling) eşlenir. Metin özellikleri bir kez hesaplanıp önbelleğe
 alınır; böylece her istekte yeniden hesaplanmaz.
 
-Dışa açık arayüz değişmedi: CATEGORIES, predict_top_categories, predict_category.
+Kategoriler iki seviyelidir (bkz. taxonomy.py): `predict_hierarchical` önce
+ana kategoriyi (alt tür olasılıklarının toplamı) seçer, ardından o ana
+kategorinin içinden alt türü seçer. Eski arayüz (CATEGORIES,
+predict_top_categories, predict_category) çalışmaya devam eder.
 """
 import io
 
@@ -14,45 +17,18 @@ import clip
 import torch
 from PIL import Image
 
+from taxonomy import SUBTYPES, hierarchical_prediction
+
 # Model bir kez yüklenir
 device = "cuda" if torch.cuda.is_available() else "cpu"
 model, preprocess = clip.load("ViT-B/32", device=device)
 model.eval()
 
-# Uygulama/veritabanı kategori anahtarları (değişmemeli; DB ve Flutter bu
-# anahtarları kullanır).
-CATEGORIES = [
-    "tshirt", "gomlek", "kazak", "hoodie", "ceket", "mont",
-    "pantolon", "sort", "etek", "elbise", "takim elbise",
-    "ic camasir", "corap", "ayakkabi", "bot", "sandalet",
-    "kemer", "sapka", "canta", "sal",
-]
-
-# Kategori anahtarı -> CLIP'in anladığı doğal İngilizce karşılıklar.
-# (Eski sürümde "a photo of a takim elbise" gibi anlamsız promptlar vardı.)
-ENGLISH_LABELS = {
-    "tshirt": ["t-shirt", "tee shirt"],
-    "gomlek": ["dress shirt", "button-up shirt"],
-    "kazak": ["sweater", "knitted jumper"],
-    "hoodie": ["hoodie", "hooded sweatshirt"],
-    "ceket": ["jacket", "blazer"],
-    "mont": ["winter coat", "down jacket"],
-    "pantolon": ["trousers", "pants"],
-    "sort": ["shorts"],
-    "etek": ["skirt"],
-    "elbise": ["dress"],
-    "takim elbise": ["suit"],
-    "ic camasir": ["underwear", "lingerie"],
-    "corap": ["socks"],
-    "ayakkabi": ["shoes", "sneakers"],
-    "bot": ["boots"],
-    "sandalet": ["sandals"],
-    "kemer": ["belt"],
-    "sapka": ["hat", "cap"],
-    "canta": ["bag", "handbag"],
-    "sal": ["scarf", "shawl"],
-}
-
+# Uygulama/veritabanı alt tür anahtarları ve CLIP'in anladığı İngilizce
+# karşılıklar taksonomiden (tek kaynak) üretilir. Anahtarlar DB ve Flutter ile
+# aynıdır ("takim elbise" gibi boşluklu yazımlar korunur).
+CATEGORIES = list(SUBTYPES.keys())
+ENGLISH_LABELS = {key: english for key, (_, _, english) in SUBTYPES.items()}
 # Prompt şablonları: {} yerine İngilizce karşılık gelir.
 PROMPT_TEMPLATES = [
     "a photo of a {}",
@@ -118,7 +94,7 @@ def image_features(image_bytes: bytes) -> torch.Tensor:
 
 
 def probabilities(image_bytes: bytes):
-    """Görsel için 20 kategoriye ait olasılık vektörü döner (numpy array)."""
+    """Görsel için tüm alt türlere ait olasılık vektörü döner (numpy array)."""
     feat = image_features(image_bytes)
     with torch.no_grad():
         logits = CLIP_LOGIT_SCALE * feat @ _get_text_features().T
@@ -142,3 +118,23 @@ def predict_top_categories(image_bytes: bytes, k: int = 3) -> list[tuple[str, fl
 
 def predict_category(image_bytes: bytes) -> str:
     return predict_top_categories(image_bytes, k=1)[0][0]
+
+
+def _subtype_probs(feat: torch.Tensor) -> torch.Tensor:
+    with torch.no_grad():
+        logits = CLIP_LOGIT_SCALE * feat @ _get_text_features().T
+        return logits.softmax(dim=-1)[0]
+
+
+def hierarchical_from_probs(probs, k: int = 3) -> dict:
+    """Alt tür olasılık vektöründen (CATEGORIES sırasıyla) iki seviyeli tahmin."""
+    return hierarchical_prediction(CATEGORIES, [float(p) for p in probs], k=k)
+
+def predict_hierarchical(feat: torch.Tensor, k: int = 3) -> dict:
+    """Önceden çıkarılmış görsel özelliğinden ana kategori + alt tür tahmini.
+
+    Dönüş: {main_category, main_candidates: [(ana, olasılık)] (ilk 3),
+    category (alt tür), category_confidence, category_candidates: seçilen
+    ana kategorinin içinden ilk k (alt tür, olasılık)}.
+    """
+    return hierarchical_from_probs(_subtype_probs(feat).cpu().tolist(), k=k)

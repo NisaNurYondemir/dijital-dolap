@@ -70,3 +70,18 @@ def test_dataset_map_covers_all_classes():
 def test_normalized_keys_are_unique():
     normalized = [normalize_category(k) for k in taxonomy.SUBTYPES]
     assert len(normalized) == len(set(normalized))
+
+
+def test_hierarchical_prediction_sums_main_probabilities():
+    # Tek başına en olası alt tür "ceket" (dis) olsa da üst giyim alt
+    # türlerinin toplamı daha yüksek: ana kategori "ust" seçilmeli.
+    subtypes = ["ceket", "tshirt", "kazak", "hoodie", "jean"]
+    probs = [0.30, 0.25, 0.20, 0.15, 0.10]
+    result = taxonomy.hierarchical_prediction(subtypes, probs, k=2)
+    assert result["main_category"] == "ust"
+    assert result["main_candidates"][0][0] == "ust"
+    assert abs(result["main_candidates"][0][1] - 0.60) < 1e-9
+    assert [m for m, _ in result["main_candidates"]] == ["ust", "dis", "alt"]
+    assert result["category"] == "tshirt"
+    assert result["category_confidence"] == 0.25
+    assert [c for c, _ in result["category_candidates"]] == ["tshirt", "kazak"]

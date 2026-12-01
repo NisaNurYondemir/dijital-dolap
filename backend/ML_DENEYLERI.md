@@ -353,3 +353,109 @@ etkilemez.
   `image_bytes` verilmezse yalnızca tam görünüm kullanılır.
 - Mevcut kayıtlardaki `diger` etiketi geçerlidir; manuel düzenlemede seçilebilir.
 - Kategori (CLIP) yolu değişmedi; 134 test geçer.
+
+## 13. İki seviyeli taksonomi: ana kategori + alt tür
+
+### Neden
+
+Düz 20 kategoride CLIP "uzun kollu tişört"ü kazaktan, "mont"u ceketten
+ayırmaya çalışırken hata yapıyordu. Öneri motoru ve etkinlik kuralları için
+asıl önemli olan ise parçanın **rolü** (üst / alt / dış / tek parça /
+ayakkabı ...). Bu yüzden kategori iki seviyeye ayrıldı:
+
+- `backend/taxonomy.py` tek kaynaktır: 8 ana kategori (`ust`, `dis`, `alt`,
+  `tek`, `ayakkabi`, `aksesuar`, `ic`, `diger`) ve 41 alt tür
+  (Türkçe etiket + CLIP için İngilizce karşılıklar).
+- `clothes.category` alt tür anahtarı olarak kalır (eski kayıtlar geçerli);
+  yeni `main_category` alanı eklenir.
+- `clip_category.predict_hierarchical`: ana kategori olasılığı = o ana
+  kategorideki alt türlerin softmax olasılıklarının **toplamı**; alt tür,
+  seçilen ana kategorinin içindeki en olası alt türdür. Prompt şablonları ve
+  ensemble değişmedi.
+
+### Ölçüm
+
+```bash
+python eval_clip.py ../datasets/clothing-dataset-small --split test --legacy
+```
+
+Ayrım klasör adından alınır; veri setinin CSV'sindeki split sütunu okunmaz.
+Veri seti sınıfları alt türlerden kaba olduğundan iki ölçü raporlanır:
+**ana kategori** doğruluğu ve **sınıf uyumu** (tahmin edilen alt tür o sınıfın
+kabul kümesinde mi; `taxonomy.DATASET_MAP`).
+
+#### Genel (test, 372 görsel)
+
+| Ölçü | Sonuç |
+|---|---|
+| Ana kategori top-1 | **%95,2 (354/372)** |
+| Ana kategori top-2 | %99,2 (369/372) |
+| Sınıf uyumu (alt tür top-1) | %86,3 (321/372) |
+| Sınıf uyumu (seçilen ana içinde ilk 3) | %94,1 (350/372) |
+
+#### Eski yöntemle karşılaştırma (aynı görseller, ana kategoriye indirgenmiş top-1)
+
+| Yöntem | Ana kategori top-1 |
+|---|---|
+| Eski (20 kategori, tek ve karışık dilli prompt) | %61,3 (228/372) |
+| Yeni ensemble, düz argmax alt tür → ana | %94,1 (350/372) |
+| **Yeni ensemble, hiyerarşik (olasılık toplamı)** | **%95,2 (354/372)** |
+
+Olasılıkları ana kategoride toplamak düz argmax'a göre +1,1 puan getirdi
+(ör. "sweatshirt %20 + kazak %18" toplamı tek başına "ceket %25"i geçer).
+
+#### Sınıf bazında
+
+| Sınıf | Ana | n | Ana top-1 | Ana top-2 | Sınıf uyumu | Eski ana top-1 |
+|---|---|---|---|---|---|---|
+| dress | tek | 15 | %66,7 | %80,0 | %66,7 | %0,0 |
+| hat | aksesuar | 12 | %91,7 | %100 | %91,7 | %8,3 |
+| longsleeve | ust | 72 | %88,9 | %100 | %73,6 | %100 |
+| outwear | dis | 38 | %92,1 | %100 | %92,1 | %18,4 |
+| pants | alt | 42 | %100 | %100 | %100 | %61,9 |
+| shirt | ust | 26 | %100 | %100 | %100 | %100 |
+| shoes | ayakkabi | 73 | %100 | %100 | %100 | %26,0 |
+| shorts | alt | 30 | %100 | %100 | %83,3 | %63,3 |
+| skirt | alt | 12 | %91,7 | %100 | %66,7 | %50,0 |
+| t-shirt | ust | 52 | %100 | %100 | %73,1 | %100 |
+
+#### Ana kategori karışıklık matrisi (satır: doğru, sütun: tahmin)
+
+| | ust | dis | alt | tek | ayakkabi | aksesuar |
+|---|---|---|---|---|---|---|
+| ust | 142 | 8 | 0 | 0 | 0 | 0 |
+| dis | 3 | 35 | 0 | 0 | 0 | 0 |
+| alt | 1 | 0 | 83 | 0 | 0 | 0 |
+| tek | 5 | 0 | 0 | 10 | 0 | 0 |
+| ayakkabi | 0 | 0 | 0 | 0 | 73 | 0 |
+| aksesuar | 0 | 1 | 0 | 0 | 0 | 11 |
+
+#### Alt tür dağılımı (kontrol amaçlı)
+
+| Sınıf | Tahmin edilen alt türler |
+|---|---|
+| dress | elbise 10, atlet 4, bluz 1 |
+| hat | sapka 8, bere 3, kaban 1 |
+| longsleeve | uzunkollu 22, kazak 19, sweatshirt 9, bluz 5, ceket 4, esofmanust 3, gomlek 3, hirka 3, tshirt 2, trenckot 1, polo 1 |
+| outwear | mont 17, ceket 12, yelek 5, esofmanust 2, hoodie 1, trenckot 1 |
+| pants | pantolon 19, esofman 13, tayt 5, jean 5 |
+| shirt | gomlek 24, bluz 2 |
+| shoes | loafer 22, sandalet 17, terlik 14, sneaker 10, ayakkabi 8, bot 2 |
+| shorts | sort 25, esofman 2, pantolon 2, jean 1 |
+| skirt | etek 8, sort 1, atlet 1, jean 1, pantolon 1 |
+| t-shirt | tshirt 30, uzunkollu 11, polo 5, atlet 3, bluz 2, kazak 1 |
+
+### Yorum ve sınırlar
+
+- Ana kategori neredeyse çözülmüş durumda; kalan hataların çoğu
+  `longsleeve → dis` (8) ve `dress → ust` (5; askılı elbiseler "atlet"e kayıyor).
+- Eski yöntemin `longsleeve`/`t-shirt`/`shirt` sınıflarında %100 alması
+  yanıltıcıdır: eski listede üst giyim ağırlıklıydı ve çoğu görseli "üst"e
+  atıyordu (ayakkabılarda %26, dış giyimde %18).
+- **Ayakkabı alt türü bu veri setiyle ölçülemiyor**: "shoes" sınıfı tüm
+  ayakkabıları kabul eder. Dağılım (loafer 22, sandalet 17, terlik 14) ürün
+  fotoğraflarındaki ayakkabılar için şüpheli derecede dağınık; spor kuralı
+  sneaker'a dayandığı için kullanıcı düzeltmesi (category_source=manual)
+  önemli. Ayakkabı alt türleri için etiketli küçük bir set gerekir.
+- `pants` içinde esofman 13 tahmini de dikkat çekici; eşofman altı/pantolon
+  ayrımı da etiketli veriyle ayrıca ölçülmeli.
