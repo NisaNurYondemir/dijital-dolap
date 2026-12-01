@@ -1,0 +1,72 @@
+import occasion_rules
+import suggestion
+import taxonomy
+from category_utils import normalize_category
+
+
+def _known(name: str) -> bool:
+    return taxonomy.main_of(name) != taxonomy.FALLBACK_MAIN
+
+
+def test_every_subtype_has_valid_main():
+    for key, (main, label, english) in taxonomy.SUBTYPES.items():
+        assert main in taxonomy.MAIN_CATEGORIES, key
+        assert main != taxonomy.FALLBACK_MAIN, key
+        assert label
+        assert english
+
+
+def test_main_of_normalizes_and_falls_back():
+    assert taxonomy.main_of("T-Shirt") == "ust"
+    assert taxonomy.main_of("Takım Elbise") == "tek"
+    assert taxonomy.main_of("ic camasir") == "ic"
+    assert taxonomy.main_of("esofman") == "alt"
+    assert taxonomy.main_of("esofmanust") == "ust"
+    assert taxonomy.main_of("tisort") == "ust"  # eski ad
+    assert taxonomy.main_of("uzay giysisi") == "diger"
+    assert taxonomy.main_of("") == "diger"
+
+
+def test_subtypes_of_and_labels():
+    assert "jean" in taxonomy.subtypes_of("alt")
+    assert taxonomy.subtypes_of("diger") == []
+    assert taxonomy.label_of("ust") == "Üst giyim"
+    assert taxonomy.label_of("esofman") == "Eşofman altı"
+    assert taxonomy.label_of("ayakkabi") == "Ayakkabı"  # ana kategori önce
+
+
+def test_accessory_subtypes():
+    assert {"sapka", "bere", "sal", "kemer", "canta"} <= taxonomy.ACCESSORY_SUBTYPES
+    assert {"atki", "taki", "gozluk"} <= taxonomy.ACCESSORY_SUBTYPES
+
+
+def test_occasion_rule_names_are_in_taxonomy():
+    tables = [
+        *occasion_rules.OCCASION_BLOCKED.values(),
+        *occasion_rules.OCCASION_SOFT.values(),
+        occasion_rules.FORMAL_ANCHORS,
+        occasion_rules.ACCESSORY_CATEGORIES,
+    ]
+    for table in tables:
+        for name in table:
+            assert _known(name), name
+
+
+def test_suggestion_names_are_in_taxonomy():
+    for name in suggestion.ACCESSORY_CATEGORIES:
+        assert _known(name), name
+
+
+def test_dataset_map_covers_all_classes():
+    classes = {"t-shirt", "longsleeve", "shirt", "outwear", "pants",
+               "shorts", "skirt", "dress", "shoes", "hat"}
+    assert classes <= set(taxonomy.DATASET_MAP)
+    for cls, (main, accepted) in taxonomy.DATASET_MAP.items():
+        assert main in taxonomy.MAIN_CATEGORIES, cls
+        assert accepted, cls
+        assert accepted <= set(taxonomy.subtypes_of(main)), cls
+
+
+def test_normalized_keys_are_unique():
+    normalized = [normalize_category(k) for k in taxonomy.SUBTYPES]
+    assert len(normalized) == len(set(normalized))

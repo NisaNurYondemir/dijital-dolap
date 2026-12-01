@@ -1,0 +1,162 @@
+"""İki seviyeli kıyafet taksonomisi (tek kaynak).
+
+`clothes.category` alanı ALT TÜR anahtarını tutar ("tshirt", "jean",
+"takim elbise" ...). Her alt tür tek bir ANA kategoriye bağlıdır
+("ust", "alt", "dis" ...). CLIP etiketleri, öneri grupları, etkinlik
+kuralları ve Flutter listeleri bu dosyadan türetilir.
+
+Anahtar yazımları veritabanındaki eski kayıtlarla aynı tutulur
+("takim elbise", "ic camasir" boşluklu). Eşleme her zaman
+`normalize_category` ile yapılır; böylece "T-Shirt", "tshirt" ve
+"Takım Elbise" doğru alt türe bağlanır.
+"""
+from typing import Optional
+
+from category_utils import normalize_category
+
+# Ana kategoriler (sıra: arayüzde gösterim sırası).
+MAIN_CATEGORIES: dict[str, str] = {
+    "ust": "Üst giyim",
+    "dis": "Dış giyim",
+    "alt": "Alt giyim",
+    "tek": "Tek parça",
+    "ayakkabi": "Ayakkabı",
+    "aksesuar": "Aksesuar",
+    "ic": "İç giyim",
+    "diger": "Diğer",  # yalnızca tanınmayan adlar için
+}
+
+FALLBACK_MAIN = "diger"
+
+# alt tür anahtarı -> (ana kategori, Türkçe etiket, CLIP için İngilizce karşılıklar)
+SUBTYPES: dict[str, tuple[str, str, list[str]]] = {
+    # Üst giyim
+    "tshirt": ("ust", "Tişört", ["t-shirt", "tee shirt"]),
+    "uzunkollu": ("ust", "Uzun kollu tişört", ["long-sleeve t-shirt"]),
+    "polo": ("ust", "Polo", ["polo shirt"]),
+    "atlet": ("ust", "Atlet", ["tank top", "sleeveless undershirt"]),
+    "gomlek": ("ust", "Gömlek", ["dress shirt", "button-up shirt"]),
+    "bluz": ("ust", "Bluz", ["blouse"]),
+    "kazak": ("ust", "Kazak", ["sweater", "knitted jumper"]),
+    "sweatshirt": ("ust", "Sweatshirt", ["sweatshirt", "crewneck sweatshirt"]),
+    "hoodie": ("ust", "Kapüşonlu", ["hoodie", "hooded sweatshirt"]),
+    "esofmanust": ("ust", "Eşofman üstü", ["track jacket", "tracksuit top"]),
+    # Dış giyim
+    "ceket": ("dis", "Ceket", ["jacket"]),
+    "blazer": ("dis", "Blazer", ["blazer"]),
+    "mont": ("dis", "Mont", ["winter coat", "down jacket", "puffer jacket"]),
+    "kaban": ("dis", "Kaban", ["wool overcoat", "pea coat"]),
+    "hirka": ("dis", "Hırka", ["cardigan"]),
+    "yelek": ("dis", "Yelek", ["vest", "gilet"]),
+    "trenckot": ("dis", "Trençkot", ["trench coat"]),
+    # Alt giyim
+    "pantolon": ("alt", "Pantolon", ["trousers", "pants"]),
+    "jean": ("alt", "Jean", ["jeans", "denim pants"]),
+    "esofman": ("alt", "Eşofman altı", ["sweatpants", "track pants"]),
+    "tayt": ("alt", "Tayt", ["leggings"]),
+    "sort": ("alt", "Şort", ["shorts"]),
+    "etek": ("alt", "Etek", ["skirt"]),
+    # Tek parça
+    "elbise": ("tek", "Elbise", ["dress"]),
+    "tulum": ("tek", "Tulum", ["jumpsuit", "overalls"]),
+    "takim elbise": ("tek", "Takım elbise", ["suit"]),
+    # Ayakkabı
+    "sneaker": ("ayakkabi", "Sneaker", ["sneakers", "trainers"]),
+    "ayakkabi": ("ayakkabi", "Klasik ayakkabı", ["dress shoes", "oxford shoes"]),
+    "loafer": ("ayakkabi", "Loafer/babet", ["loafers", "ballet flats"]),
+    "topuklu": ("ayakkabi", "Topuklu", ["high heels"]),
+    "bot": ("ayakkabi", "Bot", ["ankle boots", "boots"]),
+    "cizme": ("ayakkabi", "Çizme", ["knee-high boots"]),
+    "sandalet": ("ayakkabi", "Sandalet", ["sandals"]),
+    "terlik": ("ayakkabi", "Terlik", ["slippers", "flip-flops"]),
+    # Aksesuar
+    "sapka": ("aksesuar", "Şapka", ["hat", "cap"]),
+    "bere": ("aksesuar", "Bere", ["beanie"]),
+    "sal": ("aksesuar", "Şal/atkı", ["scarf", "shawl"]),
+    "kemer": ("aksesuar", "Kemer", ["belt"]),
+    "canta": ("aksesuar", "Çanta", ["bag", "handbag"]),
+    # İç giyim
+    "ic camasir": ("ic", "İç çamaşırı", ["underwear", "lingerie"]),
+    "corap": ("ic", "Çorap", ["socks"]),
+}
+
+# Taksonomide alt tür olarak bulunmayan ama eski kayıtlarda / kurallarda
+# geçen adlar (normalize edilmiş) -> ana kategori. Bilinçli geriye dönük liste.
+LEGACY_MAIN: dict[str, str] = {
+    "tisort": "ust",
+    "top": "ust",
+    "body": "ust",
+    "kapusonlu": "ust",
+    "kot": "alt",
+    "dress": "tek",
+    "atki": "aksesuar",
+    "taki": "aksesuar",
+    "gozluk": "aksesuar",
+    "iccamasiri": "ic",
+    "pijama": "ic",
+    "gecelik": "ic",
+    "mayo": "ic",
+}
+
+# normalize edilmiş ad -> alt tür anahtarı
+_NORMALIZED: dict[str, str] = {normalize_category(k): k for k in SUBTYPES}
+
+
+def subtype_key(name: str) -> Optional[str]:
+    """Serbest yazılmış adı taksonomideki alt tür anahtarına çevirir."""
+    return _NORMALIZED.get(normalize_category(name))
+
+
+def main_of(subtype: str) -> str:
+    """Alt türün ana kategorisi; tanınmazsa 'diger'."""
+    key = subtype_key(subtype)
+    if key is not None:
+        return SUBTYPES[key][0]
+    return LEGACY_MAIN.get(normalize_category(subtype), FALLBACK_MAIN)
+
+
+def subtypes_of(main: str) -> list[str]:
+    """Ana kategorideki alt tür anahtarları (tanımlanma sırasıyla)."""
+    return [k for k, (m, _, _) in SUBTYPES.items() if m == main]
+
+
+def label_of(key: str) -> str:
+    """Alt tür veya ana kategori anahtarının Türkçe etiketi."""
+    if key in MAIN_CATEGORIES:
+        return MAIN_CATEGORIES[key]
+    sub = subtype_key(key)
+    if sub is not None:
+        return SUBTYPES[sub][1]
+    return key
+
+
+def english_labels(subtype: str) -> list[str]:
+    return SUBTYPES[subtype][2]
+
+
+def is_valid_main(main: Optional[str]) -> bool:
+    return main in MAIN_CATEGORIES
+
+
+# Aksesuar alt türleri (normalize edilmiş) + eski kural adları.
+ACCESSORY_SUBTYPES: set[str] = {
+    normalize_category(k) for k in subtypes_of("aksesuar")
+} | {"atki", "taki", "gozluk"}
+
+# Ayakkabı alt türleri (normalize edilmiş).
+SHOE_SUBTYPES: set[str] = {normalize_category(k) for k in subtypes_of("ayakkabi")}
+
+# clothing-dataset-small sınıfı -> (ana kategori, kabul edilen alt türler).
+DATASET_MAP: dict[str, tuple[str, set[str]]] = {
+    "t-shirt": ("ust", {"tshirt", "polo", "atlet"}),
+    "tshirt": ("ust", {"tshirt", "polo", "atlet"}),
+    "longsleeve": ("ust", {"uzunkollu", "kazak", "sweatshirt", "hoodie", "esofmanust"}),
+    "shirt": ("ust", {"gomlek", "bluz"}),
+    "outwear": ("dis", set(subtypes_of("dis"))),
+    "pants": ("alt", {"pantolon", "jean", "esofman", "tayt"}),
+    "shorts": ("alt", {"sort"}),
+    "skirt": ("alt", {"etek"}),
+    "dress": ("tek", {"elbise", "tulum"}),
+    "shoes": ("ayakkabi", set(subtypes_of("ayakkabi"))),
+    "hat": ("aksesuar", {"sapka", "bere"}),
+}
