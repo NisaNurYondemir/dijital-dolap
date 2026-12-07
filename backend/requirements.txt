@@ -25,11 +25,9 @@ filetype==1.2.0
 flatbuffers==25.12.19
 frozenlist==1.8.0
 fsspec==2026.9.0
-gradio==6.15.1
-gradio_client==2.5.0
+ftfy==6.3.1
 groovy==0.1.2
 h11==0.16.0
-hf-gradio==0.4.1
 hf-xet==1.6.0
 httpcore==1.0.9
 httptools==0.8.0
@@ -52,6 +50,7 @@ networkx==3.6.1
 numba==0.68.0
 numpy==2.4.6
 onnxruntime==1.30.0
+openai-clip==1.0.1
 opentelemetry-api==1.45.0
 orjson==3.12.0
 packaging==26.3
@@ -82,6 +81,7 @@ python-multipart==0.0.21
 pytz==2026.4
 PyYAML==6.0.3
 referencing==0.37.0
+regex==2026.12.6
 rembg==2.0.85
 requests==2.34.2
 rich==15.0.0
@@ -89,6 +89,7 @@ rpds-py==2026.6.3
 rsa==4.9.1
 safehttpx==0.1.7
 scikit-image==0.26.0
+scikit-learn==1.9.1
 scipy==1.17.1
 semantic-version==2.10.0
 setuptools==83.0.0
@@ -99,6 +100,8 @@ SQLAlchemy==2.1.1
 starlette==0.52.1
 tifffile==2026.3.3
 tomlkit==0.14.0
+torch==2.14.1
+torchvision==0.29.2
 tqdm==4.70.1
 typer==0.27.2
 typing_extensions==4.16.0

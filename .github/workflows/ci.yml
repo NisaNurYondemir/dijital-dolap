@@ -19,7 +19,13 @@ jobs:
           python-version: '3.12'
           cache: pip
       - name: Bağımlılıkları kur
-        run: pip install -r requirements.txt
+        # torch'u önce PyTorch'un CPU deposundan kur: PyPI'deki sürüm CUDA
+        # paketlerini de çeker (birkaç GB), CPU sürümü CI'ı hızlı tutar.
+        run: |
+          pip install torch==2.14.1 torchvision==0.29.2 --index-url https://download.pytorch.org/whl/cpu
+          pip install -r requirements.txt
+      - name: ML paketleri yükleniyor mu
+        run: python -c "import torch, torchvision, clip, sklearn; print(torch.__version__, sklearn.__version__)"
       - name: rembg model önbelleği
         uses: actions/cache@v4
         with:
