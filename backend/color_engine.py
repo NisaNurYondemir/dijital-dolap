@@ -278,12 +278,112 @@ def item_match(a: ItemProfile, b: ItemProfile) -> MatchResult:
     return MatchResult(round(score, 3), relation)
 
 
+# Çift ağırlıkları: üst-alt gibi gövde çiftleri kombinin görüntüsünü
+# belirler; ayakkabı/aksesuar çiftleri daha az. Böylece nötr bir ayakkabı,
+# birbiriyle çatışan üst ve altın ortalamasını yukarı çekemez.
+PAIR_WEIGHT_BODY = 1.0
+PAIR_WEIGHT_MIXED = 0.5
+PAIR_WEIGHT_ACCESSORY = 0.25
+
+# Kombin bütününün renk dengesi (çift skorlarına ek çarpan). Çift skorları
+# nötr parçaya hep 1.0 verdiği için tek başına çoğu kombin 1.0'da
+# toplanıyordu; denge çarpanı bu eşitlikleri açıklanabilir biçimde ayırır.
+BALANCE_ONE_ACCENT = 1.0          # nötrler + tek renk ailesi (ya da tek renk tonları)
+BALANCE_ALL_NEUTRAL = 0.97        # tamamen nötr kombin
+BALANCE_TWO_FAMILIES = 0.96       # iki renk ailesi
+BALANCE_MANY_FAMILIES = 0.88      # üç ve daha fazla renk ailesi
+# Gövde parçaları arasındaki açıklık (lightness) farkı: üst ve alt aynı
+# koyulukta olunca kombin düz görünür. Fark 0 iken çarpan CONTRAST_FLOOR,
+# CONTRAST_FULL ve üstünde 1.0 olur (arası doğrusal).
+CONTRAST_FLOOR = 0.94
+CONTRAST_FULL = 40
+FAMILY_HUE_RANGE = 30             # aynı renk ailesi sayılan hue farkı
+
+
+def _pair_weight(a: ItemProfile, b: ItemProfile) -> float:
+    body_a = a.scope in BODY_SCOPES or a.scope == "body"
+    body_b = b.scope in BODY_SCOPES or b.scope == "body"
+    if body_a and body_b:
+        return PAIR_WEIGHT_BODY
+    if body_a or body_b:
+        return PAIR_WEIGHT_MIXED
+    return PAIR_WEIGHT_ACCESSORY
+
+
+def color_families(profiles: Sequence[ItemProfile]) -> int:
+    """Kombindeki ayrı renk ailesi (kromatik hue kümesi) sayısı."""
+    centers: list[float] = []
+    for profile in profiles:
+        for color in _chromatic(profile.colors):
+            if not any(hue_difference(color.hue, c) <= FAMILY_HUE_RANGE for c in centers):
+                centers.append(color.hue)
+    return len(centers)
+
+
+def _lightness_values(profiles: Sequence[ItemProfile]) -> list[float]:
+    """Her parçanın baskın (ilk geçerli) renginin açıklığı."""
+    values = []
+    for profile in profiles:
+        valid = [c for c in profile.colors if _valid(c)]
+        if valid:
+            values.append(valid[0].lightness)
+    return values
+
+
+def contrast_factor(profiles: Sequence[ItemProfile]) -> float:
+    """Gövde parçaları arasındaki açık-koyu kontrastına göre çarpan."""
+    body = [p for p in profiles if p.scope in BODY_SCOPES or p.scope == "body"]
+    lights = _lightness_values(body)
+    if len(lights) < 2:
+        return 1.0
+    spread = min(1.0, (max(lights) - min(lights)) / CONTRAST_FULL)
+    return CONTRAST_FLOOR + (1.0 - CONTRAST_FLOOR) * spread
+
+
+def color_balance(profiles: Sequence[ItemProfile]) -> tuple[float, Optional[str]]:
+    """Kombinin renk dengesi çarpanı ve (varsa) kullanıcıya gösterilecek neden.
+
+    Renk ailesi sayısı (nötrler + tek vurgu rengi en dengelisi) ile gövde
+    parçalarının açık-koyu kontrastı çarpılır.
+    """
+    if len(profiles) < 2:
+        return 1.0, None
+    known = [p for p in profiles if any(_valid(c) for c in p.colors)]
+    if len(known) < 2:
+        return 1.0, None
+    families = color_families(known)
+    if families == 0:
+        factor, reason = BALANCE_ALL_NEUTRAL, None
+    elif families == 1:
+        factor = BALANCE_ONE_ACCENT
+        reason = (
+            "Nötr parçalar ve tek vurgu rengi"
+            if any(_has_neutral(p.colors) for p in known)
+            else "Aynı renk ailesinden tonlar"
+        )
+    elif families == 2:
+        factor, reason = BALANCE_TWO_FAMILIES, None
+    else:
+        factor, reason = BALANCE_MANY_FAMILIES, "Renk sayısı fazla"
+    contrast = contrast_factor(known)
+    if contrast >= 0.995 and reason is None:
+        reason = "Açık-koyu dengesi iyi"
+    elif contrast < 0.96 and families < 3:
+        reason = "Üst ve alt aynı koyulukta; kontrast az"
+    return factor * contrast, reason
+
+
 def outfit_color_score(profiles: Sequence[ItemProfile]) -> float:
-    """Kombindeki tüm parça çiftlerinin ortalama renk uyumu."""
+    """Kombinin renk uyumu: ağırlıklı çift ortalaması x renk dengesi."""
     if len(profiles) < 2:
         return 1.0
-    scores = [item_match(a, b).score for a, b in combinations(profiles, 2)]
-    return sum(scores) / len(scores)
+    total = 0.0
+    weights = 0.0
+    for a, b in combinations(profiles, 2):
+        w = _pair_weight(a, b)
+        total += w * item_match(a, b).score
+        weights += w
+    return (total / weights) * color_balance(profiles)[0]
 
 
 def _power_clash_ok(body: Sequence[ItemProfile]) -> bool:
@@ -361,9 +461,11 @@ def evaluate_outfit(profiles: Sequence[ItemProfile]) -> tuple[float, float, floa
     Desen cezası çarpımsaldır; böylece desenli ama uyumlu kombinler şişmez.
     """
     color = outfit_color_score(profiles)
+    _, balance_reason = color_balance(profiles)
+    color_reasons = [balance_reason] if balance_reason else []
     rule = pattern_rule(profiles)
     has_pattern_info = any(p.pattern not in ("bilinmiyor", "") for p in profiles)
     if not has_pattern_info:
-        return color, color, 1.0, []
+        return color, color, 1.0, color_reasons
     total = color * (0.75 + 0.25 * rule.score)
-    return total, color, rule.score, rule.reasons
+    return total, color, rule.score, color_reasons + rule.reasons

@@ -294,9 +294,6 @@ def _reasons(
     elif color_score >= 0.7:
         reasons.append("Renk uyumu iyi")
 
-    if pattern_reasons:
-        reasons.extend(pattern_reasons)
-
     if occasion_type:
         reasons.append(f"{occasion_label(occasion_type)} için uygun parçalar")
 
@@ -341,6 +338,11 @@ def _reasons(
             ]
             if days and min(days) >= 21:
                 reasons.append("Uzun süredir giyilmeyen parçalar")
+
+    # Renk dengesi ve desen gerekçeleri kişisel (geçmiş) nedenlerden sonra
+    # gelir; en fazla üç neden gösterildiği için kişisel olanlar öncelikli.
+    if pattern_reasons:
+        reasons.extend(pattern_reasons)
 
     if not reasons:
         reasons.append("Yeni bir kombin denemesi")
