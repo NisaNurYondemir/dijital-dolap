@@ -1,17 +1,32 @@
-# dijital_dolap
+# Dijital Dolap (mobil)
 
-A new Flutter project.
+Flutter uygulaması. Sunucu (backend) `../backend` klasöründedir.
 
-## Getting Started
+## Geliştirme
 
-This project is a starting point for a Flutter application.
+```bash
+flutter pub get
+flutter run                     # emülatör: sunucu http://10.0.2.2:8000
+flutter run --dart-define=API_BASE_URL=http://192.168.1.20:8000   # gerçek telefon, aynı Wi-Fi
+```
 
-A few resources to get you started if this is your first Flutter project:
+## Sunucu adresi
 
-- [Learn Flutter](https://docs.flutter.dev/get-started/learn-flutter)
-- [Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Flutter learning resources](https://docs.flutter.dev/reference/learning-resources)
+Adres derleme sırasında `API_BASE_URL` ile verilir (`lib/data/api_client.dart`).
+Verilmezse geliştirme adresleri kullanılır, bu yüzden **yayın derlemesinde mutlaka verin**.
+Yayında adres `https://` olmalıdır.
 
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+## Play Store derlemesi
+
+1. Yükleme anahtarını bir kere oluşturun ve güvenli yerde saklayın
+   (`android/key.properties.example` içindeki `keytool` komutu).
+2. `android/key.properties.example` dosyasını `android/key.properties` olarak kopyalayıp doldurun.
+   Bu dosya ve `.jks` git'e girmez.
+3. Sürümü `pubspec.yaml` içindeki `version:` satırından artırın (her yüklemede `+` sonrası sayı büyümeli).
+4. Derleyin:
+
+```bash
+flutter build appbundle --release --dart-define=API_BASE_URL=https://SUNUCU-ADRESI
+```
+
+Çıktı: `build/app/outputs/bundle/release/app-release.aab` (Play Console'a bu yüklenir).

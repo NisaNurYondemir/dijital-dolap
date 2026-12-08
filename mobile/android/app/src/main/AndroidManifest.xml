@@ -1,11 +1,16 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-        <uses-permission android:name="android.permission.CAMERA" />
-    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <!-- Sunucuyla (backend) konuşmak için gerekli. Release derlemede debug
+         manifest'i eklenmediği için burada da olmalı. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Kıyafet fotoğrafı çekmek için (image_picker izni kendisi ister). -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <!-- Hava durumu için şehir tespiti yeterli: yaklaşık konum. -->
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
-    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
-        <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
+    <!-- Galeri seçimi image_picker ile sistem fotoğraf seçicisinden yapılır,
+         depolama/medya izni gerekmez. READ_MEDIA_IMAGES Google Play'in
+         "Photo and Video Permissions" politikasına takılır, bu yüzden yok. -->
     <application
-        android:label="dijital_dolap"
+        android:label="Dijital Dolap"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
         <activity
