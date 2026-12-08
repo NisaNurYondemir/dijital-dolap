@@ -9,6 +9,9 @@ import 'package:dijital_dolap/models/palette_color.dart';
 import 'package:dijital_dolap/providers/clothing_provider.dart';
 import 'package:dijital_dolap/theme/app_theme.dart';
 
+/// CLIP alt tür olasılığı bunun altındaysa kullanıcıdan kontrol istenir.
+const double kLowCategoryConfidence = 0.30;
+
 class AddClothingScreen extends StatefulWidget {
   const AddClothingScreen({super.key});
 
@@ -78,15 +81,17 @@ class _AddClothingScreenState extends State<AddClothingScreen> {
       _analyzing = false;
       if (result != null) {
         _analysis = result;
-        _category = kCategoryLabels.containsKey(result.category)
-            ? result.category
-            : 'tshirt';
+        // Tanınmayan bir tür gelirse sessizce "Tişört" seçilmez; tür boş
+        // kalır ve kullanıcı seçene kadar kaydet butonu kapalı olur.
+        final known = kCategoryLabels.containsKey(result.category);
+        _category = known ? result.category : '';
         final main = result.mainCategory;
         _mainCategory = main != null &&
                 kMainCategories.containsKey(main) &&
-                subtypesOf(main).contains(_category)
+                subtypesOf(main).isNotEmpty &&
+                (!known || subtypesOf(main).contains(_category))
             ? main
-            : mainOf(_category);
+            : (known ? mainOf(_category) : 'ust');
         _season = kSeasonLabels.containsKey(result.season) ? result.season : 'tum';
         _colorNameCtrl.text = result.colorName ?? '';
         _pattern = result.pattern;
@@ -115,7 +120,7 @@ class _AddClothingScreenState extends State<AddClothingScreen> {
 
   Future<void> _save() async {
     final analysis = _analysis;
-    if (analysis == null) return;
+    if (analysis == null || _category.isEmpty) return;
 
     setState(() => _saving = true);
     final provider = context.read<ClothingProvider>();
@@ -209,7 +214,34 @@ class _AddClothingScreenState extends State<AddClothingScreen> {
       ...subtypes.where((s) => !candidatePercent.containsKey(s)),
     ];
     final textTheme = Theme.of(context).textTheme;
+    final confidence = analysis.categoryConfidence;
+    final unsure = _category.isEmpty ||
+        (confidence != null && confidence < kLowCategoryConfidence);
     return [
+      if (unsure) ...[
+        Container(
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: Colors.amber.shade50,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: Colors.amber.shade200),
+          ),
+          child: Row(
+            children: [
+              Icon(Icons.help_outline, color: Colors.amber.shade800),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  _category.isEmpty
+                      ? 'Kıyafet türünü tanıyamadım. Lütfen aşağıdan seç.'
+                      : 'Türden emin değilim. Lütfen seçimi kontrol et.',
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 16),
+      ],
       Text('Ana kategori', style: textTheme.titleSmall),
       const SizedBox(height: 8),
       Wrap(
@@ -364,7 +396,7 @@ class _AddClothingScreenState extends State<AddClothingScreen> {
         ),
       const SizedBox(height: 24),
       FilledButton.icon(
-        onPressed: _saving ? null : _save,
+        onPressed: _saving || _category.isEmpty ? null : _save,
         style: FilledButton.styleFrom(
           backgroundColor: AppColors.ink,
           padding: const EdgeInsets.symmetric(vertical: 16),
