@@ -4,6 +4,7 @@ HSL değerlerinden renk çemberi kurallarına göre (analog, tamamlayıcı, tria
 iki renk ya da bir kombin için uyum skoru (0-1) üretir.
 """
 from dataclasses import dataclass
+from functools import lru_cache
 from itertools import combinations
 from typing import NamedTuple, Optional, Sequence
 
@@ -239,6 +240,7 @@ class MatchResult:
     relation: str
 
 
+@lru_cache(maxsize=8192)
 def item_match(a: ItemProfile, b: ItemProfile) -> MatchResult:
     """İki kıyafet profilinin renk uyumu (palet + nötr + triad desteği)."""
     a_valid = [c for c in a.colors if _valid(c)]
@@ -341,7 +343,13 @@ def contrast_factor(profiles: Sequence[ItemProfile]) -> float:
 
 
 def color_balance(profiles: Sequence[ItemProfile]) -> tuple[float, Optional[str]]:
-    """Kombinin renk dengesi çarpanı ve (varsa) kullanıcıya gösterilecek neden.
+    """Kombinin renk dengesi çarpanı ve (varsa) kullanıcıya gösterilecek neden."""
+    return _color_balance(tuple(profiles))
+
+
+@lru_cache(maxsize=8192)
+def _color_balance(profiles: tuple[ItemProfile, ...]) -> tuple[float, Optional[str]]:
+    """color_balance'ın önbellekli hesabı.
 
     Renk ailesi sayısı (nötrler + tek vurgu rengi en dengelisi) ile gövde
     parçalarının açık-koyu kontrastı çarpılır.

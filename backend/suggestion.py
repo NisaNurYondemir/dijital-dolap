@@ -24,6 +24,7 @@ from taxonomy import (
 )
 
 MAX_PER_GROUP = 40   # her gruptan en fazla bu kadar parça değerlendirilir
+MAX_BASES = 250      # ayakkabı/dış giyim eklenecek en fazla temel kombin
 
 # Aksesuar kategorileri: desen kuralında ana parçalarla aynı sertliğe tabi
 # değildir (şapka/atkı/çanta deseni çizgili tişörtle giyilebilir). Ayakkabılar
@@ -448,6 +449,19 @@ def suggest_outfits(
     bases = [[u, a] for u in groups["ust"] for a in groups["alt"]]
     bases += [[e] for e in groups["elbise"]]
 
+    # Büyük dolapta (40x40 = 1600 temel) ayakkabı/dış giyim eklemek
+    # pahalıdır. Temeller önce yalnız gövde uyumuyla sıralanır ve en iyi
+    # MAX_BASES tanesi değerlendirilir; geçmiş/tarz sinyali skoru en fazla
+    # %20 oynattığı için bu eleme sonucu pratikte değiştirmez.
+    profile_cache: dict = {}
+    if len(bases) > MAX_BASES:
+        bases.sort(
+            key=lambda b: evaluate_outfit(_profiles(b, profile_cache))[0]
+            * formality_fit(b),
+            reverse=True,
+        )
+        del bases[MAX_BASES:]
+
     max_affinity = 0
     if history and use_occasion:
         max_affinity = max(
@@ -456,7 +470,6 @@ def suggest_outfits(
         )
 
     suggestions = []
-    profile_cache: dict = {}
     rainy = bool(weather is not None and weather.rainy)
     shoe_candidates = _shoe_pool(groups["ayakkabi"], rainy)
     for base in bases:
