@@ -7,10 +7,17 @@ Kişisel gardırobunuzu dijitalleştiren, fotoğraflardan kıyafet tanıyan ve k
 - Kullanıcı kaydı ve JWT tabanlı giriş
 - Kıyafet ekleme, düzenleme ve silme
 - Fotoğraftan otomatik arka plan kaldırma (`rembg`)
-- CLIP modeli ile otomatik kategori tahmini ve renk analizi
-- Dolap görünümünde kategoriye göre filtreleme
-- Kombin önerileri, favorilere ekleme ve kombin kaydetme
-- Giyim kaydı (wear log) ve profil/istatistik ekranı
+- CLIP ile **iki seviyeli kategori** tahmini: önce ana kategori (üst, dış, alt,
+  tek parça, ayakkabı, aksesuar, iç giyim), sonra o kategorinin içinden alt tür
+  (41 alt tür; tek kaynak `backend/taxonomy.py`)
+- Renk paleti ve desen analizi (düz, çizgili, kareli, desenli…)
+- Dolap görünümünde ana kategori / alt türe göre filtreleme
+- Kural tabanlı kombin öneri motoru: renk uyumu, desen dengesi, mevsim,
+  hava durumu (Open-Meteo, anahtar gerektirmez), etkinlik türü ve giyim geçmişi
+- Etkinlik grupları, takvim ve haftalık kombin planı
+- Kombin kaydetme, favoriler, puanlama
+- Giyim kaydı (wear log), stil profili ve istatistik ekranı
+- Çamaşır takibi: kirli sepeti ve kategori bazlı otomatik kirli işaretleme kuralları
 
 ## Mimari
 
@@ -30,17 +37,30 @@ dijital-dolap/
 │   ├── auth.py              # JWT / parola işlemleri
 │   ├── database.py          # SQLAlchemy bağlantısı
 │   ├── image_processing.py  # Arka plan kaldırma, görsel işleme
-│   ├── clip_category.py     # CLIP ile kategori tahmini
+│   ├── taxonomy.py          # Ana kategori + alt tür listesi (tek kaynak)
+│   ├── clip_category.py     # CLIP ile iki seviyeli kategori tahmini
+│   ├── pattern.py           # Desen tahmini (CLIP; varsa eğitilmiş sınıflandırıcı)
 │   ├── color_engine.py      # Renk analizi
 │   ├── suggestion.py        # Kombin öneri motoru
-│   ├── models/              # user, clothing, outfit
-│   ├── routers/             # auth, clothing, outfit, wear
+│   ├── outfit_scoring.py    # Kombin puanlama kuralları
+│   ├── occasion_rules.py    # Etkinlik türüne göre kurallar
+│   ├── weather.py           # Open-Meteo istemcisi
+│   ├── laundry.py           # Çamaşır / otomatik kirli kuralları
+│   ├── eval_clip.py         # Kategori doğruluğunu veri setinde ölçer
+│   ├── ML_DENEYLERI.md      # Model denemeleri ve ölçüm sonuçları
+│   ├── models/              # user, clothing, outfit, occasion, calendar_event
+│   ├── routers/             # auth, clothes, outfits, wear, occasions,
+│   │                        # weather, events, insights, settings
 │   ├── schemas/             # Pydantic şemaları
+│   ├── scripts/             # e2e_smoke_test.py, seed_demo_wardrobe.py
+│   ├── tests/               # pytest birim testleri
 │   └── alembic/             # Veritabanı migrasyonları
 └── mobile/
-    ├── lib/screens/         # login, home, wardrobe, outfits, profile, add/edit
-    ├── lib/providers/       # auth, clothing, outfit
-    └── lib/models/, widgets/, theme/
+    ├── lib/screens/         # giriş, ana sayfa, dolap, kombinler, takvim,
+    │                        # çamaşır, etkinlik grupları, profil, ekle/düzenle
+    ├── lib/providers/       # Provider durum yönetimi
+    ├── lib/models/          # clothing_categories.dart (taxonomy.py ile aynı)
+    └── lib/data/, widgets/, theme/
 ```
 
 ## Kurulum
@@ -59,8 +79,12 @@ PostgreSQL `localhost:5432` üzerinde `dolap` veritabanıyla ayağa kalkar.
 cd backend
 python -m venv venv
 venv\Scripts\activate        # Windows
+# torch'u CPU sürümüyle önce kurmak indirmeyi küçültür (CI da böyle kurar):
+pip install torch==2.14.1 torchvision==0.29.2 --index-url https://download.pytorch.org/whl/cpu
 pip install -r requirements.txt
 ```
+
+İlk çalıştırmada CLIP (ViT-B/32) ve `rembg` modelleri otomatik indirilir.
 
 `backend/.env` dosyasını oluşturun:
 
@@ -94,14 +118,31 @@ flutter run
 
 | Router | Açıklama |
 |---|---|
-| `auth_router` | Kayıt, giriş, token |
-| `clothing_router` | Kıyafet CRUD ve görsel yükleme |
-| `outfit_router` | Kombin oluşturma, favoriler |
-| `wear_router` | Giyim kayıtları |
+| `/auth` | Kayıt, giriş, token, şifre değiştirme |
+| `/clothes` | Kıyafet CRUD, görsel analizi (`/clothes/analyze`: ana kategori, alt tür, renk, desen) |
+| `/outfits` | Kombin önerisi, kaydetme, favoriler, kombin puanı |
+| `/wear` | Giyim kayıtları |
+| `/occasions` | Etkinlik grupları |
+| `/weather` | Anlık hava durumu ve şehir arama |
+| `/events` | Takvim etkinlikleri |
+| `/insights` | İstatistikler, stil profili, haftalık plan |
+| `/settings` | Çamaşır / otomatik kirli kuralları |
 
 ## Testler
 
 ```bash
 cd backend
-pytest
+python -m pytest -q                      # birim testleri (veritabanı gerekmez)
+python scripts/e2e_smoke_test.py         # uçtan uca, çalışan backend'e karşı
+python eval_clip.py ../datasets/clothing-dataset-small --split test   # CLIP doğruluğu
 ```
+
+GitHub Actions her push'ta backend testlerini ve `flutter analyze`'ı çalıştırır
+(`.github/workflows/ci.yml`).
+
+## Kategori sistemi
+
+Kıyafetler iki seviyede tutulur: `main_category` (ana kategori) ve `category`
+(alt tür, ör. `jean`, `sneaker`). Listeler `backend/taxonomy.py` içinde
+tanımlıdır; Flutter tarafındaki `mobile/lib/models/clothing_categories.dart`
+bununla aynı tutulmalıdır. Ölçüm sonuçları için `backend/ML_DENEYLERI.md`.
