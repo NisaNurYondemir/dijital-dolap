@@ -43,6 +43,22 @@ for _key in SUBTYPES:
     if _slot:
         CATEGORY_GROUPS[_slot].add(normalize_category(_key))
 
+# Takım elbise "tek parça" yuvasındadır ama elbise gibi tek başına
+# giyilmez: altına gömlek benzeri bir üst eklenir, üstüne ikinci bir
+# ceket (blazer/ceket/hırka/yelek) eklenmez, terlikle önerilmez.
+SUIT = normalize_category("takim elbise")
+SUIT_SHIRTS = {
+    "gomlek", "bluz", "polo", "tshirt", "tisort", "uzunkollu", "kazak",
+    "body", "top",
+}
+SUIT_EXCLUDED_OUTER = {"blazer", "ceket", "hirka", "yelek"}
+SUIT_EXCLUDED_SHOES = {"terlik"}
+
+
+def is_suit(item) -> bool:
+    return normalize_category(getattr(item, "category", "")) == SUIT
+
+
 def normalize(text: str) -> str:
     """Geriye dönük uyumluluk için ortak normalizasyonu kullanır."""
     return normalize_category(text)
@@ -369,7 +385,7 @@ def suggest_outfits(
         rng.shuffle(items)          # eşit skorlarda her seferinde farklı sonuç
         del items[MAX_PER_GROUP:]
 
-    # Temel kombinler: üst + alt ya da tek parça elbise
+    # Temel kombinler: üst + alt ya da tek parça (elbise, tulum, takım elbise)
     bases = [[u, a] for u in groups["ust"] for a in groups["alt"]]
     bases += [[e] for e in groups["elbise"]]
 
@@ -383,10 +399,21 @@ def suggest_outfits(
     suggestions = []
     for base in bases:
         outfit = list(base)
-        if include_outerwear and groups["dis"]:
-            outfit.append(_best_addition(outfit, groups["dis"]))
-        if include_shoes and groups["ayakkabi"]:
-            outfit.append(_best_addition(outfit, groups["ayakkabi"]))
+        outer_pool, shoe_pool = groups["dis"], groups["ayakkabi"]
+        if len(base) == 1 and is_suit(base[0]):
+            shirts = [u for u in groups["ust"] if normalize(u.category) in SUIT_SHIRTS]
+            if shirts:
+                outfit.append(_best_addition(outfit, shirts))
+            outer_pool = [
+                d for d in outer_pool if normalize(d.category) not in SUIT_EXCLUDED_OUTER
+            ]
+            shoe_pool = [
+                s for s in shoe_pool if normalize(s.category) not in SUIT_EXCLUDED_SHOES
+            ]
+        if include_outerwear and outer_pool:
+            outfit.append(_best_addition(outfit, outer_pool))
+        if include_shoes and shoe_pool:
+            outfit.append(_best_addition(outfit, shoe_pool))
 
         compat, color, pattern_score, pattern_reasons = evaluate_outfit(
             _profiles(outfit)

@@ -9,6 +9,7 @@ from datetime import datetime
 from typing import Optional
 
 from calendar_insights import FORMAL_KINDS
+from suggestion import is_suit
 from weather import DayForecast
 
 
@@ -38,16 +39,24 @@ def _pick_set(clothes, formal: bool):
         return clean[:3]
 
     tops = [c for c in clean if getattr(c, "category", "") in
-            ("gomlek", "elbise", "tulum", "blazer", "ceket", "takim elbise")]
+            ("gomlek", "blazer", "ceket")]
     bottoms = [c for c in clean if getattr(c, "category", "") in
                ("pantolon", "jean", "kot", "etek")]
     shoes = [c for c in clean if getattr(c, "category", "") in
              ("ayakkabi", "bot", "sneaker", "topuklu", "sandalet")]
 
-    dress = next((c for c in tops if c.category in ("elbise", "tulum")), None)
+    dress = next((c for c in clean if getattr(c, "category", "") in
+                  ("elbise", "tulum")), None)
+    suit = next((c for c in clean if is_suit(c)), None)
     picked: list = []
     if dress is not None:
         picked = [dress]
+    elif suit is not None:
+        # Takım elbise ceket + pantolondur; altına gömlek/bluz eklenir,
+        # ayrı bir pantolonla eşlenmez.
+        shirt = next((c for c in clean if getattr(c, "category", "") in
+                      ("gomlek", "bluz")), None)
+        picked = [suit] + ([shirt] if shirt is not None else [])
     elif tops and bottoms:
         picked = [tops[0], bottoms[0]]
     if shoes:

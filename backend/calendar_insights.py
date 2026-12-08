@@ -19,11 +19,15 @@ FORMAL_KINDS = {
     "kiyafet gerektirir",
 }
 
-# Formal sıralı olaylarda kabul edilebilir "üst/dış" ve "alt" kategoriler.
-FORMAL_TOP_CATEGORIES = {"gomlek", "elbise", "tulum", "blazer", "ceket",
-                         "mont", "takim elbise", "sal", "tshirt"}
-FORMAL_BOTTOM_CATEGORIES = {"pantolon", "jean", "kot", "etek", "sort", "tayt",
-                            "esofman"}
+# Formal olaylarda kabul edilebilir "üst/dış" ve "alt" kategoriler.
+# occasion_rules ile tutarlı: resmi etkinlikte engellenen (eşofman, şort,
+# tayt) ya da kombinin gövdesi sayılmayan (şal, mont, tişört) parçalar
+# hazır set saymaz.
+FORMAL_TOP_CATEGORIES = {"gomlek", "bluz", "elbise", "tulum", "blazer", "ceket",
+                         "takim elbise"}
+FORMAL_BOTTOM_CATEGORIES = {"pantolon", "jean", "kot", "etek"}
+# Tek başına tam set sayılan parçalar.
+FORMAL_ONE_PIECE = {"elbise", "tulum", "takim elbise"}
 
 WARNING_DAYS = 30
 
@@ -47,7 +51,7 @@ def _clean(items) -> list:
 def _has_formal_set(clothes) -> bool:
     """Formal üst/elbise + uygun alt yok mu?"""
     tops = [c for c in clothes if c.category in FORMAL_TOP_CATEGORIES]
-    has_dress = any(c.category in ("elbise", "tulum") for c in tops)
+    has_dress = any(c.category in FORMAL_ONE_PIECE for c in tops)
     has_bottom = [c for c in clothes if c.category in FORMAL_BOTTOM_CATEGORIES]
     if has_dress:
         return True
