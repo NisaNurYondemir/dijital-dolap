@@ -80,7 +80,7 @@ SUBTYPES: dict[str, tuple[str, str, list[str]]] = {
     "canta": ("aksesuar", "Çanta", ["bag", "handbag"]),
     # İç giyim
     "ic camasir": ("ic", "İç çamaşırı", ["underwear", "lingerie"]),
-    "corap": ("ic", "Çorap", ["socks"]),
+    "corap": ("ic", "Çorap", ["socks", "a pair of socks", "socks worn on feet", "knitted socks"]),
 }
 
 # Taksonomide alt tür olarak bulunmayan ama eski kayıtlarda / kurallarda
@@ -168,7 +168,11 @@ DATASET_MAP: dict[str, tuple[str, set[str]]] = {
 def hierarchical_prediction(subtypes: list[str], probs: list[float], k: int = 3) -> dict:
     """Alt tür olasılıklarından iki seviyeli tahmin (model gerektirmez).
 
-    Ana kategori olasılığı = o ana kategorideki alt türlerin olasılık toplamı.
+    Ana kategori olasılığı = o ana kategorideki alt türlerin olasılık toplamı,
+    ardından ana kategori puanları toplamı 1 olacak şekilde normalize edilir
+    (main_candidates her zaman 0..1 aralığındadır). Ortalama, maksimum ve
+    n'e bölünmüş toplam da denendi; toplam en iyi sonucu verdi
+    (bkz. ML_DENEYLERI.md, bölüm 15).
     Alt tür = seçilen ana kategorinin içindeki en olası alt tür.
     Dönüş: {main_category, main_candidates (ilk 3), category,
     category_confidence, category_candidates (seçilen ana içinden ilk k)}.
@@ -177,6 +181,9 @@ def hierarchical_prediction(subtypes: list[str], probs: list[float], k: int = 3)
     for key, p in zip(subtypes, probs):
         main = main_of(key)
         main_scores[main] = main_scores.get(main, 0.0) + float(p)
+    total = sum(main_scores.values())
+    if total > 0:
+        main_scores = {m: v / total for m, v in main_scores.items()}
     mains = sorted(main_scores.items(), key=lambda kv: kv[1], reverse=True)
     best_main = mains[0][0]
     inside = sorted(

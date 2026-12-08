@@ -87,6 +87,28 @@ def test_hierarchical_prediction_sums_main_probabilities():
     assert [c for c, _ in result["category_candidates"]] == ["tshirt", "kazak"]
 
 
+def test_hierarchical_prediction_normalizes_main_scores():
+    # Olasılıklar toplamı 1 değilse (ör. kırpılmış liste) ana kategori
+    # puanları yine 0..1 aralığında ve toplamı 1 olmalı.
+    subtypes = ["corap", "sneaker", "terlik", "bot"]
+    probs = [0.40, 0.10, 0.10, 0.10]
+    result = taxonomy.hierarchical_prediction(subtypes, probs)
+    scores = dict(result["main_candidates"])
+    assert abs(sum(scores.values()) - 1.0) < 1e-9
+    assert all(0.0 <= v <= 1.0 for v in scores.values())
+    assert result["main_category"] == "ic"
+    assert abs(scores["ic"] - 0.40 / 0.70) < 1e-9
+    assert result["category"] == "corap"
+    assert result["category_confidence"] == 0.40
+
+
+def test_sock_prompts_describe_worn_and_knitted_socks():
+    names = taxonomy.english_labels("corap")
+    assert names[0] == "socks"
+    assert "a pair of socks" in names
+    assert "socks worn on feet" in names
+
+
 def test_resolve_main_category():
     # Tanınan alt türde sunucu hesabı geçerli; istemci değeri yok sayılır.
     assert taxonomy.resolve_main_category("jean", "ust") == "alt"

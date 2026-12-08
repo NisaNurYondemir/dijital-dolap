@@ -501,3 +501,67 @@ düştü (yalnızca 4 örnek). Bot hâlâ zayıf (2/6; bot → klasik ayakkabı 
   etkilediği için bu adımda eklenmedi.
 - Topuklu, çizme ve klasik ayakkabı için örnek yok; kendi fotoğraflarınızla
   genişletilmeli.
+
+## 15. Ana kategori birleştirme yöntemi ve çorap istemleri
+
+### Soru
+
+Ana kategori puanı alt tür olasılıklarının **toplamı** ile hesaplanıyor. Çok
+alt türü olan ana kategoriler (ayakkabı: 9 alt tür) bu yüzden avantajlı olabilir;
+ek sette çorap fotoğraflarının bir kısmı ayakkabı olarak tahmin ediliyordu.
+Alternatif birleştirme yöntemleri ve çorap için daha zengin İngilizce
+karşılıklar denendi.
+
+### Deney
+
+`datasets/extra-eval/exp_aggregation.py`: görsel özellikleri bir kez
+hesaplanır, her istem varyantı × birleştirme yöntemi için iki sette ana ve alt
+tür doğruluğu ölçülür. Eski set: clothing-dataset-small/test (372, alt tür =
+DATASET_MAP kabul kümesi). Ek set: extra-eval/test (84; kazak, bot, sandalet,
+takım elbise, çorap, kemer, çanta, şal).
+
+- `base`: mevcut karşılıklar; `corap+`: çorap = `socks, a pair of socks, socks worn on feet, knitted socks`
+- Yöntemler: toplam, max, ort (ortalama), top/n^0.25, top/n^0.5, top2 (en olası 2 alt türün toplamı)
+
+| istem | yöntem | eski ana | eski alt | ek ana | ek alt | çorap ana/alt | şal ana | shoes ana |
+|---|---|---|---|---|---|---|---|---|
+| base | toplam | 95.2% | 86.3% | 88.1% | 79.8% | 15/21 15/21 | 5/7 | 73/73 |
+| base | max | 94.1% | 86.0% | 86.9% | 78.6% | 16/21 16/21 | 5/7 | 73/73 |
+| base | ort | 93.5% | 86.0% | 89.3% | 79.8% | 17/21 17/21 | 5/7 | 73/73 |
+| base | top/n^0.25 | 94.4% | 86.3% | 89.3% | 81.0% | 16/21 16/21 | 5/7 | 73/73 |
+| base | top/n^0.5 | 94.4% | 86.3% | 88.1% | 79.8% | 16/21 16/21 | 4/7 | 73/73 |
+| base | top2 | 94.4% | 86.0% | 86.9% | 78.6% | 16/21 16/21 | 4/7 | 73/73 |
+| corap+ | toplam | 95.2% | 86.3% | 89.3% | 81.0% | 16/21 16/21 | 5/7 | 73/73 |
+| corap+ | max | 94.1% | 86.0% | 86.9% | 78.6% | 17/21 17/21 | 5/7 | 73/73 |
+| corap+ | ort | 93.3% | 85.8% | 89.3% | 79.8% | 19/21 19/21 | 4/7 | 72/73 |
+| corap+ | top/n^0.25 | 94.4% | 86.3% | 89.3% | 81.0% | 16/21 16/21 | 5/7 | 73/73 |
+| corap+ | top/n^0.5 | 94.4% | 86.3% | 88.1% | 79.8% | 17/21 17/21 | 4/7 | 73/73 |
+| corap+ | top2 | 94.4% | 86.0% | 85.7% | 77.4% | 16/21 16/21 | 4/7 | 73/73 |
+
+### Seçim kuralı ve sonuç
+
+Kural (deneyden önce belirlendi): taban = base/toplam; eski setin ana ve alt
+doğruluğu en fazla 0.5 puan düşebilir, eski setteki shoes ana doğruluğu
+düşmemeli; bu koşulu sağlayanlar içinde ek ana + ek alt en yüksek olan, eşitlikte
+daha basit olan seçilir.
+
+Toplam dışındaki tüm yöntemler eski sette ana kategoriyi en az 0.8 puan
+düşürdüğü için elendi (ort çorapta 19/21'e çıksa da eski ana %93.3, shoes
+72/73). Seçilen: **corap+ / toplam** — birleştirme yöntemi değişmedi, yalnızca
+çorap karşılıkları genişletildi.
+
+| | eski ana | eski alt | ek ana | ek alt | çorap ana |
+|---|---|---|---|---|---|
+| Önce (base/toplam) | %95.2 (354/372) | %86.3 (321/372) | %88.1 (74/84) | %79.8 (67/84) | 15/21 |
+| Sonra (corap+/toplam) | %95.2 (354/372) | %86.3 (321/372) | **%89.3 (75/84)** | **%81.0 (68/84)** | 16/21 |
+
+Ayrıca `hierarchical_prediction` ana kategori puanlarını toplamı 1 olacak
+şekilde normalize ediyor; tam softmax ile sonuç değişmez, kırpılmış olasılık
+listelerinde de `main_candidates` 0..1 aralığında kalır.
+
+### Sınırlar
+
+- Ek set küçük (84 görsel; takım elbise 3, kemer 4 örnek): fark tek bir
+  görsel (çorap 15 → 16/21). Sonuçlar yön göstericidir, kesin değildir.
+- Aynı 84 görsel üzerinde daha fazla ayar yapılmadı (aşırı uyum riski).
+- Çorapta kalan hatalar: 4 görsel ayakkabı (terlik/sandalet/çizme), 1 üst giyim.
