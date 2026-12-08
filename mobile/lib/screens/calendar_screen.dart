@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:dijital_dolap/data/api_client.dart';
 import 'package:dijital_dolap/models/calendar.dart';
+import 'package:dijital_dolap/models/clothing_categories.dart';
 import 'package:dijital_dolap/models/occasion_group.dart';
 import 'package:dijital_dolap/models/week_plan.dart';
 import 'package:dijital_dolap/providers/calendar_provider.dart';
@@ -250,7 +251,7 @@ class _WeekPlanSection extends StatelessWidget {
                     Row(
                       children: [
                         for (final id in plan.itemIds)
-                          if (_imagePathOf(result, id) != null)
+                          if (result.item(id) != null)
                             Container(
                               margin: const EdgeInsets.only(left: 5),
                               decoration: BoxDecoration(
@@ -261,7 +262,11 @@ class _WeekPlanSection extends StatelessWidget {
                               child: SizedBox(
                                 width: 40,
                                 height: 40,
-                                child: _PlanThumb(_imagePathOf(result, id)!),
+                                child: _imagePathOf(result, id) != null
+                                    ? _PlanThumb(_imagePathOf(result, id)!)
+                                    : PlanCategoryIcon(
+                                        category: result.item(id)!.category,
+                                      ),
                               ),
                             ),
                       ],
@@ -289,6 +294,51 @@ class _WeekPlanSection extends StatelessWidget {
     if (img == null || img.isEmpty) return null;
     return '${ApiClient.baseUrl}/'
         '${img.replaceAll('\\', '/').replaceFirst(RegExp('^/'), '')}';
+  }
+}
+
+/// Ana kategoriye göre simge; fotoğrafı olmayan parçalar için.
+IconData mainCategoryIcon(String main) {
+  switch (main) {
+    case 'ust':
+      return Icons.checkroom;
+    case 'dis':
+      return Icons.dry_cleaning;
+    case 'alt':
+      return Icons.straighten;
+    case 'tek':
+      return Icons.woman;
+    case 'ayakkabi':
+      return Icons.directions_walk;
+    case 'aksesuar':
+      return Icons.watch;
+    case 'ic':
+      return Icons.layers;
+    default:
+      return Icons.help_outline;
+  }
+}
+
+/// Fotoğrafsız parça: kategori simgesi, üzerine gelince alt tür adı.
+class PlanCategoryIcon extends StatelessWidget {
+  const PlanCategoryIcon({super.key, required this.category});
+  final String category;
+
+  @override
+  Widget build(BuildContext context) {
+    return Tooltip(
+      message: categoryLabel(category),
+      child: Container(
+        color: AppColors.chalk,
+        alignment: Alignment.center,
+        child: Icon(
+          mainCategoryIcon(mainOf(category)),
+          size: 20,
+          color: AppColors.slate,
+          semanticLabel: categoryLabel(category),
+        ),
+      ),
+    );
   }
 }
 

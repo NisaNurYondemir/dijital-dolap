@@ -35,7 +35,7 @@ jobs:
         run: python -m pytest -q
 
   mobile:
-    name: Mobile (flutter analyze)
+    name: Mobile (flutter analyze + test)
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -50,3 +50,5 @@ jobs:
         run: flutter pub get
       - name: Analiz
         run: flutter analyze
+      - name: Testler
+        run: flutter test
