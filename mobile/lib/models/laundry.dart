@@ -31,6 +31,7 @@ class LaundryRule {
 }
 
 /// Kategori bazlı çamaşır ayarları (backend varsayılanları dahil).
+/// Sıra backend'den gelir: taksonomi sırası, ardından bilinmeyen kategoriler.
 class LaundrySettings {
   final List<LaundryRule> rules;
 
@@ -40,8 +41,7 @@ class LaundrySettings {
     final raw = (json['rules'] as Map<String, dynamic>? ?? {});
     final rules = raw.entries
         .map((e) => LaundryRule.fromJson(e.key, e.value as Map<String, dynamic>))
-        .toList()
-      ..sort((a, b) => a.category.compareTo(b.category));
+        .toList();
     return LaundrySettings(rules: rules);
   }
 }

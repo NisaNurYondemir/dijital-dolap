@@ -5,28 +5,15 @@ from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
 from auth import get_current_user, get_db
-from laundry import LaundryRule, default_rule, normalize, normalize_rules, rule_for
+from laundry import LaundryRule, default_rule, effective_rules, normalize, normalize_rules
 from models.user import User
 from schemas.settings import LaundrySettingsOut, LaundrySettingsUpdate
 
 router = APIRouter(prefix="/settings", tags=["settings"])
 
-# Ayar ekranında gösterilecek bilinen kategoriler (clip_category.CATEGORIES);
-# kullanıcının dolabında başka kategori de olsa kuralları saklanabilir.
-KNOWN_CATEGORIES = [
-    "tshirt", "gomlek", "kazak", "hoodie", "ceket", "mont",
-    "pantolon", "sort", "etek", "elbise", "takim elbise",
-    "ic camasir", "corap", "ayakkabi", "bot", "sandalet",
-    "kemer", "sapka", "canta", "sal",
-]
-
-
 def _effective_rules(db: Session, user: User) -> Dict[str, dict]:
-    """Kullanıcı ayarları + varsayılanlar birleşik, göstergelik kurallar."""
-    stored = normalize_rules(user.laundry_rules)
-    categories = set(KNOWN_CATEGORIES) | set(stored.keys())
-    return {cat: rule_for(cat, user.laundry_rules).as_dict()
-            for cat in sorted(categories)}
+    """Kullanıcı ayarları + varsayılanlar birleşik (bkz. laundry.effective_rules)."""
+    return effective_rules(user.laundry_rules)
 
 
 @router.get("/laundry", response_model=LaundrySettingsOut)

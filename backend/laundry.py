@@ -16,6 +16,7 @@ Varsayılanlar grup bazlıdır (suggestion.CATEGORY_GROUPS ile uyumlu):
 from typing import Optional
 
 from suggestion import group_of, normalize
+from taxonomy import SUBTYPES, subtype_key
 
 # Kategori grubuna göre varsayılan eşik (None = otomatik kapalı)
 _DEFAULT_LIMITS = {
@@ -87,3 +88,22 @@ def should_mark_dirty(wear_count: int, rule: LaundryRule) -> bool:
     if not rule.enabled or rule.wear_limit is None:
         return False
     return wear_count >= rule.wear_limit
+
+
+# Ayar ekranında gösterilecek bilinen kategoriler: taksonomideki tüm alt
+# türler (tek kaynak taxonomy.py, gösterim sırasıyla).
+KNOWN_CATEGORIES: list[str] = list(SUBTYPES)
+
+
+def effective_rules(user_rules: Optional[dict]) -> dict[str, dict]:
+    """Ayar ekranı için tüm kategorilerin etkili kuralları.
+
+    Sıra: önce taksonomi sırasıyla bilinen alt türler, sonra kullanıcının
+    taksonomide olmayan kategorileri (alfabetik). Saklanan anahtarlar
+    normalize edilmiş olduğundan ("iccamasir") taksonomi anahtarına
+    ("ic camasir") çevrilir; böylece her kategori tek satırda görünür.
+    """
+    stored = normalize_rules(user_rules)
+    extra = sorted({subtype_key(k) or k for k in stored} - set(KNOWN_CATEGORIES))
+    return {cat: rule_for(cat, user_rules).as_dict()
+            for cat in KNOWN_CATEGORIES + extra}

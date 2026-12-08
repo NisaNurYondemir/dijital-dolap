@@ -1,6 +1,6 @@
 """Uçtan uca duman testi (canlı backend'e karşı).
 
-Analiz -> önizleme -> kaydet (201) -> aynı geçici görsel (410) ->
+Analiz (ana kategori + alt tür) -> önizleme -> kaydet (201) -> aynı geçici görsel (410) ->
 geçersiz ad (400) -> oku -> sil (204) akışını doğrular.
 
 Kullanım (backend klasöründe, backend çalışırken):
@@ -13,8 +13,13 @@ import argparse
 import subprocess
 import sys
 import time
+from pathlib import Path
 
 import requests
+
+# backend/ klasörünü yola ekle (taxonomy.py için); betik scripts/ içinden çalışır.
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+from taxonomy import is_valid_main, main_of  # noqa: E402
 
 DB_CONTAINER = "dolap_db"
 DB_USER = "dolap"
@@ -83,13 +88,23 @@ def main() -> int:
         temp = analysis["temp_image"]
         c.add("analyze kategori döndü", bool(analysis.get("category")),
               str(analysis.get("category")))
-        c.add("analyze 3 aday döndü", len(analysis.get("category_candidates", [])) == 3)
+        main = analysis.get("main_category")
+        c.add("analyze ana kategori döndü", is_valid_main(main) and main != "diger", str(main))
+        c.add("analyze ana kategori adayları döndü",
+              1 <= len(analysis.get("main_candidates", [])) <= 3)
+        # Alt tür adayları seçilen ana kategorinin içinden gelir; ana kategoride
+        # 3'ten az alt tür olabilir (ör. iç giyim: 2), bu yüzden 1-3 arası.
+        cands = [x.get("category") for x in analysis.get("category_candidates", [])]
+        c.add("analyze 1-3 alt tür adayı döndü", 1 <= len(cands) <= 3, str(len(cands)))
+        c.add("alt tür adayları ana kategoriyle uyumlu",
+              bool(cands) and all(main_of(x) == main for x in cands), str(cands))
 
         r = requests.get(f"{base}/uploads/tmp/{temp}", timeout=30)
         c.add("önizleme 200", r.status_code == 200, f"{len(r.content)} bayt")
 
         body = {
             "category": analysis["category"],
+            "main_category": analysis.get("main_category"),
             "season": analysis["season"],
             "color_name": analysis.get("color_name"),
             "hue": analysis.get("hue"),
@@ -114,6 +129,9 @@ def main() -> int:
 
         r = requests.get(f"{base}/clothes/{item_id}", headers=headers, timeout=30)
         c.add("kaydı oku 200", r.status_code == 200, str(r.status_code))
+        saved_main = r.json().get("main_category")
+        c.add("kayıtta ana kategori doğru", saved_main == main_of(analysis["category"]),
+              str(saved_main))
 
         r = requests.delete(f"{base}/clothes/{item_id}", headers=headers, timeout=30)
         c.add("kaydı sil 204", r.status_code == 204, str(r.status_code))

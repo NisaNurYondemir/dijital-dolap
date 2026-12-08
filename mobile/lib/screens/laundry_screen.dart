@@ -246,18 +246,50 @@ class _RulesPanel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final laundry = context.read<LaundryProvider>();
+    // Kurallar ana kategoriye göre gruplanır (taksonomi sırası korunur);
+    // her grup katlanabilir, böylece 40+ alt tür ekranı doldurmaz.
+    final groups = <String, List<LaundryRule>>{};
+    for (final r in rules) {
+      groups.putIfAbsent(mainOf(r.category), () => []).add(r);
+    }
+    final mains = [
+      for (final m in kMainCategories.keys)
+        if (groups.containsKey(m)) m,
+    ];
     return _Panel(
       padding: EdgeInsets.zero,
       child: Column(
         children: [
-          for (var i = 0; i < rules.length; i++) ...[
-            _RuleTile(rule: rules[i], onSave: laundry.saveRule),
-            if (i < rules.length - 1)
+          for (var g = 0; g < mains.length; g++) ...[
+            ExpansionTile(
+              title: Text(
+                mainCategoryLabel(mains[g]),
+                style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
+              ),
+              subtitle: Text(
+                _summary(groups[mains[g]]!),
+                style: const TextStyle(fontSize: 12),
+              ),
+              shape: const Border(),
+              collapsedShape: const Border(),
+              children: [
+                for (final rule in groups[mains[g]]!)
+                  _RuleTile(rule: rule, onSave: laundry.saveRule),
+              ],
+            ),
+            if (g < mains.length - 1)
               const Divider(height: 1, color: AppColors.line),
           ],
         ],
       ),
     );
+  }
+
+  static String _summary(List<LaundryRule> rules) {
+    final auto = rules.where((r) => r.enabled).length;
+    if (auto == 0) return '${rules.length} tür · manuel';
+    if (auto == rules.length) return '${rules.length} tür · otomatik';
+    return '${rules.length} tür · $auto otomatik';
   }
 }
 
