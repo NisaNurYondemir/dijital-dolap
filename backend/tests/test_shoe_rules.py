@@ -33,7 +33,7 @@ def test_rain_excludes_open_shoes_and_explains():
                item("sandalet", 10), item("bot", 10)]
     result = suggest_outfits(clothes, weather=rain, rng=random.Random(0))
     assert shoes_of(result) == {"bot"}
-    assert "Yağış var; sandalet ve terlik önerilmedi" in result[0].reasons
+    assert "Yağmur bekleniyor; şemsiye almayı unutma" in result[0].reasons
 
 
 def test_rain_with_only_sandals_suggests_without_shoes():

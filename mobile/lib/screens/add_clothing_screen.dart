@@ -36,6 +36,7 @@ class _AddClothingScreenState extends State<AddClothingScreen> {
   String? _patternScale;
   bool _isDirty = false;
   bool _needsIroning = false;
+  bool _rainSensitive = false;
   bool _isIroned = false;
 
   @override
@@ -114,6 +115,7 @@ class _AddClothingScreenState extends State<AddClothingScreen> {
       _patternScale = null;
       _isDirty = false;
       _needsIroning = false;
+      _rainSensitive = false;
       _isIroned = false;
     });
   }
@@ -137,6 +139,7 @@ class _AddClothingScreenState extends State<AddClothingScreen> {
       patternScale: _patternScale,
       isDirty: _isDirty,
       needsIroning: _needsIroning,
+      rainSensitive: _rainSensitive,
       isIroned: _isIroned,
     );
 
@@ -394,6 +397,13 @@ class _AddClothingScreenState extends State<AddClothingScreen> {
           title: const Text('Ütülendi'),
           secondary: const Icon(Icons.check_circle_outline),
         ),
+SwitchListTile(
+        value: _rainSensitive,
+        onChanged: (v) => setState(() => _rainSensitive = v),
+        title: const Text('Yağmura dayanıksız'),
+        subtitle: const Text('Süet, keten gibi: yağmur ve karda önerilmez'),
+        secondary: const Icon(Icons.umbrella_outlined),
+      ),
       const SizedBox(height: 24),
       FilledButton.icon(
         onPressed: _saving || _category.isEmpty ? null : _save,

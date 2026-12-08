@@ -40,6 +40,7 @@ class ClothingCreate(BaseModel):
     is_dirty: bool = False
     needs_ironing: bool = False
     is_ironed: bool = False
+    rain_sensitive: bool = False
     temp_image: Optional[str] = Field(default=None, max_length=100)
 
 
@@ -61,6 +62,7 @@ class ClothingUpdate(BaseModel):
     is_dirty: Optional[bool] = None
     needs_ironing: Optional[bool] = None
     is_ironed: Optional[bool] = None
+    rain_sensitive: Optional[bool] = None
 
 
 class WashRequest(BaseModel):
@@ -92,6 +94,7 @@ class ClothingOut(BaseModel):
     is_dirty: bool
     needs_ironing: bool
     is_ironed: bool
+    rain_sensitive: bool = False
     wear_count_since_wash: int = 0
     image_path: Optional[str]
     created_at: datetime

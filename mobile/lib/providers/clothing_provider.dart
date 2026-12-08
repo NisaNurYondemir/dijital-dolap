@@ -89,6 +89,7 @@ class ClothingProvider extends ChangeNotifier {
     String? patternScale,
     bool isDirty = false,
     bool needsIroning = false,
+    bool rainSensitive = false,
     bool isIroned = false,
   }) async {
     _error = null;
@@ -134,6 +135,7 @@ class ClothingProvider extends ChangeNotifier {
         'pattern_confidence': analysis.patternConfidence,
         'is_dirty': isDirty,
         'needs_ironing': needsIroning,
+        'rain_sensitive': rainSensitive,
         'is_ironed': isIroned,
         'temp_image': analysis.tempImage,
       });

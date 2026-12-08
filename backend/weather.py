@@ -86,6 +86,10 @@ class WeatherSummary:
         return self.precipitation_mm >= 0.2
 
     @property
+    def is_snowy(self) -> bool:
+        return self.code in _SNOW_CODES
+
+    @property
     def needs_outerwear(self) -> bool:
         """Soğuk veya ıslak hava → mont/ceket hatırlatması."""
         if self.is_rainy_snowy:
@@ -153,6 +157,10 @@ class DayForecast:
     def needs_outerwear(self) -> bool:
         """Günün en-soğuk anına göre mont/ceket hatırlatması."""
         return self.min_c < 14 or (self.is_rainy_snowy and self.max_c < 18)
+
+    @property
+    def is_snowy(self) -> bool:
+        return self.code in _SNOW_CODES
 
     def headline(self) -> str:
         return f"{self.description}, {self.min_c:.0f}–{self.max_c:.0f}°C"

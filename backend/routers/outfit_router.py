@@ -34,6 +34,7 @@ from style_profile import (
     build_style_weights,
 )
 from weather import WeatherError, fetch_weather, needs_outerwear_with_bias
+from weather_rules import COLD_MAX_C
 
 router = APIRouter(prefix="/outfits", tags=["outfits"])
 def get_owned_outfit(outfit_id: int, db: Session, user: User) -> Outfit:
@@ -337,6 +338,10 @@ def suggest(
                 headline=summary.headline(),
                 needs_outerwear=needs_outerwear_with_bias(summary, bias),
                 rainy=summary.is_rainy_snowy,
+                snowy=summary.is_snowy,
+                # Üşümeye eğilimli kullanıcıda (bias <= -0.5) "soğuk" eşiği 3°C yukarı.
+                cold=summary.temperature_c
+                < COLD_MAX_C + (3.0 if bias is not None and bias <= -0.5 else 0.0),
                 comfort_note=note,
             )
 

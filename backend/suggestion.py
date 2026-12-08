@@ -19,6 +19,7 @@ from occasion_rules import (
     item_occasion_fit, occasion_label, outfit_occasion_fit,
 )
 from style_profile import StyleWeights, hue_bucket, style_affinity
+import weather_rules
 from taxonomy import (
     ACCESSORY_SUBTYPES, FALLBACK_MAIN, SHOE_SUBTYPES, SUBTYPES, is_valid_main, main_of,
 )
@@ -60,22 +61,17 @@ SUIT_EXCLUDED_SHOES = {"terlik"}
 
 
 # Terlik/ev terliği dışarı çıkılan bir kombine ancak başka ayakkabı yoksa
-# girer. Yağmur/karda açık ayakkabılar (sandalet, terlik) hiç önerilmez.
+# girer. Yağmur/kar kuralları weather_rules.py'de.
 CASUAL_ONLY_SHOES = {"terlik"}
-OPEN_SHOES = {"sandalet", "terlik"}
 
 
-def _shoe_pool(shoes: list, rainy: bool) -> list:
-    if rainy:
-        return [s for s in shoes if normalize_category(s.category) not in OPEN_SHOES]
+def _shoe_pool(shoes: list, weather) -> list:
+    if weather_rules.is_wet(weather):
+        return weather_rules.shoe_pool(shoes, weather)
     preferred = [
         s for s in shoes if normalize_category(s.category) not in CASUAL_ONLY_SHOES
     ]
     return preferred or shoes
-
-
-def _slot_is_shoe(item) -> bool:
-    return group_of_item(item) == "ayakkabi"
 
 
 def is_suit(item) -> bool:
@@ -149,11 +145,13 @@ class PairHistory:
 
 @dataclass
 class WeatherContext:
-    """Günün hava durumu özeti (sadece açıklama metni için kullanılır)."""
+    """Günün hava durumu özeti (açıklama metni ve hava kuralları için)."""
 
     headline: str                  # "yağmurlu, 12°C"
     needs_outerwear: bool = False
-    rainy: bool = False
+    rainy: bool = False          # yağmur veya kar (ıslak zemin)
+    snowy: bool = False
+    cold: bool = False           # COLD_MAX_C altı: kalın katmanlar
     # Kullanıcının üşüme/sıcaklama geçmişinden üretilen not ("Üşümeye
     # eğilimlisin; mont önerildi" gibi). None ise not eklenmez.
     comfort_note: Optional[str] = None
@@ -210,6 +208,7 @@ def _best_addition(
     candidates: list,
     cache: Optional[dict] = None,
     occasion_type: Optional[str] = None,
+    weather: Optional["WeatherContext"] = None,
 ):
     """Kombine eklenince toplam uyum skorunu en yüksek yapan parçayı seçer.
 
@@ -227,7 +226,12 @@ def _best_addition(
 
     def key(candidate) -> float:
         outfit = base + [candidate]
-        return evaluate_outfit(_profiles(outfit, cache))[0] * formality_fit(outfit)
+        score = evaluate_outfit(_profiles(outfit, cache))[0] * formality_fit(outfit)
+        if weather is not None:
+            score *= weather_rules.weather_factor(
+                [candidate], [group_of_item(candidate)], weather
+            )[0]
+        return score
 
     return max(candidates, key=key)
 
@@ -342,10 +346,11 @@ def _reasons(
         reasons.append(f"Bugün hava: {weather.headline}")
         if weather.comfort_note:
             reasons.append(weather.comfort_note)
-        if weather.needs_outerwear:
+        tip = weather_rules.weather_tip(weather)
+        if tip:
+            reasons.append(tip)
+        elif weather.needs_outerwear:
             reasons.append("Soğuk görünüyor; mont veya ceket iyi gelir")
-        if weather.rainy and any(_slot_is_shoe(i) for i in items):
-            reasons.append("Yağış var; sandalet ve terlik önerilmedi")
     if color_score >= 0.85:
         reasons.append("Renkler birbiriyle çok uyumlu")
     elif color_score >= 0.7:
@@ -434,12 +439,22 @@ def suggest_outfits(
     history = history or None
 
     groups: dict[str, list] = {g: [] for g in CATEGORY_GROUPS}
+    layer_candidates: list = []     # soğukta eklenecek atkı/şal/bere
     for item in clothes:
         if not _is_candidate(item, season, occasion_type):
             continue
         group = group_of_item(item)
         if group:
             groups[group].append(item)
+        elif normalize(item.category) in weather_rules.LAYER_ACCESSORIES:
+            layer_candidates.append(item)
+
+    # Islak havada "yağmura dayanıksız" işaretli parçalar (alternatif varsa)
+    # elenir; dış giyimde havaya uygun olanlar öne alınır.
+    for group in ("ust", "alt", "elbise"):
+        groups[group] = weather_rules.without_rain_sensitive(groups[group], weather)
+    groups["dis"] = weather_rules.outer_pool(groups["dis"], weather)
+    layers = weather_rules.layer_accessories(layer_candidates, weather)
 
     for items in groups.values():
         rng.shuffle(items)          # eşit skorlarda her seferinde farklı sonuç
@@ -470,8 +485,7 @@ def suggest_outfits(
         )
 
     suggestions = []
-    rainy = bool(weather is not None and weather.rainy)
-    shoe_candidates = _shoe_pool(groups["ayakkabi"], rainy)
+    shoe_candidates = _shoe_pool(groups["ayakkabi"], weather)
     for base in bases:
         outfit = list(base)
         outer_pool, shoe_pool = groups["dis"], shoe_candidates
@@ -479,7 +493,7 @@ def suggest_outfits(
             shirts = [u for u in groups["ust"] if normalize(u.category) in SUIT_SHIRTS]
             if shirts:
                 outfit.append(_best_addition(
-                    outfit, shirts, profile_cache, occasion_type
+                    outfit, shirts, profile_cache, occasion_type, weather
                 ))
             outer_pool = [
                 d for d in outer_pool if normalize(d.category) not in SUIT_EXCLUDED_OUTER
@@ -489,16 +503,25 @@ def suggest_outfits(
             ]
         if include_outerwear and outer_pool:
             outfit.append(_best_addition(
-                outfit, outer_pool, profile_cache, occasion_type
+                outfit, outer_pool, profile_cache, occasion_type, weather
             ))
         if include_shoes and shoe_pool:
             outfit.append(_best_addition(
-                outfit, shoe_pool, profile_cache, occasion_type
+                outfit, shoe_pool, profile_cache, occasion_type, weather
             ))
+
+        outfit.extend(layers)
 
         compat, color, pattern_score, pattern_reasons = evaluate_outfit(
             _profiles(outfit, profile_cache)
         )
+        w_factor, w_reason = weather_rules.weather_factor(
+            outfit, [group_of_item(i) for i in outfit], weather
+        )
+        if w_factor < 1.0:
+            compat *= w_factor
+        if w_reason:
+            pattern_reasons = [w_reason, *pattern_reasons]
         formality = formality_fit(outfit)
         if formality < 1.0:
             compat *= formality

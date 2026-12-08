@@ -25,6 +25,7 @@ class _EditClothingScreenState extends State<EditClothingScreen> {
   String? _patternScale;
   late bool _isDirty;
   late bool _needsIroning;
+  late bool _rainSensitive;
   late bool _isIroned;
 
   bool _saving = false;
@@ -44,6 +45,7 @@ class _EditClothingScreenState extends State<EditClothingScreen> {
     _patternScale = i.patternScale;
     _isDirty = i.isDirty;
     _needsIroning = i.needsIroning;
+    _rainSensitive = i.rainSensitive;
     _isIroned = i.isIroned;
   }
 
@@ -104,6 +106,7 @@ class _EditClothingScreenState extends State<EditClothingScreen> {
       if (patternChanged) 'pattern_source': 'manual',
       'is_dirty': _isDirty,
       'needs_ironing': _needsIroning,
+      'rain_sensitive': _rainSensitive,
       'is_ironed': _needsIroning ? _isIroned : false,
     });
 
@@ -366,6 +369,13 @@ class _EditClothingScreenState extends State<EditClothingScreen> {
               title: const Text('Ütülendi'),
               secondary: const Icon(Icons.check_circle_outline),
             ),
+          SwitchListTile(
+            value: _rainSensitive,
+            onChanged: _busy ? null : (v) => setState(() => _rainSensitive = v),
+            title: const Text('Yağmura dayanıksız'),
+            subtitle: const Text('Süet, keten gibi: yağmur ve karda önerilmez'),
+            secondary: const Icon(Icons.umbrella_outlined),
+          ),
           const SizedBox(height: 24),
           FilledButton.icon(
             onPressed: _busy ? null : _save,

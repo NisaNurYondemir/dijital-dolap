@@ -10,8 +10,9 @@ from datetime import datetime
 from typing import Optional
 
 from calendar_insights import FORMAL_KINDS
-from suggestion import group_of_item, suggest_outfits
+from suggestion import WeatherContext, group_of_item, suggest_outfits
 from weather import DayForecast
+from weather_rules import COLD_MAX_C
 
 
 @dataclass
@@ -36,11 +37,25 @@ def _kind_of(event) -> str:
 BODY_GROUPS = ("ust", "alt", "elbise")
 
 
+def _weather_of(day: Optional[DayForecast]) -> Optional[WeatherContext]:
+    """Günlük tahmini öneri motorunun hava kurallarına çevirir."""
+    if day is None:
+        return None
+    return WeatherContext(
+        headline=day.headline(),
+        needs_outerwear=day.needs_outerwear,
+        rainy=day.is_rainy_snowy,
+        snowy=day.is_snowy,
+        cold=day.min_c < COLD_MAX_C,
+    )
+
+
 def _pick_set(
     clothes,
     formal: bool,
     needs_outerwear: bool = False,
     used_ids: frozenset = frozenset(),
+    day: Optional[DayForecast] = None,
 ):
     """Olay için asıl öneri motorundan bir kombin seçer.
 
@@ -56,6 +71,7 @@ def _pick_set(
         include_outerwear=needs_outerwear,
         occasion_type="formal" if formal else None,
         rng=random.Random(0),
+        weather=_weather_of(day),
     )
     if not results:
         return []
@@ -100,6 +116,7 @@ def build_week_plan(
             formal,
             needs_outerwear=bool(day and day.needs_outerwear),
             used_ids=frozenset(used_ids),
+            day=day,
         )
         used_ids.update(
             item.id for item in items if group_of_item(item) in BODY_GROUPS

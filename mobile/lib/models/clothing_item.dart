@@ -21,6 +21,9 @@ class ClothingItem {
   final String? patternSource; // zero_shot/probe/manual
   final bool isDirty;
   final bool needsIroning;
+
+  /// Kullanıcı işareti: süet, keten vb. yağmur/karda önerilmez.
+  final bool rainSensitive;
   final bool isIroned;
   final int wearCountSinceWash; // son yıkamadan beri giyilme sayısı
   final String? imagePath;         // "uploads/xxx.png"
@@ -45,6 +48,7 @@ class ClothingItem {
     required this.isDirty,
     required this.needsIroning,
     required this.isIroned,
+    this.rainSensitive = false,
     this.wearCountSinceWash = 0,
     this.imagePath,
     required this.createdAt,
@@ -71,6 +75,7 @@ class ClothingItem {
       isDirty: json['is_dirty'] as bool,
       needsIroning: json['needs_ironing'] as bool,
       isIroned: json['is_ironed'] as bool,
+      rainSensitive: json['rain_sensitive'] as bool? ?? false,
       wearCountSinceWash: json['wear_count_since_wash'] as int? ?? 0,
       imagePath: json['image_path'] as String?,
       createdAt: DateTime.parse(json['created_at'] as String),
