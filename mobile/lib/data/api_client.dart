@@ -22,8 +22,20 @@ class ApiClient {
   /// 401 alındığında çağrılır (token süresi dolmuşsa oturumu kapatmak için).
   void Function()? onUnauthorized;
 
-  /// Platforma göre base URL
+  /// Derleme sırasında verilen sunucu adresi, örn:
+  /// `flutter build appbundle --dart-define=API_BASE_URL=https://api.ornek.com`
+  static const String _configuredBaseUrl = String.fromEnvironment(
+    'API_BASE_URL',
+  );
+
+  /// Sunucu adresi. API_BASE_URL verilmişse o kullanılır (sondaki `/` atılır);
+  /// verilmemişse geliştirme için yerel adres (Android emülatörü 10.0.2.2).
   static String get baseUrl {
+    if (_configuredBaseUrl.isNotEmpty) {
+      return _configuredBaseUrl.endsWith('/')
+          ? _configuredBaseUrl.substring(0, _configuredBaseUrl.length - 1)
+          : _configuredBaseUrl;
+    }
     if (kIsWeb) return 'http://127.0.0.1:8000';
     if (Platform.isAndroid) return 'http://10.0.2.2:8000';
     if (Platform.isIOS) return 'http://127.0.0.1:8000';

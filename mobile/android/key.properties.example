@@ -1,0 +1,10 @@
+# Bu dosyayı android/key.properties olarak kopyalayıp doldurun.
+# key.properties ve .jks dosyası ASLA git'e eklenmemeli (zaten .gitignore'da).
+#
+# Anahtar oluşturmak için (bir kere, şifreyi kaybetmeyin):
+#   keytool -genkey -v -keystore D:\anahtarlar\dijital-dolap-upload.jks ^
+#     -keyalg RSA -keysize 2048 -validity 10000 -alias upload
+storePassword=SIFRE
+keyPassword=SIFRE
+keyAlias=upload
+storeFile=D:/anahtarlar/dijital-dolap-upload.jks
