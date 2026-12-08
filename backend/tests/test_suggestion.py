@@ -106,3 +106,15 @@ def test_top_suggestions_do_not_reuse_the_same_top():
                              include_shoes=False, rng=rng())
     tops = [s.items[0] for s in result]
     assert len({id(t) for t in tops}) == 3
+
+
+def test_offset_pages_do_not_overlap():
+    tops = [item("tshirt", hue=h) for h in (0, 40, 80, 160, 200, 300)]
+    bottoms = [item("pantolon", sat=0, light=l) for l in (5, 30, 60, 95)]
+    clothes = tops + bottoms
+    first = suggest_outfits(clothes, limit=5, include_shoes=False, rng=random.Random(1))
+    second = suggest_outfits(clothes, limit=5, offset=5, include_shoes=False,
+                             rng=random.Random(1))
+    key = lambda s: tuple(sorted(id(i) for i in s.items))  # noqa: E731
+    assert len(second) == 5
+    assert not {key(s) for s in first} & {key(s) for s in second}

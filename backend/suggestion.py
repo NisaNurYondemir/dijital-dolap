@@ -15,7 +15,8 @@ from typing import Optional
 from category_utils import normalize_category
 from color_engine import ItemProfile, evaluate_outfit
 from occasion_rules import (
-    is_blocked, item_occasion_fit, occasion_label, outfit_occasion_fit,
+    ALLOWED, FORMALITY_CLASH_REASON, formality_fit, is_blocked,
+    item_occasion_fit, occasion_label, outfit_occasion_fit,
 )
 from style_profile import StyleWeights, hue_bucket, style_affinity
 from taxonomy import (
@@ -214,11 +215,18 @@ def _best_addition(
     Etkinlik seçiliyse parçanın etkinliğe uygunluğu da hesaba katılır;
     böylece resmi bir kombine renk olarak eşit diye sneaker eklenmez.
     """
+    if occasion_type:
+        # Etkinliğe tam uyan aday varsa yalnızca onlar arasından seçilir
+        # (resmi kombinde klasik ayakkabı varken sneaker eklenmez).
+        fitting = [
+            c for c in candidates
+            if item_occasion_fit(c.category, occasion_type) >= ALLOWED
+        ]
+        candidates = fitting or candidates
+
     def key(candidate) -> float:
-        score = evaluate_outfit(_profiles(base + [candidate], cache))[0]
-        if occasion_type:
-            score *= 0.75 + 0.25 * item_occasion_fit(candidate.category, occasion_type)
-        return score
+        outfit = base + [candidate]
+        return evaluate_outfit(_profiles(outfit, cache))[0] * formality_fit(outfit)
 
     return max(candidates, key=key)
 
@@ -417,6 +425,7 @@ def suggest_outfits(
     now: Optional[datetime] = None,
     weather: Optional[WeatherContext] = None,
     style: Optional[StyleWeights] = None,
+    offset: int = 0,
 ) -> list[Suggestion]:
     rng = rng or random.Random()
     now = now or datetime.now(timezone.utc)
@@ -477,6 +486,10 @@ def suggest_outfits(
         compat, color, pattern_score, pattern_reasons = evaluate_outfit(
             _profiles(outfit, profile_cache)
         )
+        formality = formality_fit(outfit)
+        if formality < 1.0:
+            compat *= formality
+            pattern_reasons = [FORMALITY_CLASH_REASON, *pattern_reasons]
         occasion_fit = outfit_occasion_fit(outfit, occasion_type)
         if occasion_fit <= 0:
             continue
@@ -564,7 +577,13 @@ def suggest_outfits(
         )
 
     suggestions.sort(key=lambda s: s.score, reverse=True)
-    return _diversify(suggestions, limit)
+    # offset: "Başka öneriler" sayfası. Çeşitlilik seçimi tüm pencere
+    # üzerinde yapılır, sonra sayfa kesilir; böylece sayfalar örtüşmez.
+    picked = _diversify(suggestions, limit + offset)[offset:]
+    # Çeşitlilik seçimi sırayı biraz karıştırabilir; sayfa içinde puan
+    # sırasıyla gösterilir.
+    picked.sort(key=lambda s: s.score, reverse=True)
+    return picked
 
 
 # Çeşitlilik: aynı parça birden çok öneride tekrar edince etkin skor düşer.

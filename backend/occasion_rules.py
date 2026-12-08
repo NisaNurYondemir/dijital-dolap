@@ -159,3 +159,31 @@ def occasion_label(occasion_type: Optional[str]) -> str:
 
 def is_valid_occasion_type(value: Optional[str]) -> bool:
     return value is None or value in OCCASION_TYPES
+
+
+# Şıklık seviyesi: 0 spor, 2 şık; listede olmayanlar 1 (günlük) sayılır.
+# Gövde parçaları ve ayakkabılar arasında 2 seviye fark (eşofman altı +
+# gömlek, topuklu + eşofman) yumuşak cezayla düşürülür. Sneaker günlük
+# sayılır; böylece takım elbise + beyaz sneaker gibi bilinçli karışımlar
+# cezalandırılmaz.
+FORMALITY_LEVEL: dict[str, int] = {
+    "esofman": 0, "esofmanust": 0, "tayt": 0, "hoodie": 0, "kapusonlu": 0,
+    "sweatshirt": 0, "atlet": 0, "terlik": 0, "pijama": 0,
+    "gomlek": 2, "bluz": 2, "blazer": 2, "takimelbise": 2, "ayakkabi": 2,
+    "loafer": 2, "topuklu": 2, "kaban": 2, "trenckot": 2, "yelek": 2,
+}
+FORMALITY_CLASH_FACTOR = 0.85
+FORMALITY_CLASH_REASON = "Spor ve şık parçalar bir arada"
+
+
+def formality_fit(items: Iterable) -> float:
+    """Şıklık uyumu çarpanı: spor ve şık parçalar karışmışsa 0.85, değilse 1."""
+    levels = []
+    for item in items:
+        name = normalize_category(getattr(item, "category", ""))
+        if name in ACCESSORY_CATEGORIES:
+            continue
+        levels.append(FORMALITY_LEVEL.get(name, 1))
+    if levels and max(levels) - min(levels) >= 2:
+        return FORMALITY_CLASH_FACTOR
+    return 1.0

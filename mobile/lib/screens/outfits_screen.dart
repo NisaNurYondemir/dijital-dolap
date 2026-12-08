@@ -367,14 +367,18 @@ class _SuggestionsTabState extends State<_SuggestionsTab> {
     _reloadSuggestions();
   }
 
-  void _reloadSuggestions() {
+  void _reloadSuggestions({bool next = false}) {
     final city = _selectedCity;
-    context.read<OutfitProvider>().loadSuggestions(
-          occasionId: _selectedGroupId,
-          latitude: city?.latitude,
-          longitude: city?.longitude,
-          city: city?.name,
-        );
+    final provider = context.read<OutfitProvider>();
+    provider.loadSuggestions(
+      occasionId: _selectedGroupId,
+      latitude: city?.latitude,
+      longitude: city?.longitude,
+      city: city?.name,
+      offset: next
+          ? provider.suggestionsOffset + provider.suggestions.length
+          : 0,
+    );
   }
 
   Future<void> _pickCity() async {
@@ -483,11 +487,21 @@ class _SuggestionsTabState extends State<_SuggestionsTab> {
                         )
                       : ListView.separated(
                           padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
-                          itemCount: p.suggestions.length,
+                          itemCount: p.suggestions.length + 1,
                           separatorBuilder: (_, _) =>
                               const SizedBox(height: 14),
-                          itemBuilder: (context, i) =>
-                              _SuggestionCard(outfit: p.suggestions[i]),
+                          itemBuilder: (context, i) => i <
+                                  p.suggestions.length
+                              ? _SuggestionCard(outfit: p.suggestions[i])
+                              : Center(
+                                  child: OutlinedButton.icon(
+                                    onPressed: () =>
+                                        _reloadSuggestions(next: true),
+                                    icon: const Icon(Icons.autorenew,
+                                        size: 18),
+                                    label: const Text('Başka öneriler'),
+                                  ),
+                                ),
                         ),
         ),
       ],

@@ -20,8 +20,10 @@ class OutfitRepository {
     double? latitude,
     double? longitude,
     String? city,
+    int offset = 0,
   }) async {
     final params = <String>[
+      if (offset > 0) 'offset=$offset',
       if (occasionId != null) 'occasion_id=$occasionId',
       if (latitude != null) 'lat=$latitude',
       if (longitude != null) 'lon=$longitude',

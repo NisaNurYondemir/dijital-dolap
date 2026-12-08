@@ -21,6 +21,10 @@ class OutfitProvider extends ChangeNotifier {
 
   List<Outfit> get outfits => _outfits;
   List<Outfit> get suggestions => _suggestions;
+
+  /// Gösterilen öneri sayfasının başlangıcı ("Başka öneriler" için).
+  int _suggestionsOffset = 0;
+  int get suggestionsOffset => _suggestionsOffset;
   bool get outfitsLoading => _outfitsLoading;
   bool get suggestionsLoading => _suggestionsLoading;
   bool get loading => _outfitsLoading || _suggestionsLoading;
@@ -55,6 +59,7 @@ class OutfitProvider extends ChangeNotifier {
     double? latitude,
     double? longitude,
     String? city,
+    int offset = 0,
   }) async {
     final request = ++_suggestionsRequest;
     _suggestionsLoading = true;
@@ -66,9 +71,23 @@ class OutfitProvider extends ChangeNotifier {
         latitude: latitude,
         longitude: longitude,
         city: city,
+        offset: offset,
       );
       if (request != _suggestionsRequest) return;
-      _suggestions = result;
+      if (result.isEmpty && offset > 0) {
+        // Yeni öneri kalmadı: baştan başla.
+        _suggestionsOffset = 0;
+        _suggestions = await _repo.getSuggestions(
+          occasionId: occasionId,
+          latitude: latitude,
+          longitude: longitude,
+          city: city,
+        );
+        if (request != _suggestionsRequest) return;
+      } else {
+        _suggestionsOffset = offset;
+        _suggestions = result;
+      }
     } catch (e) {
       if (request != _suggestionsRequest) return;
       _suggestionsError = e.toString();

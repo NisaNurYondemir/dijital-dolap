@@ -8,7 +8,9 @@ from dataclasses import dataclass, field
 from typing import Optional, Sequence
 
 from color_engine import ItemProfile, evaluate_outfit
-from occasion_rules import occasion_label, outfit_occasion_fit
+from occasion_rules import (
+    FORMALITY_CLASH_REASON, formality_fit, occasion_label, outfit_occasion_fit,
+)
 from suggestion import scope_of
 
 
@@ -38,6 +40,10 @@ def score_outfit(
     ]
     total, color, pattern, reasons = evaluate_outfit(profiles)
     reasons = list(reasons)
+    formality = formality_fit(item_list)
+    if formality < 1.0:
+        total *= formality
+        reasons.insert(0, FORMALITY_CLASH_REASON)
 
     occasion_score = 1.0
     if occasion_type:

@@ -1,3 +1,5 @@
+import random
+from datetime import date
 from itertools import combinations
 from typing import Optional
 
@@ -71,6 +73,7 @@ def _outfit_out(outfit: Outfit) -> OutfitOut:
 
 def resolve_clothes(clothing_ids: list[int], db: Session, user: User) -> list[Clothing]:
     """ID listesini kullanıcıya ait Clothing nesnelerine çevirir."""
+    clothing_ids = list(dict.fromkeys(clothing_ids))   # tekrar eden id'ler
     items = db.query(Clothing).filter(
         Clothing.id.in_(clothing_ids),
         Clothing.user_id == user.id,
@@ -285,6 +288,7 @@ def _thermal_bias(db: Session, user: User) -> Optional[float]:
 def suggest(
     season: Optional[Season] = None,
     limit: int = Query(5, ge=1, le=20),
+    offset: int = Query(0, ge=0, le=100),
     include_shoes: bool = True,
     include_outerwear: bool = False,
     occasion_id: Optional[int] = Query(None),
@@ -375,6 +379,10 @@ def suggest(
             candidate_clothes,
             season=season_value,
             limit=limit,
+            offset=offset,   # "Başka öneriler" sayfası
+            # Gün içinde sabit sıra: sayfalar ("Başka öneriler") tutarlı
+            # kalır, ertesi gün eşit skorlu kombinlerin sırası değişir.
+            rng=random.Random(f"{current_user.id}-{date.today().isoformat()}"),
             include_shoes=include_shoes,
             include_outerwear=outerwear,
             history=history or None,
