@@ -57,6 +57,25 @@ SUIT_EXCLUDED_OUTER = {"blazer", "ceket", "hirka", "yelek"}
 SUIT_EXCLUDED_SHOES = {"terlik"}
 
 
+# Terlik/ev terliği dışarı çıkılan bir kombine ancak başka ayakkabı yoksa
+# girer. Yağmur/karda açık ayakkabılar (sandalet, terlik) hiç önerilmez.
+CASUAL_ONLY_SHOES = {"terlik"}
+OPEN_SHOES = {"sandalet", "terlik"}
+
+
+def _shoe_pool(shoes: list, rainy: bool) -> list:
+    if rainy:
+        return [s for s in shoes if normalize_category(s.category) not in OPEN_SHOES]
+    preferred = [
+        s for s in shoes if normalize_category(s.category) not in CASUAL_ONLY_SHOES
+    ]
+    return preferred or shoes
+
+
+def _slot_is_shoe(item) -> bool:
+    return group_of_item(item) == "ayakkabi"
+
+
 def is_suit(item) -> bool:
     return normalize_category(getattr(item, "category", "")) == SUIT
 
@@ -316,6 +335,8 @@ def _reasons(
             reasons.append(weather.comfort_note)
         if weather.needs_outerwear:
             reasons.append("Soğuk görünüyor; mont veya ceket iyi gelir")
+        if weather.rainy and any(_slot_is_shoe(i) for i in items):
+            reasons.append("Yağış var; sandalet ve terlik önerilmedi")
     if color_score >= 0.85:
         reasons.append("Renkler birbiriyle çok uyumlu")
     elif color_score >= 0.7:
@@ -427,9 +448,11 @@ def suggest_outfits(
 
     suggestions = []
     profile_cache: dict = {}
+    rainy = bool(weather is not None and weather.rainy)
+    shoe_candidates = _shoe_pool(groups["ayakkabi"], rainy)
     for base in bases:
         outfit = list(base)
-        outer_pool, shoe_pool = groups["dis"], groups["ayakkabi"]
+        outer_pool, shoe_pool = groups["dis"], shoe_candidates
         if len(base) == 1 and is_suit(base[0]):
             shirts = [u for u in groups["ust"] if normalize(u.category) in SUIT_SHIRTS]
             if shirts:
