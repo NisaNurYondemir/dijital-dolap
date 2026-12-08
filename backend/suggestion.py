@@ -505,4 +505,38 @@ def suggest_outfits(
         )
 
     suggestions.sort(key=lambda s: s.score, reverse=True)
-    return suggestions[:limit]
+    return _diversify(suggestions, limit)
+
+
+# Çeşitlilik: aynı parça birden çok öneride tekrar edince etkin skor düşer.
+# Gövde parçaları (üst/alt/tek parça) için ceza büyük, ayakkabı ve dış
+# giyim için küçüktür; böylece ilk 5 öneri aynı tişörtün 5 farklı
+# pantolonla eşleşmesinden oluşmaz. Döndürülen skorlar değişmez.
+REPEAT_PENALTY_BODY = 0.12
+REPEAT_PENALTY_EXTRA = 0.03
+
+
+def _diversify(suggestions: list[Suggestion], limit: int) -> list[Suggestion]:
+    remaining = list(suggestions)
+    picked: list[Suggestion] = []
+    used: dict[int, int] = {}
+
+    def penalty(s: Suggestion) -> float:
+        total = 0.0
+        for item in s.items:
+            count = used.get(id(item), 0)
+            if count:
+                body = group_of_item(item) in ("ust", "alt", "elbise")
+                total += count * (REPEAT_PENALTY_BODY if body else REPEAT_PENALTY_EXTRA)
+        return total
+
+    while remaining and len(picked) < limit:
+        best_index = max(
+            range(len(remaining)),
+            key=lambda i: (remaining[i].score - penalty(remaining[i]), -i),
+        )
+        best = remaining.pop(best_index)
+        picked.append(best)
+        for item in best.items:
+            used[id(item)] = used.get(id(item), 0) + 1
+    return picked

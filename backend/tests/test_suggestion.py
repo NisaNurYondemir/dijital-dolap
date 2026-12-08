@@ -94,3 +94,15 @@ def test_group_of_prefers_stored_main_category():
 def test_accessory_categories_include_shoes():
     from suggestion import ACCESSORY_CATEGORIES
     assert {"sapka", "kemer", "sneaker", "ayakkabi", "loafer"} <= ACCESSORY_CATEGORIES
+
+
+def test_top_suggestions_do_not_reuse_the_same_top():
+    # Siyah tişört her pantolonla 1.0 alır; yine de ilk 3 öneri aynı
+    # tişörtün üç farklı pantolonla eşleşmesi olmamalı.
+    black_top = item("tshirt", sat=0, light=5)
+    other_tops = [item("gomlek", hue=h) for h in (0, 120)]
+    pants = [item("pantolon", sat=0, light=l) for l in (5, 20, 35)]
+    result = suggest_outfits([black_top, *other_tops, *pants], limit=3,
+                             include_shoes=False, rng=rng())
+    tops = [s.items[0] for s in result]
+    assert len({id(t) for t in tops}) == 3

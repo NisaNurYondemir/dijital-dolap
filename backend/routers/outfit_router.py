@@ -356,7 +356,14 @@ def suggest(
         has_bottom = any(group_of_item(item) == "alt" for item in related)
         has_dress = any(group_of_item(item) == "elbise" for item in related)
         if (has_top and has_bottom) or has_dress:
-            clothes = related
+            # Yalnızca gövde parçaları daraltılır; ayakkabı ve dış giyim
+            # tüm dolaptan seçilir. Aksi hâlde o amaçla hiç ayakkabı
+            # kaydedilmemişse öneriler ayakkabısız gelir.
+            clothes = related + [
+                item for item in all_clothes
+                if item.id not in related_ids
+                and group_of_item(item) not in ("ust", "alt", "elbise")
+            ]
 
     effective_season: Optional[str] = season.value if season else weather_season
     outerwear = include_outerwear or (
