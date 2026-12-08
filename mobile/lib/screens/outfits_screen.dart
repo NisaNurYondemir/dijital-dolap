@@ -32,9 +32,8 @@ class _OutfitsScreenState extends State<OutfitsScreen>
     super.initState();
     _tabs = TabController(length: 2, vsync: this);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      final p = context.read<OutfitProvider>();
-      p.loadSuggestions();
-      p.loadAll();
+      // Öneriler, seçili şehirle birlikte _SuggestionsTab içinde yüklenir.
+      context.read<OutfitProvider>().loadAll();
     });
   }
 
@@ -262,11 +261,13 @@ class _CitySearchDialogState extends State<CitySearchDialog> {
     });
     try {
       final results = await _client.searchCity(query.trim());
+      if (!mounted) return;
       setState(() => _results = results);
     } catch (_) {
+      if (!mounted) return;
       setState(() => _error = 'Şehir arama başarısız');
     } finally {
-      setState(() => _searching = false);
+      if (mounted) setState(() => _searching = false);
     }
   }
 
@@ -353,6 +354,10 @@ class _SuggestionsTabState extends State<_SuggestionsTab> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final occasions = context.read<OccasionProvider>();
       if (occasions.groups.isEmpty) occasions.load();
+      // Hava çubuğunda görünen şehir önerilere de yansısın (ana sayfa da
+      // seçili şehri kullanıyor).
+      setState(() => _selectedCity = context.read<WeatherProvider>().city);
+      _reloadSuggestions();
     });
   }
 
@@ -455,9 +460,7 @@ class _SuggestionsTabState extends State<_SuggestionsTab> {
                             ),
                             const SizedBox(height: 12),
                             OutlinedButton.icon(
-                              onPressed: () => context
-                                  .read<OutfitProvider>()
-                                  .loadSuggestions(),
+                              onPressed: _reloadSuggestions,
                               icon: const Icon(Icons.refresh_outlined,
                                   size: 18),
                               label: const Text('Tekrar dene'),
@@ -472,7 +475,7 @@ class _SuggestionsTabState extends State<_SuggestionsTab> {
                             padding: const EdgeInsets.all(32),
                             child: Text(
                               selectedId == null
-                                  ? 'Öneri üretmek için dolabında en az bir üst ve bir alt giysi olmalı.'
+                                  ? 'Öneri üretmek için dolabında temiz bir üst ve alt giysi ya da tek parça (elbise, tulum, takım elbise) olmalı.'
                                   : 'Bu amaç için yeterli parça yok. Başka bir grup seçebilir veya Tümü’ne dönebilirsin.',
                               textAlign: TextAlign.center,
                             ),
