@@ -14,7 +14,9 @@ from typing import Optional
 
 from category_utils import normalize_category
 from color_engine import ItemProfile, evaluate_outfit
-from occasion_rules import is_blocked, occasion_label, outfit_occasion_fit
+from occasion_rules import (
+    is_blocked, item_occasion_fit, occasion_label, outfit_occasion_fit,
+)
 from style_profile import StyleWeights, hue_bucket, style_affinity
 from taxonomy import (
     ACCESSORY_SUBTYPES, FALLBACK_MAIN, SHOE_SUBTYPES, SUBTYPES, is_valid_main, main_of,
@@ -156,8 +158,18 @@ def scope_of(item) -> str:
     return "body"
 
 
-def _profiles(items) -> list[ItemProfile]:
-    return [ItemProfile.from_item(i, scope=scope_of(i)) for i in items]
+def _profiles(items, cache: Optional[dict] = None) -> list[ItemProfile]:
+    """Parça profilleri; cache verilirse aynı parça bir kez hesaplanır."""
+    if cache is None:
+        return [ItemProfile.from_item(i, scope=scope_of(i)) for i in items]
+    profiles = []
+    for item in items:
+        profile = cache.get(id(item))
+        if profile is None:
+            profile = ItemProfile.from_item(item, scope=scope_of(item))
+            cache[id(item)] = profile
+        profiles.append(profile)
+    return profiles
 
 
 def _is_candidate(
@@ -172,9 +184,24 @@ def _is_candidate(
     return season is None or item.season in (season, "tum")
 
 
-def _best_addition(base: list, candidates: list):
-    """Kombine eklenince toplam uyum skorunu en yüksek yapan parçayı seçer."""
-    return max(candidates, key=lambda c: evaluate_outfit(_profiles(base + [c]))[0])
+def _best_addition(
+    base: list,
+    candidates: list,
+    cache: Optional[dict] = None,
+    occasion_type: Optional[str] = None,
+):
+    """Kombine eklenince toplam uyum skorunu en yüksek yapan parçayı seçer.
+
+    Etkinlik seçiliyse parçanın etkinliğe uygunluğu da hesaba katılır;
+    böylece resmi bir kombine renk olarak eşit diye sneaker eklenmez.
+    """
+    def key(candidate) -> float:
+        score = evaluate_outfit(_profiles(base + [candidate], cache))[0]
+        if occasion_type:
+            score *= 0.75 + 0.25 * item_occasion_fit(candidate.category, occasion_type)
+        return score
+
+    return max(candidates, key=key)
 
 
 def _rating_pref(avg: float) -> float:
@@ -399,13 +426,16 @@ def suggest_outfits(
         )
 
     suggestions = []
+    profile_cache: dict = {}
     for base in bases:
         outfit = list(base)
         outer_pool, shoe_pool = groups["dis"], groups["ayakkabi"]
         if len(base) == 1 and is_suit(base[0]):
             shirts = [u for u in groups["ust"] if normalize(u.category) in SUIT_SHIRTS]
             if shirts:
-                outfit.append(_best_addition(outfit, shirts))
+                outfit.append(_best_addition(
+                    outfit, shirts, profile_cache, occasion_type
+                ))
             outer_pool = [
                 d for d in outer_pool if normalize(d.category) not in SUIT_EXCLUDED_OUTER
             ]
@@ -413,12 +443,16 @@ def suggest_outfits(
                 s for s in shoe_pool if normalize(s.category) not in SUIT_EXCLUDED_SHOES
             ]
         if include_outerwear and outer_pool:
-            outfit.append(_best_addition(outfit, outer_pool))
+            outfit.append(_best_addition(
+                outfit, outer_pool, profile_cache, occasion_type
+            ))
         if include_shoes and shoe_pool:
-            outfit.append(_best_addition(outfit, shoe_pool))
+            outfit.append(_best_addition(
+                outfit, shoe_pool, profile_cache, occasion_type
+            ))
 
         compat, color, pattern_score, pattern_reasons = evaluate_outfit(
-            _profiles(outfit)
+            _profiles(outfit, profile_cache)
         )
         occasion_fit = outfit_occasion_fit(outfit, occasion_type)
         if occasion_fit <= 0:

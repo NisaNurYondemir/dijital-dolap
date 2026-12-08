@@ -4,9 +4,12 @@ Olay bağlamcı değil davranış ağırlıklıdır: olay yakınlaştıkça (30 
 penceresi) kullanıcının dolabındaki "temiz, uygunda" parçalar soyut bir
 hazırlık sinyali üretir ve Türkçe ipucu döner.
 """
+import random
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Optional
+
+from suggestion import suggest_outfits
 
 FORMAL_KINDS = {
     "dugun",
@@ -18,16 +21,6 @@ FORMAL_KINDS = {
     "ozel gun",
     "kiyafet gerektirir",
 }
-
-# Formal olaylarda kabul edilebilir "üst/dış" ve "alt" kategoriler.
-# occasion_rules ile tutarlı: resmi etkinlikte engellenen (eşofman, şort,
-# tayt) ya da kombinin gövdesi sayılmayan (şal, mont, tişört) parçalar
-# hazır set saymaz.
-FORMAL_TOP_CATEGORIES = {"gomlek", "bluz", "elbise", "tulum", "blazer", "ceket",
-                         "takim elbise"}
-FORMAL_BOTTOM_CATEGORIES = {"pantolon", "jean", "kot", "etek"}
-# Tek başına tam set sayılan parçalar.
-FORMAL_ONE_PIECE = {"elbise", "tulum", "takim elbise"}
 
 WARNING_DAYS = 30
 
@@ -49,13 +42,18 @@ def _clean(items) -> list:
 
 
 def _has_formal_set(clothes) -> bool:
-    """Formal üst/elbise + uygun alt yok mu?"""
-    tops = [c for c in clothes if c.category in FORMAL_TOP_CATEGORIES]
-    has_dress = any(c.category in FORMAL_ONE_PIECE for c in tops)
-    has_bottom = [c for c in clothes if c.category in FORMAL_BOTTOM_CATEGORIES]
-    if has_dress:
-        return True
-    return bool(tops) and bool(has_bottom)
+    """Temiz parçalardan resmi etkinlik kurallarına uyan bir kombin çıkıyor mu?
+
+    Öneri motoru "formal" etkinlik tipiyle çalıştırılır: eşofman/şort gibi
+    parçalar elenir ve en az bir resmi parça (gömlek, elbise, takım elbise,
+    blazer ...) aranır. Ayakkabı şartı aranmaz.
+    """
+    return bool(
+        suggest_outfits(
+            clothes, limit=1, include_shoes=False, occasion_type="formal",
+            rng=random.Random(0),
+        )
+    )
 
 
 def event_insights(
@@ -73,6 +71,7 @@ def event_insights(
     """
     saved_occasion_ids = saved_occasion_ids or set()
     clean = _clean(clothes)
+    formal_ready: Optional[bool] = None   # gerekirse bir kez hesaplanır
 
     insights: list[EventInsight] = []
     for event in sorted(events, key=lambda e: e.event_date):
@@ -92,7 +91,9 @@ def event_insights(
             ready = True
             message = f"{event.title} {days} gün sonra: bu amaç için kaydedilmiş bir kombin var."
         elif is_formal:
-            ready = _has_formal_set(clean)
+            if formal_ready is None:
+                formal_ready = _has_formal_set(clean)
+            ready = formal_ready
             message = (
                 f"{event.title} {days} gün sonra: dolabında temiz özel gün parçaları var."
                 if ready

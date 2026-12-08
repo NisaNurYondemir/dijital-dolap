@@ -16,8 +16,11 @@ def event(event_id, title, kind, event_date, occasion_group_id=None):
     )
 
 
-def item(category, wearable=True):
-    return SimpleNamespace(category=category, is_wearable=wearable)
+def item(category, wearable=True, light=50):
+    return SimpleNamespace(
+        category=category, is_wearable=wearable, season="tum",
+        hue=0, saturation=0, lightness=light,
+    )
 
 
 def test_upcoming_formal_event_without_formal_items_warns():

@@ -4,12 +4,13 @@ Takvimdeki olayları 7 günlük pencerede ele alır; o günün tahmini
 (varsa) ve kullanıcının temiz dolabı ile her olay için kısa bir
 hazırlık önerisi üretir. Veritabanından bağımsız, test edilebilir.
 """
+import random
 from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Optional
 
 from calendar_insights import FORMAL_KINDS
-from suggestion import is_suit
+from suggestion import group_of_item, suggest_outfits
 from weather import DayForecast
 
 
@@ -32,36 +33,40 @@ def _kind_of(event) -> str:
     return getattr(event, "kind", "genel")
 
 
-def _pick_set(clothes, formal: bool):
-    """Formal olay için temiz üst+alt/elbise seti, değilse temiz parçalar."""
-    clean = [c for c in clothes if getattr(c, "is_wearable", False)]
-    if not formal:
-        return clean[:3]
+BODY_GROUPS = ("ust", "alt", "elbise")
 
-    tops = [c for c in clean if getattr(c, "category", "") in
-            ("gomlek", "blazer", "ceket")]
-    bottoms = [c for c in clean if getattr(c, "category", "") in
-               ("pantolon", "jean", "kot", "etek")]
-    shoes = [c for c in clean if getattr(c, "category", "") in
-             ("ayakkabi", "bot", "sneaker", "topuklu", "sandalet")]
 
-    dress = next((c for c in clean if getattr(c, "category", "") in
-                  ("elbise", "tulum")), None)
-    suit = next((c for c in clean if is_suit(c)), None)
-    picked: list = []
-    if dress is not None:
-        picked = [dress]
-    elif suit is not None:
-        # Takım elbise ceket + pantolondur; altına gömlek/bluz eklenir,
-        # ayrı bir pantolonla eşlenmez.
-        shirt = next((c for c in clean if getattr(c, "category", "") in
-                      ("gomlek", "bluz")), None)
-        picked = [suit] + ([shirt] if shirt is not None else [])
-    elif tops and bottoms:
-        picked = [tops[0], bottoms[0]]
-    if shoes:
-        picked.append(shoes[0])
-    return [c for c in picked if c is not None][:3]
+def _pick_set(
+    clothes,
+    formal: bool,
+    needs_outerwear: bool = False,
+    used_ids: frozenset = frozenset(),
+):
+    """Olay için asıl öneri motorundan bir kombin seçer.
+
+    Formal olaylarda etkinlik kuralları ("formal") uygulanır: eşofman,
+    şort gibi parçalar elenir, en az bir resmi parça aranır. Aynı haftadaki
+    önceki olaylarda seçilen gövde parçaları mümkünse tekrar seçilmez.
+    Sonuç sabittir (aynı dolap -> aynı plan); kombin yoksa boş liste.
+    """
+    results = suggest_outfits(
+        clothes,
+        limit=5,
+        include_shoes=True,
+        include_outerwear=needs_outerwear,
+        occasion_type="formal" if formal else None,
+        rng=random.Random(0),
+    )
+    if not results:
+        return []
+    for suggestion in results:
+        body_ids = {
+            item.id for item in suggestion.items
+            if group_of_item(item) in BODY_GROUPS
+        }
+        if not body_ids & used_ids:
+            return suggestion.items
+    return results[0].items
 
 
 def build_week_plan(
@@ -78,6 +83,7 @@ def build_week_plan(
     """
     forecast = forecast or {}
     plans: list[EventPlan] = []
+    used_ids: set[int] = set()
 
     for event in sorted(events, key=lambda e: e.event_date):
         delta = event.event_date - now
@@ -89,7 +95,15 @@ def build_week_plan(
         formal = kind in FORMAL_KINDS
         day_key = event.event_date.date().isoformat()
         day = forecast.get(day_key)
-        items = _pick_set(clothes, formal)
+        items = _pick_set(
+            clothes,
+            formal,
+            needs_outerwear=bool(day and day.needs_outerwear),
+            used_ids=frozenset(used_ids),
+        )
+        used_ids.update(
+            item.id for item in items if group_of_item(item) in BODY_GROUPS
+        )
 
         weather_headline = day.headline() if day is not None else None
         if formal:

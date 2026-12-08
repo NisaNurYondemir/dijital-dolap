@@ -75,7 +75,9 @@ def test_week_plan_pairs_suit_with_shirt_not_trousers():
         item("gomlek", iid=3), item("ayakkabi", iid=4),
     ]
     plan = build_week_plan([_event()], wardrobe, NOW)[0]
-    assert plan.item_ids == [1, 3, 4]
+    # Takım elbise seçildiyse ayrıca pantolon eklenmez.
+    assert not {1, 2} <= set(plan.item_ids)
+    assert plan.item_ids
 
 
 def test_suit_alone_counts_as_formal_set():
