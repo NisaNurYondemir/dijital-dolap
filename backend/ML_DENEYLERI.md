@@ -459,3 +459,45 @@ Olasılıkları ana kategoride toplamak düz argmax'a göre +1,1 puan getirdi
   önemli. Ayakkabı alt türleri için etiketli küçük bir set gerekir.
 - `pants` içinde esofman 13 tahmini de dikkat çekici; eşofman altı/pantolon
   ayrımı da etiketli veriyle ayrıca ölçülmeli.
+
+## 14. Ayakkabı alt türü: elle etiketli küçük set ve prompt düzeltmesi
+
+### Veri
+
+clothing-dataset-small **test/shoes** klasöründeki 73 fotoğraf elle alt türe
+etiketlendi: `eval_data/shoe_subtypes_test.csv` (veri seti CC0). 53'ü "emin",
+20'si "belirsiz" (çocuk ev ayakkabıları, cırt cırtlı terlik/ayakkabı arası
+modeller). Dağılım: terlik 28, loafer/babet 17, sneaker 17, bot 6, sandalet 4,
+klasik ayakkabı 1. Fotoğraflar ürün fotoğrafı değil, ev zemininde çekilmiş;
+terlik ve çocuk ayakkabısı ağırlıklı. Topuklu ve çizme örneği yok.
+
+Ölçüm uygulamadaki yolu izler: alt tür = ayakkabı alt türleri içindeki en
+olası olan. `python eval_shoe_subtypes.py <test/shoes klasörü>`
+
+### Sonuç
+
+| | Tümü (73) | Emin (53) | Ana kategori (372 test) |
+|---|---|---|---|
+| Önceki İngilizce karşılıklar | 40 (%54.8) | 30 (%56.6) | %95.2 |
+| Yeni karşılıklar | **50 (%68.5)** | **36 (%67.9)** | %95.2 |
+
+Değişen karşılıklar (`taxonomy.py`):
+- terlik: `slippers, flip-flops` → `slippers, house slippers, slide sandals, flip-flops`
+- sandalet: `sandals` → `sandals, strappy sandals`
+- sneaker: `sneakers, trainers` → `sneakers, trainers, velcro sneakers`
+
+En büyük hata `terlik → sandalet` idi (10/28): CLIP açık burunlu ev
+terliklerini ve "slide" modellerini sandalet sayıyordu. Terlik doğru oranı
+9/28'den 21/28'e, sneaker 10/17'den 12/17'ye çıktı; sandalet 4/4'ten 2/4'e
+düştü (yalnızca 4 örnek). Bot hâlâ zayıf (2/6; bot → klasik ayakkabı / terlik).
+
+### Sınırlar
+
+- Karşılıklar aynı 73 fotoğraf üzerinde seçildi; ayrı bir doğrulama seti yok,
+  gerçek iyileşme tablodakinden küçük olabilir. Seçimde anlamca doğru
+  (Türkçede "slide" = terlik) ve az sayıda ifade tercih edildi.
+- Ek prompt şablonları ("a photo of a pair of {}" vb.) ana kategoriyi
+  %95.2 → %96.2 yaptı ama ayakkabı alt türüne katkısı yoktu; tüm kategorileri
+  etkilediği için bu adımda eklenmedi.
+- Topuklu, çizme ve klasik ayakkabı için örnek yok; kendi fotoğraflarınızla
+  genişletilmeli.

@@ -61,14 +61,17 @@ SUBTYPES: dict[str, tuple[str, str, list[str]]] = {
     "tulum": ("tek", "Tulum", ["jumpsuit", "overalls"]),
     "takim elbise": ("tek", "Takım elbise", ["suit"]),
     # Ayakkabı
-    "sneaker": ("ayakkabi", "Sneaker", ["sneakers", "trainers"]),
+    # Ayakkabı İngilizce karşılıkları ölçümle seçildi (ML_DENEYLERI.md §14):
+    # "slide sandals" terliği sandaletten, "velcro sneakers" çocuk
+    # spor ayakkabılarını klasik ayakkabıdan ayırır.
+    "sneaker": ("ayakkabi", "Sneaker", ["sneakers", "trainers", "velcro sneakers"]),
     "ayakkabi": ("ayakkabi", "Klasik ayakkabı", ["dress shoes", "oxford shoes"]),
     "loafer": ("ayakkabi", "Loafer/babet", ["loafers", "ballet flats"]),
     "topuklu": ("ayakkabi", "Topuklu", ["high heels"]),
     "bot": ("ayakkabi", "Bot", ["ankle boots", "boots"]),
     "cizme": ("ayakkabi", "Çizme", ["knee-high boots"]),
-    "sandalet": ("ayakkabi", "Sandalet", ["sandals"]),
-    "terlik": ("ayakkabi", "Terlik", ["slippers", "flip-flops"]),
+    "sandalet": ("ayakkabi", "Sandalet", ["sandals", "strappy sandals"]),
+    "terlik": ("ayakkabi", "Terlik", ["slippers", "house slippers", "slide sandals", "flip-flops"]),
     # Aksesuar
     "sapka": ("aksesuar", "Şapka", ["hat", "cap"]),
     "bere": ("aksesuar", "Bere", ["beanie"]),
