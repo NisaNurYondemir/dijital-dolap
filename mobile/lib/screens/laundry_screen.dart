@@ -8,6 +8,7 @@ import 'package:dijital_dolap/providers/clothing_provider.dart';
 import 'package:dijital_dolap/providers/laundry_provider.dart';
 import 'package:dijital_dolap/theme/app_theme.dart';
 import 'package:dijital_dolap/utils/error_text.dart';
+import 'package:dijital_dolap/widgets/clothing_thumb.dart';
 
 /// Çamaşır günü: kirli sepeti (seç-yıka) + kategori bazlı otomatik
 /// kirli işaretleme ayarları.
@@ -55,6 +56,10 @@ class _LaundryScreenState extends State<LaundryScreen> {
                 _selected.contains(id)
                     ? _selected.remove(id)
                     : _selected.add(id);
+              }),
+              onToggleAll: (selectAll) => setState(() {
+                _selected.clear();
+                if (selectAll) _selected.addAll(items.map((i) => i.id));
               }),
               onWashSelected: () => _wash(context, ids: _selected.toList()),
               onWashAll: () => _wash(context, all: true),
@@ -126,6 +131,7 @@ class _DirtyBasket extends StatelessWidget {
     required this.items,
     required this.selected,
     required this.onToggle,
+    required this.onToggleAll,
     required this.onWashSelected,
     required this.onWashAll,
   });
@@ -133,6 +139,7 @@ class _DirtyBasket extends StatelessWidget {
   final List<ClothingItem> items;
   final Set<int> selected;
   final ValueChanged<int> onToggle;
+  final ValueChanged<bool> onToggleAll;
   final VoidCallback onWashSelected;
   final VoidCallback onWashAll;
 
@@ -144,6 +151,8 @@ class _DirtyBasket extends StatelessWidget {
       );
     }
 
+    final allSelected =
+        items.isNotEmpty && items.every((i) => selected.contains(i.id));
     return _Panel(
       padding: const EdgeInsets.all(14),
       child: Column(
@@ -163,7 +172,29 @@ class _DirtyBasket extends StatelessWidget {
               ),
             ],
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 4),
+          // Tek dokunuşla hepsini seç / seçimi kaldır
+          InkWell(
+            onTap: () => onToggleAll(!allSelected),
+            borderRadius: BorderRadius.circular(12),
+            child: Row(
+              children: [
+                Checkbox(
+                  tristate: true,
+                  value: allSelected
+                      ? true
+                      : (selected.isEmpty ? false : null),
+                  onChanged: (_) => onToggleAll(!allSelected),
+                ),
+                const SizedBox(width: 4),
+                Text(
+                  allSelected ? 'Seçimi kaldır' : 'Tümünü seç',
+                  style: const TextStyle(fontWeight: FontWeight.w700),
+                ),
+              ],
+            ),
+          ),
+          const Divider(height: 8, color: AppColors.line),
           ...items.map((item) => _DirtyTile(
                 item: item,
                 selected: selected.contains(item.id),
@@ -217,6 +248,8 @@ class _DirtyTile extends StatelessWidget {
           children: [
             Checkbox(value: selected, onChanged: (_) => onToggle()),
             const SizedBox(width: 4),
+            ClothingThumb(item: item, width: 44, height: 52),
+            const SizedBox(width: 10),
             Expanded(
               child: Text(
                 label,

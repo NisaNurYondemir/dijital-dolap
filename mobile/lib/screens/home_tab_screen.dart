@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:dijital_dolap/data/app_refresh.dart';
 import 'package:provider/provider.dart';
 import 'package:dijital_dolap/data/api_client.dart';
 import 'package:dijital_dolap/data/outfit_repository.dart';
@@ -42,6 +43,7 @@ class _HomeTabScreenState extends State<HomeTabScreen> {
   @override
   void initState() {
     super.initState();
+    AppRefresh.suggestions.addListener(_loadSuggestions);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       context.read<CalendarProvider>().loadAll();
       context.read<ClothingProvider>().loadAll();
@@ -50,7 +52,14 @@ class _HomeTabScreenState extends State<HomeTabScreen> {
     });
   }
 
+  @override
+  void dispose() {
+    AppRefresh.suggestions.removeListener(_loadSuggestions);
+    super.dispose();
+  }
+
   Future<void> _loadSuggestions() async {
+    if (!mounted) return;
     final city = context.read<WeatherProvider>().city;
     try {
       final res = await OutfitRepository().getSuggestions(

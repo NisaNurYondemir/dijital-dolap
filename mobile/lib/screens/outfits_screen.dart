@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:dijital_dolap/data/app_refresh.dart';
+import 'package:dijital_dolap/widgets/reservation_guard.dart';
 import 'package:provider/provider.dart';
 import 'package:dijital_dolap/models/occasion_group.dart';
 import 'package:dijital_dolap/models/outfit.dart';
@@ -352,6 +354,7 @@ class _SuggestionsTabState extends State<_SuggestionsTab> {
   @override
   void initState() {
     super.initState();
+    AppRefresh.suggestions.addListener(_onSuggestionsStale);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final occasions = context.read<OccasionProvider>();
       if (occasions.groups.isEmpty) occasions.load();
@@ -360,6 +363,17 @@ class _SuggestionsTabState extends State<_SuggestionsTab> {
       setState(() => _selectedCity = context.read<WeatherProvider>().city);
       _reloadSuggestions();
     });
+  }
+
+  @override
+  void dispose() {
+    AppRefresh.suggestions.removeListener(_onSuggestionsStale);
+    super.dispose();
+  }
+
+  /// Dolap değiştikten sonra sekmeye dönülünce öneriler baştan hesaplanır.
+  void _onSuggestionsStale() {
+    if (mounted) _reloadSuggestions();
   }
 
   void _selectGroup(int? groupId) {
@@ -546,6 +560,10 @@ class _SuggestionCard extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 10),
+          if (outfit.reservedEvent != null) ...[
+            ReservedBadge(event: outfit.reservedEvent!),
+            const SizedBox(height: 8),
+          ],
           // Uyum skoru
           if (outfit.scoreLabel.isNotEmpty)
             _OutfitScoreSummary(outfit: outfit),
@@ -556,6 +574,8 @@ class _SuggestionCard extends StatelessWidget {
               runSpacing: 6,
               children: [
                 for (final reason in outfit.reasons)
+                  if (outfit.reservedEvent == null ||
+                      !reason.startsWith('Bu kombin '))
                   Container(
                     padding:
                         const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
@@ -634,6 +654,8 @@ class _SuggestionCard extends StatelessWidget {
   Future<void> _worn(BuildContext context) async {
     final ids = outfit.clothes.map((c) => c.id).toList();
     final wear = context.read<WearProvider>();
+    if (!await confirmWearIfReserved(context, clothingIds: ids)) return;
+    if (!context.mounted) return;
     final entry = await wear.log(clothingIds: ids);
     if (!context.mounted) return;
     if (entry == null) {
@@ -812,6 +834,10 @@ class _SavedOutfitCard extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 10),
+          if (outfit.reservedEvent != null) ...[
+            ReservedBadge(event: outfit.reservedEvent!),
+            const SizedBox(height: 8),
+          ],
           Row(
             children: [
               Expanded(
@@ -832,6 +858,11 @@ class _SavedOutfitCard extends StatelessWidget {
                 onPressed: () async {
                   if (outfit.id == null) return;
                   final wear = context.read<WearProvider>();
+                  if (!await confirmWearIfReserved(context,
+                      outfitId: outfit.id)) {
+                    return;
+                  }
+                  if (!context.mounted) return;
                   final entry = await wear.log(outfitId: outfit.id);
                   if (!context.mounted) return;
                   if (entry == null) {

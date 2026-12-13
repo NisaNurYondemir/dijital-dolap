@@ -8,6 +8,7 @@ import 'package:dijital_dolap/models/clothing_categories.dart';
 import 'package:dijital_dolap/models/palette_color.dart';
 import 'package:dijital_dolap/providers/clothing_provider.dart';
 import 'package:dijital_dolap/theme/app_theme.dart';
+import 'package:dijital_dolap/widgets/category_picker_sheet.dart';
 
 /// CLIP alt tür olasılığı bunun altındaysa kullanıcıdan kontrol istenir.
 const double kLowCategoryConfidence = 0.30;
@@ -290,7 +291,29 @@ class _AddClothingScreenState extends State<AddClothingScreen> {
             ),
         ],
       ),
+      const SizedBox(height: 6),
+      Align(
+        alignment: Alignment.centerLeft,
+        child: TextButton.icon(
+          onPressed: _pickAnyCategory,
+          icon: const Icon(Icons.manage_search, size: 20),
+          label: const Text('Aradığın tür yok mu? Tüm türlerden seç'),
+        ),
+      ),
     ];
+  }
+
+  /// Model adaylarından bağımsız: tüm türler listesinden seçim.
+  Future<void> _pickAnyCategory() async {
+    final picked = await showCategoryPickerSheet(
+      context,
+      selected: _category.isEmpty ? null : _category,
+    );
+    if (picked == null || !mounted) return;
+    setState(() {
+      _category = picked;
+      _mainCategory = mainOf(picked);
+    });
   }
 
   List<Widget> _buildForm(AnalysisResult analysis) {

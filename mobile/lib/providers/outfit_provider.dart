@@ -105,6 +105,7 @@ class OutfitProvider extends ChangeNotifier {
     bool isFavorite = false,
     String? name,
     String? description,
+    int? reservedEventId,
   }) async {
     final outfit = await _repo.create(
       clothingIds,
@@ -112,6 +113,7 @@ class OutfitProvider extends ChangeNotifier {
       isFavorite: isFavorite,
       name: name,
       description: description,
+      reservedEventId: reservedEventId,
     );
     _outfits.insert(0, outfit);
     notifyListeners();
@@ -175,6 +177,23 @@ class OutfitProvider extends ChangeNotifier {
       _mutationError = e.toString();
       notifyListeners();
       return outfit;
+    }
+  }
+
+  /// Kombini etkinlik için ayırır (eventId null: ayırmayı kaldırır).
+  Future<Outfit?> setReservation(Outfit outfit, int? eventId) async {
+    if (outfit.id == null) return null;
+    try {
+      final updated = await _repo.setReservation(outfit.id!, eventId);
+      final i = _outfits.indexWhere((o) => o.id == outfit.id);
+      if (i != -1) _outfits[i] = updated;
+      _mutationError = null;
+      notifyListeners();
+      return updated;
+    } catch (e) {
+      _mutationError = e.toString();
+      notifyListeners();
+      return null;
     }
   }
 

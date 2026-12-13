@@ -1,5 +1,6 @@
 import 'package:dijital_dolap/models/clothing_item.dart';
 import 'package:dijital_dolap/models/occasion_group.dart';
+import 'package:dijital_dolap/models/outfit_extras.dart';
 
 class Outfit {
   final int? id;
@@ -16,6 +17,12 @@ class Outfit {
   final double? occasionScore;
   final List<String> reasons;
 
+  /// İleri tarihli bir etkinlik için ayrıldıysa o etkinlik.
+  final ReservedEvent? reservedEvent;
+
+  /// Öneri, ayrılmış bir kombinle aynıysa o kombinin id'si.
+  final int? reservedOutfitId;
+
   Outfit({
     this.id,
     this.userId,
@@ -30,6 +37,8 @@ class Outfit {
     this.patternScore,
     this.occasionScore,
     this.reasons = const [],
+    this.reservedEvent,
+    this.reservedOutfitId,
   });
 
   /// Kaydedilmiş kombin (GET /outfits/)
@@ -56,6 +65,7 @@ class Outfit {
       reasons: (json['reasons'] as List<dynamic>? ?? const [])
           .map((e) => e.toString())
           .toList(),
+      reservedEvent: ReservedEvent.maybe(json['reserved_event']),
     );
   }
 
@@ -72,6 +82,8 @@ class Outfit {
       reasons: (json['reasons'] as List<dynamic>? ?? const [])
           .map((e) => e.toString())
           .toList(),
+      reservedEvent: ReservedEvent.maybe(json['reserved_event']),
+      reservedOutfitId: json['reserved_outfit_id'] as int?,
     );
   }
 
@@ -95,6 +107,8 @@ class Outfit {
       patternScore: patternScore,
       occasionScore: occasionScore,
       reasons: reasons,
+      reservedEvent: reservedEvent,
+      reservedOutfitId: reservedOutfitId,
     );
   }
 

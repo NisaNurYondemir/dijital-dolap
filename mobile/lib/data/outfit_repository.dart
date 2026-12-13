@@ -1,5 +1,6 @@
 import 'package:dijital_dolap/data/api_client.dart';
 import 'package:dijital_dolap/models/outfit.dart';
+import 'package:dijital_dolap/models/outfit_extras.dart';
 import 'package:dijital_dolap/models/outfit_score.dart';
 import 'package:dijital_dolap/models/wear_entry.dart';
 
@@ -57,10 +58,12 @@ class OutfitRepository {
     bool isFavorite = false,
     String? name,
     String? description,
+    int? reservedEventId,
   }) async {
     final res = await _api.post('/outfits/', body: {
       'clothing_ids': clothingIds,
       if (occasionIds.isNotEmpty) 'occasion_ids': occasionIds,
+      'reserved_event_id': ?reservedEventId,
       'is_favorite': isFavorite,
       if (name != null && name.trim().isNotEmpty) 'name': name.trim(),
       if (description != null && description.trim().isNotEmpty)
@@ -105,5 +108,65 @@ class OutfitRepository {
 
   Future<void> delete(int id) async {
     await _api.delete('/outfits/$id');
+  }
+
+  /// Kombini bir etkinlik için ayırır; eventId null ise ayırmayı kaldırır.
+  Future<Outfit> setReservation(int id, int? eventId) async {
+    final res = await _api.patch('/outfits/$id', {'reserved_event_id': eventId});
+    return Outfit.fromJson(res as Map<String, dynamic>);
+  }
+
+  /// Kendi kurduğun kombin için "şu yerine bu" önerileri.
+  Future<OutfitImprovement> improve(
+    List<int> clothingIds, {
+    int? occasionId,
+    double? latitude,
+    double? longitude,
+    String? city,
+  }) async {
+    final res = await _api.post('/outfits/improve', body: {
+      'clothing_ids': clothingIds,
+      'occasion_id': ?occasionId,
+      'lat': ?latitude,
+      'lon': ?longitude,
+      'city': ?city,
+    });
+    return OutfitImprovement.fromJson(res as Map<String, dynamic>);
+  }
+
+  /// Parçalar bir etkinlik için ayrılmış kombini kapsıyorsa çakışmayı döner.
+  Future<ReservationConflict?> reservationCheck({
+    List<int> clothingIds = const [],
+    int? outfitId,
+  }) async {
+    final res = await _api.post('/outfits/reservation-check', body: {
+      'clothing_ids': clothingIds,
+      'outfit_id': ?outfitId,
+    }) as Map<String, dynamic>;
+    final event = ReservedEvent.maybe(res['event']);
+    if (res['reserved'] != true || event == null) return null;
+    return ReservationConflict(outfitId: res['outfit_id'] as int, event: event);
+  }
+
+  /// Mağazada dene: kaydedilmemiş parçanın dolapla kombinleri.
+  Future<TryItemResult> tryItem({
+    required String tempImage,
+    required String category,
+    String? mainCategory,
+    int? occasionId,
+    double? latitude,
+    double? longitude,
+    String? city,
+  }) async {
+    final res = await _api.post('/outfits/try-item', body: {
+      'temp_image': tempImage,
+      'category': category,
+      'main_category': ?mainCategory,
+      'occasion_id': ?occasionId,
+      'lat': ?latitude,
+      'lon': ?longitude,
+      'city': ?city,
+    });
+    return TryItemResult.fromJson(res as Map<String, dynamic>);
   }
 }

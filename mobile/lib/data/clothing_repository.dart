@@ -74,4 +74,9 @@ class ClothingRepository {
     return AnalysisResult.fromJson(res as Map<String, dynamic>);
   }
 
+
+  /// Kaydedilmeyecek analizin geçici görselini sunucudan siler.
+  Future<void> discardAnalysis(String tempImage) async {
+    await _api.delete('/clothes/analyze/${Uri.encodeComponent(tempImage)}');
+  }
 }
