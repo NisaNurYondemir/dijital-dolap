@@ -21,6 +21,7 @@ from models.user import User
 from pattern import predict_pattern_from_features
 from schemas.clothing import ClothingCreate, ClothingOut, ClothingUpdate, WashRequest
 from taxonomy import resolve_main_category
+import contributions
 logger = logging.getLogger(__name__)
 
 # Çalıştırma klasöründen bağımsız: backend/uploads
@@ -76,6 +77,21 @@ def _read_sidecar(filename: str) -> Optional[dict]:
         return json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return None
+
+
+def _check_tmp_owner(temp_image: str, user: User) -> None:
+    match = _TMP_NAME.match(temp_image)
+    if not match or int(match.group(1)) != user.id:
+        raise HTTPException(400, "Geçersiz geçici görsel")
+
+
+def read_owned_sidecar(temp_image: str, user: User) -> dict:
+    """Kullanıcının geçici analiz notunu döner (mağazada dene için)."""
+    _check_tmp_owner(temp_image, user)
+    side = _read_sidecar(temp_image)
+    if side is None or not (TMP_DIR / temp_image).is_file():
+        raise HTTPException(410, "Geçici görselin süresi dolmuş, fotoğrafı yeniden çek")
+    return side
 
 
 def _claim_tmp_image(temp_image: str, user: User) -> str:
@@ -180,6 +196,20 @@ def analyze_clothing_image(
     return response
 
 
+@router.delete("/analyze/{temp_image}", status_code=204)
+def discard_analysis(
+    temp_image: str,
+    current_user: User = Depends(get_current_user),
+):
+    """Kaydedilmeyecek analizi (ör. mağazada denenip alınmayan parça) siler.
+
+    Geçici görsel ve analiz notu hemen silinir; hiçbir kayıt açılmaz.
+    """
+    _check_tmp_owner(temp_image, current_user)
+    (TMP_DIR / temp_image).unlink(missing_ok=True)
+    _sidecar_path(temp_image).unlink(missing_ok=True)
+
+
 @router.post("/", response_model=ClothingOut, status_code=201)
 def create_clothing(
     req: ClothingCreate,
@@ -187,6 +217,7 @@ def create_clothing(
     current_user: User = Depends(get_current_user),
 ):
     data = req.model_dump(exclude={"temp_image"})
+    side: dict = {}
     if req.temp_image:
         # Flutter eski sürümü palet/desen göndermezse analiz notundan tamamla.
         side = _read_sidecar(req.temp_image) or {}
@@ -206,6 +237,17 @@ def create_clothing(
         _delete_image_file(image_path)  # kayıt başarısızsa taşınan dosyayı geri temizle
         raise
     db.refresh(item)
+    # Yalnızca açıkça izin veren kullanıcının örneği saklanır.
+    if current_user.data_sharing and image_path:
+        try:
+            contributions.save_contribution(
+                current_user.id, item.id, UPLOAD_DIR / Path(image_path).name,
+                category=item.category, main_category=item.main_category,
+                clip_category=side.get("category"),
+                clip_confidence=side.get("category_confidence"),
+            )
+        except OSError:
+            logger.exception("Katkı örneği kaydedilemedi")
     return item
 
 
@@ -300,6 +342,11 @@ def update_clothing(
             item.category, changes.get("main_category", item.main_category)
         )
 
+    if ("category" in changes or "main_category" in changes) and current_user.data_sharing:
+        contributions.update_label(
+            current_user.id, item.id, item.category, item.main_category
+        )
+
     # Manuel temiz işaretleme = yıkandı sayılır: giyilme sayacı sıfırlanır
     if changes.get("is_dirty") is False:
         item.wear_count_since_wash = 0
@@ -354,6 +401,7 @@ def delete_clothing(    item_id: int,
     db.delete(item)
     db.commit()
     _delete_image_file(image_path)
+    contributions.delete_contribution(current_user.id, item_id)
 
 
 def _delete_image_file(image_path: Optional[str]) -> None:

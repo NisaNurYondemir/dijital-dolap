@@ -7,7 +7,12 @@ from sqlalchemy.orm import Session
 from auth import get_current_user, get_db
 from laundry import LaundryRule, default_rule, effective_rules, normalize, normalize_rules
 from models.user import User
-from schemas.settings import LaundrySettingsOut, LaundrySettingsUpdate
+from datetime import datetime, timezone
+
+import contributions
+from schemas.settings import (
+    DataSharingOut, DataSharingUpdate, LaundrySettingsOut, LaundrySettingsUpdate,
+)
 
 router = APIRouter(prefix="/settings", tags=["settings"])
 
@@ -47,3 +52,36 @@ def update_laundry_settings(
     db.commit()
     db.refresh(current_user)
     return LaundrySettingsOut(rules=_effective_rules(db, current_user))
+
+
+def _sharing_out(user: User, deleted: int = 0) -> DataSharingOut:
+    return DataSharingOut(
+        enabled=bool(user.data_sharing),
+        decided=user.data_sharing_updated_at is not None,
+        updated_at=user.data_sharing_updated_at,
+        shared_count=contributions.count_for(user.id),
+        deleted_count=deleted,
+    )
+
+
+@router.get("/data-sharing", response_model=DataSharingOut)
+def get_data_sharing(current_user: User = Depends(get_current_user)):
+    """Gönüllü veri paylaşımı izni (varsayılan: kapalı, hiç sorulmadı)."""
+    return _sharing_out(current_user)
+
+
+@router.put("/data-sharing", response_model=DataSharingOut)
+def update_data_sharing(
+    req: DataSharingUpdate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """İzni açar/kapatır. Kapatınca daha önce paylaşılan örnekler silinir."""
+    deleted = 0
+    if not req.enabled:
+        deleted = contributions.delete_all(current_user.id)
+    current_user.data_sharing = req.enabled
+    current_user.data_sharing_updated_at = datetime.now(timezone.utc)
+    db.commit()
+    db.refresh(current_user)
+    return _sharing_out(current_user, deleted)

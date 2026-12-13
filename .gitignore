@@ -26,3 +26,4 @@ mobile/web/canvaskit/
 # Anket ve renk ölçümü çıktıları (kişisel görseller, katılımcı yanıtları)
 backend/anket/
 backend/renk_*.csv
+backend/katki_verisi/

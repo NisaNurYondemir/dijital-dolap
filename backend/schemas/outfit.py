@@ -51,10 +51,12 @@ class OutfitEvaluateRequest(BaseModel):
 
 
 class ReservedEventOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
     id: int
     title: str
     event_date: datetime
-    message: str
+    message: str = ""
 
 
 class OutfitScoreOut(BaseModel):

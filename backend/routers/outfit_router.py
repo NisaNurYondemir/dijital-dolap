@@ -1,5 +1,5 @@
 import random
-from datetime import date
+from datetime import date, datetime, timezone
 from itertools import combinations
 from typing import Optional
 
@@ -15,6 +15,8 @@ from outfit_scoring import score_outfit
 from schemas.clothing import ClothingOut, Season
 from models.calendar_event import CalendarEvent
 from outfit_improve import improve_outfit
+from taxonomy import resolve_main_category
+from try_item import try_item
 from reservations import (
     Reservation, build_reservations, find_conflict, is_shown, is_upcoming,
     order_with_reservations,
@@ -436,18 +438,7 @@ def suggest(
     nedenlerde hava bilgisi gösterilir. Hava servisi başarısız olursa
     öneri hava bilgisi olmadan devam eder.
     """
-    occasion: Optional[OccasionGroup] = None
-    if occasion_id is not None:
-        occasion = (
-            db.query(OccasionGroup)
-            .filter(
-                OccasionGroup.id == occasion_id,
-                OccasionGroup.user_id == current_user.id,
-            )
-            .first()
-        )
-        if not occasion:
-            raise HTTPException(404, "Amaç grubu bulunamadı")
+    occasion = _occasion_or_404(occasion_id, db, current_user)
 
     weather_ctx, weather_season = _weather_context(db, current_user, lat, lon, city)
 
@@ -564,6 +555,132 @@ def evaluate_selection(
         pattern_score=result.pattern_score,
         occasion_score=result.occasion_score,
         reasons=result.reasons,
+    )
+
+
+def _alternative_out(alt) -> AlternativeOut:
+    return AlternativeOut(
+        item=ClothingOut.model_validate(alt.item),
+        replaces_id=alt.replaces.id if alt.replaces is not None else None,
+        score=alt.score,
+        gain=alt.gain,
+        reason=alt.reason,
+        clothing_ids=[c.id for c in alt.clothes],
+    )
+
+
+@router.post("/improve", response_model=ImproveOut)
+def improve_selection(
+    req: ImproveRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Kendi kurduğun kombin: hangi parçalar uyumsuz, dolaptan ne denenebilir.
+
+    Aynı yuvadaki (üst yerine üst, ayakkabı yerine ayakkabı) temiz parçalar
+    denenir; puanı artıranlar "şu yerine bu" olarak döner. Ayakkabı yoksa ya
+    da hava soğuksa (konum verildiyse) eklenebilecek parçalar da önerilir.
+    """
+    selected = resolve_clothes(req.clothing_ids, db, current_user)
+    occasion = _occasion_or_404(req.occasion_id, db, current_user)
+    weather_ctx, _ = _weather_context(db, current_user, req.lat, req.lon, req.city)
+    wardrobe = db.query(Clothing).filter(Clothing.user_id == current_user.id).all()
+    result = improve_outfit(
+        selected,
+        wardrobe,
+        occasion_type=occasion.occasion_type if occasion else None,
+        weather=weather_ctx,
+    )
+    return ImproveOut(
+        score=result.score,
+        weather=weather_ctx.headline if weather_ctx else None,
+        weak_pairs=[
+            WeakPairOut(first_id=p.first.id, second_id=p.second.id,
+                        score=p.score, reason=p.reason)
+            for p in result.weak_pairs
+        ],
+        swaps=[_alternative_out(a) for a in result.swaps],
+        additions=[_alternative_out(a) for a in result.additions],
+        tips=result.tips,
+    )
+
+
+@router.post("/reservation-check", response_model=ReservationCheckOut)
+def reservation_check(
+    req: ReservationCheckRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Giyilmek istenen parçalar bir etkinlik için ayrılmış kombin mi?"""
+    ids = set(req.clothing_ids)
+    if req.outfit_id is not None:
+        ids |= {c.id for c in get_owned_outfit(req.outfit_id, db, current_user).clothes}
+    res = find_conflict(active_reservations(db, current_user), ids)
+    if res is None:
+        return ReservationCheckOut(reserved=False)
+    return ReservationCheckOut(
+        reserved=True, outfit_id=res.outfit_id, event=_reservation_out(res),
+    )
+
+
+@router.post("/try-item", response_model=TryItemOut)
+def try_new_item(
+    req: TryItemRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Mağazada dene: analiz edilmiş ama KAYDEDİLMEMİŞ parçayla kombinler.
+
+    Parça veritabanına yazılmaz; yalnızca /clothes/analyze'ın bıraktığı
+    geçici analiz notu okunur. Kullanıcı alırsa POST /clothes/ ile (aynı
+    temp_image) kaydeder, vazgeçerse DELETE /clothes/analyze/{temp_image}.
+    """
+    # Geç içe aktarma: clothing_router CLIP/rembg yükler.
+    from routers.clothing_router import read_owned_sidecar
+
+    side = read_owned_sidecar(req.temp_image, current_user)
+    occasion = _occasion_or_404(req.occasion_id, db, current_user)
+    weather_ctx, _ = _weather_context(db, current_user, req.lat, req.lon, req.city)
+    new_item = Clothing(
+        id=0,
+        user_id=current_user.id,
+        category=req.category,
+        main_category=resolve_main_category(req.category, req.main_category),
+        season=side.get("season") or "tum",
+        hue=side.get("hue"),
+        saturation=side.get("saturation"),
+        lightness=side.get("lightness"),
+        color_name=side.get("color_name"),
+        palette=side.get("palette"),
+        pattern=side.get("pattern"),
+        pattern_scale=side.get("pattern_scale"),
+        is_dirty=False,
+        needs_ironing=False,
+        is_ironed=False,
+        rain_sensitive=False,
+        wear_count_since_wash=0,
+        image_path=f"uploads/tmp/{req.temp_image}",
+        created_at=datetime.now(timezone.utc),
+    )
+    wardrobe = db.query(Clothing).filter(Clothing.user_id == current_user.id).all()
+    result = try_item(
+        new_item,
+        wardrobe,
+        limit=req.limit,
+        occasion_type=occasion.occasion_type if occasion else None,
+        occasion_name=occasion.name if occasion else None,
+        weather=weather_ctx,
+        rng=random.Random(f"{current_user.id}-{req.temp_image}"),
+    )
+    # Geçici nesne oturuma karışmasın (yanlışlıkla kaydedilmesin).
+    if new_item in db:
+        db.expunge(new_item)
+    return TryItemOut(
+        compatibility=result.compatibility,
+        verdict=result.verdict,
+        matching_count=result.matching_count,
+        outfits=[_suggestion_out(s) for s in result.suggestions],
+        tips=result.tips,
     )
 
 
