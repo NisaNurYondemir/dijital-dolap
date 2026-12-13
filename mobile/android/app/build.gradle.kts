@@ -39,6 +39,8 @@ android {
         // flag during build.
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+        // Debug/profile derlemelerde yerel sunucuya (http://) izin ver.
+        manifestPlaceholders["usesCleartextTraffic"] = "true"
     }
 
     signingConfigs {
@@ -54,6 +56,10 @@ android {
 
     buildTypes {
         release {
+            // Yayında yalnızca https. Yerel sunucuyla telefonda test için:
+            //   flutter build apk --release -P allowHttp=true
+            manifestPlaceholders["usesCleartextTraffic"] =
+                (project.findProperty("allowHttp") as String? ?: "false")
             // key.properties varsa gerçek yayın anahtarıyla imzalanır; yoksa
             // `flutter run --release` çalışsın diye debug anahtarı kullanılır
             // (debug imzalı paket Play Console'a yüklenemez).

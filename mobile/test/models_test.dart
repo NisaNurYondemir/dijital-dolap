@@ -1,3 +1,4 @@
+import 'package:dijital_dolap/data/api_client.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:dijital_dolap/models/clothing_categories.dart';
 import 'package:dijital_dolap/models/clothing_item.dart';
@@ -108,5 +109,18 @@ void main() {
     expect(result.item(1)!.imagePath, isNull);
     expect(result.item(2)!.imagePath, 'uploads/b.png');
     expect(result.item(99), isNull);
+  });
+
+  group('Sunucu adresi', () {
+    test('şema eklenir, sondaki / atılır', () {
+      expect(ApiClient.normalizeServerUrl(' 192.168.1.20:8000/ '),
+          'http://192.168.1.20:8000');
+      expect(ApiClient.normalizeServerUrl('https://api.ornek.com//'),
+          'https://api.ornek.com');
+    });
+    test('boş ya da geçersiz adres reddedilir', () {
+      expect(ApiClient.normalizeServerUrl(''), isNull);
+      expect(ApiClient.normalizeServerUrl('http://'), isNull);
+    });
   });
 }

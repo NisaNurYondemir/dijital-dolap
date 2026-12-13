@@ -16,6 +16,11 @@ Adres derleme sırasında `API_BASE_URL` ile verilir (`lib/data/api_client.dart`
 Verilmezse geliştirme adresleri kullanılır, bu yüzden **yayın derlemesinde mutlaka verin**.
 Yayında adres `https://` olmalıdır.
 
+Uygulama içinden de değiştirilebilir: giriş ekranındaki **Sunucu** düğmesi adresi
+cihazda saklar (boş bırakılırsa derlemedeki adrese döner). Yerel `http://` sunucuyla
+release APK denemek için derlemeye `-P allowHttp=true` eklenir; eklenmezse release
+derlemede yalnızca `https://` çalışır.
+
 ## Play Store derlemesi
 
 1. Yükleme anahtarını bir kere oluşturun ve güvenli yerde saklayın

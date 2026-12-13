@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:dijital_dolap/data/api_client.dart';
 import 'package:dijital_dolap/providers/auth_provider.dart';
 import 'package:dijital_dolap/theme/app_theme.dart';
 
@@ -76,6 +77,56 @@ class _LoginScreenState extends State<LoginScreen> {
         SnackBar(content: Text(auth.error ?? 'Bir hata oluştu')),
       );
     }
+  }
+
+  /// Sunucu adresini değiştirme penceresi (telefonda test için).
+  Future<void> _editServer() async {
+    final ctrl = TextEditingController(text: ApiClient.baseUrl);
+    final result = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Sunucu adresi'),
+        content: TextField(
+          controller: ctrl,
+          keyboardType: TextInputType.url,
+          autofocus: true,
+          decoration: const InputDecoration(
+            hintText: 'http://192.168.1.20:8000',
+            helperText: 'Bilgisayarın Wi-Fi IP adresi ve port',
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, ''),
+            child: const Text('Varsayılan'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Vazgeç'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, ctrl.text),
+            child: const Text('Kaydet'),
+          ),
+        ],
+      ),
+    );
+    ctrl.dispose();
+    if (result == null || !mounted) return;
+    if (result.isEmpty) {
+      await ApiClient.instance.setServerUrl(null);
+    } else {
+      final url = ApiClient.normalizeServerUrl(result);
+      if (url == null) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Geçersiz adres')),
+        );
+        return;
+      }
+      await ApiClient.instance.setServerUrl(url);
+    }
+    if (mounted) setState(() {});
   }
 
   @override
@@ -240,6 +291,11 @@ class _LoginScreenState extends State<LoginScreen> {
                             ? 'Zaten hesabın var mı? Giriş yap'
                             : 'Hesabın yok mu? Kayıt ol',
                       ),
+                    ),
+                    TextButton.icon(
+                      onPressed: loading ? null : _editServer,
+                      icon: const Icon(Icons.dns_outlined, size: 18),
+                      label: Text('Sunucu: ${ApiClient.baseUrl}'),
                     ),
                   ],
                 ),

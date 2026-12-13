@@ -31,6 +31,8 @@ class ApiClient {
   /// Sunucu adresi. API_BASE_URL verilmişse o kullanılır (sondaki `/` atılır);
   /// verilmemişse geliştirme için yerel adres (Android emülatörü 10.0.2.2).
   static String get baseUrl {
+    final override = _serverOverride;
+    if (override != null && override.isNotEmpty) return override;
     if (_configuredBaseUrl.isNotEmpty) {
       return _configuredBaseUrl.endsWith('/')
           ? _configuredBaseUrl.substring(0, _configuredBaseUrl.length - 1)
@@ -42,11 +44,48 @@ class ApiClient {
     return 'http://127.0.0.1:8000';
   }
 
+  // ---------- Sunucu adresi (uygulama içinden) ----------
+
+  static const _serverKey = 'server_url';
+
+  /// Giriş ekranından girilen adres. Telefonda test ederken bilgisayarın
+  /// Wi-Fi IP'si değişirse APK'yı yeniden derlemeden adresi değiştirmeye yarar.
+  static String? _serverOverride;
+
+  /// Kullanıcının girdiği adresi temizler: boşlukları ve sondaki `/` işaretini
+  /// atar, şema yoksa `http://` ekler. Geçersizse null döner.
+  static String? normalizeServerUrl(String raw) {
+    var v = raw.trim();
+    if (v.isEmpty) return null;
+    if (!v.startsWith('http://') && !v.startsWith('https://')) {
+      v = 'http://$v';
+    }
+    while (v.endsWith('/')) {
+      v = v.substring(0, v.length - 1);
+    }
+    final uri = Uri.tryParse(v);
+    if (uri == null || uri.host.isEmpty) return null;
+    return v;
+  }
+
+  /// Adresi kaydeder; null ya da boş verilirse derlemedeki adrese döner.
+  Future<void> setServerUrl(String? url) async {
+    final prefs = await SharedPreferences.getInstance();
+    if (url == null || url.isEmpty) {
+      _serverOverride = null;
+      await prefs.remove(_serverKey);
+    } else {
+      _serverOverride = url;
+      await prefs.setString(_serverKey, url);
+    }
+  }
+
   // ---------- Token yönetimi ----------
 
   Future<void> loadToken() async {
     final prefs = await SharedPreferences.getInstance();
     _token = prefs.getString(_tokenKey);
+    _serverOverride = prefs.getString(_serverKey);
   }
 
   Future<void> saveToken(String token) async {

@@ -114,6 +114,25 @@ flutter run
 
 > Not: Uygulama backend'e bağlanırken `localhost` yerine emülatör/cihaz için uygun IP adresini kullanmanız gerekir.
 
+#### Telefona APK kurmak
+
+Telefon ve bilgisayar aynı Wi-Fi ağında olmalıdır. Sunucuyu ağa açık başlatın:
+
+```bash
+uvicorn main:app --host 0.0.0.0 --port 8000
+```
+
+APK'yı derleyin (IP yerine bilgisayarın Wi-Fi IP adresini yazın, `ipconfig` ile bakılır):
+
+```bash
+cd mobile
+flutter build apk --release --dart-define=API_BASE_URL=http://192.168.1.20:8000 -P allowHttp=true
+```
+
+Çıktı: `mobile/build/app/outputs/flutter-apk/app-release.apk`. IP değişirse yeniden
+derlemek gerekmez: giriş ekranındaki **Sunucu** düğmesinden yeni adres girilebilir.
+Windows Güvenlik Duvarı 8000 numaralı porta gelen bağlantıyı sorarsa izin verin.
+
 ## API
 
 | Router | Açıklama |
