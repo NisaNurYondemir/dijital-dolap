@@ -4,7 +4,8 @@ Kişisel gardırobunuzu dijitalleştiren, fotoğraflardan kıyafet tanıyan ve k
 
 ## Özellikler
 
-- Kullanıcı kaydı ve JWT tabanlı giriş
+- Kullanıcı kaydı ve JWT tabanlı giriş; e-posta doğrulama ve şifremi unuttum
+  (mail ile 6 haneli kod), profil fotoğrafı ve kullanıcı adı değiştirme
 - Kıyafet ekleme, düzenleme ve silme
 - Fotoğraftan otomatik arka plan kaldırma (`rembg`)
 - CLIP ile **iki seviyeli kategori** tahmini: önce ana kategori (üst, dış, alt,
@@ -107,7 +108,22 @@ DATABASE_URL=postgresql+psycopg2://dolap:dolap123@localhost:5432/dolap
 SECRET_KEY=<gizli-anahtar>
 ALGORITHM=HS256
 ACCESS_TOKEN_EXPIRE_MINUTES=10080  # 7 gün; demo sırasında oturum kapanmasın
+
+# E-posta (kayıt doğrulama ve şifremi unuttum kodları)
+SMTP_HOST=smtp.gmail.com
+SMTP_PORT=587
+SMTP_USER=ornek@gmail.com
+SMTP_PASSWORD=<16 harflik Gmail uygulama şifresi>
+MAIL_FROM=Dijital Dolap <ornek@gmail.com>
+# REQUIRE_EMAIL_VERIFICATION=false   # kayıtta doğrulamayı kapatmak için
 ```
+
+**E-posta ayarı:** Gmail'de normal şifre çalışmaz; hesapta 2 Adımlı Doğrulama
+açıkken <https://myaccount.google.com/apppasswords> adresinden bir *uygulama
+şifresi* oluşturup `SMTP_PASSWORD`'a yazın. SMTP satırları boş bırakılırsa mail
+gönderilmez; doğrulama ve şifre sıfırlama kodları sunucunun konsol çıktısına
+yazılır (geliştirme için yeterli). Yeni kayıtlar 6 haneli kodla doğrulanmadan
+giriş yapamaz; migrasyondan önce açılmış hesaplar doğrulanmış sayılır.
 
 Migrasyonları uygulayıp sunucuyu başlatın:
 
@@ -151,7 +167,7 @@ Windows Güvenlik Duvarı 8000 numaralı porta gelen bağlantıyı sorarsa izin 
 
 | Router | Açıklama |
 |---|---|
-| `/auth` | Kayıt, giriş, token, şifre değiştirme |
+| `/auth` | Kayıt (e-posta kodu ile doğrulama), giriş, şifremi unuttum (kodla sıfırlama), şifre / kullanıcı adı değiştirme, profil fotoğrafı |
 | `/clothes` | Kıyafet CRUD, görsel analizi (`/clothes/analyze`: ana kategori, alt tür, renk, desen; `/clothes/analyze-outfit`: boydan fotoğraftan parçalar) |
 | `/outfits` | Kombin önerisi, kaydetme, favoriler, kombin puanı, `/improve` (alternatifler), `/try-item` (mağazada dene), `/reservation-check` |
 | `/wear` | Giyim kayıtları |

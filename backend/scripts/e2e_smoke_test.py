@@ -74,6 +74,17 @@ def main() -> int:
         c.add("register 201", r.status_code == 201, str(r.status_code))
         user_id = r.json().get("id")
 
+        if r.json().get("verification_required"):
+            # Test hesabının e-postası gerçek değil: veritabanında doğrulanmış
+            # işaretle (betik backend klasöründen, aynı .env ile çalışır).
+            from database import SessionLocal
+            from models import calendar_event, clothing, occasion, outfit  # noqa: F401
+            from models.user import User
+            with SessionLocal() as db:
+                db.query(User).filter(User.id == user_id).update(
+                    {User.email_verified: True})
+                db.commit()
+
         r = requests.post(f"{base}/auth/login", timeout=60,
                           data={"username": email, "password": password})
         c.add("login 200", r.status_code == 200, str(r.status_code))
