@@ -348,8 +348,7 @@ class _TryInStoreScreenState extends State<TryInStoreScreen> {
           child: Text(
             _category.isEmpty
                 ? 'Türünü tanıyamadım, lütfen seç'
-                : '${analysis.colorName ?? ''} ${categoryLabel(_category)}'
-                    .trim(),
+                : [categoryLabel(_category), ?analysis.colorName].join(' · '),
             style: theme.textTheme.titleMedium,
           ),
         ),

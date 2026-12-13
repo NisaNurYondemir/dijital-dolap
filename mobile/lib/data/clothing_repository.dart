@@ -75,6 +75,28 @@ class ClothingRepository {
   }
 
 
+  /// Boydan/kombin fotoğrafındaki parçaları ayrı ayrı analiz eder.
+  /// Her parça için (bölge adı, analiz sonucu) döner.
+  Future<List<({String partLabel, AnalysisResult analysis})>> analyzeOutfit(
+    List<int> bytes,
+    String filename,
+  ) async {
+    final res = await _api.uploadFile(
+      '/clothes/analyze-outfit',
+      'file',
+      bytes,
+      filename,
+    ) as Map<String, dynamic>;
+    return [
+      for (final e in res['items'] as List<dynamic>)
+        (
+          partLabel: (e as Map<String, dynamic>)['part_label'] as String? ??
+              'Parça',
+          analysis: AnalysisResult.fromJson(e),
+        ),
+    ];
+  }
+
   /// Kaydedilmeyecek analizin geçici görselini sunucudan siler.
   Future<void> discardAnalysis(String tempImage) async {
     await _api.delete('/clothes/analyze/${Uri.encodeComponent(tempImage)}');

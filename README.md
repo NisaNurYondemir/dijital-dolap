@@ -18,6 +18,20 @@ Kişisel gardırobunuzu dijitalleştiren, fotoğraflardan kıyafet tanıyan ve k
 - Kombin kaydetme, favoriler, puanlama
 - Giyim kaydı (wear log), stil profili ve istatistik ekranı
 - Çamaşır takibi: kirli sepeti ve kategori bazlı otomatik kirli işaretleme kuralları
+- Kendi kombinin için açıklamalı öneriler: uyumsuz ikililer, dolaptan "şu yerine
+  bu" değişimleri ve havaya göre eklemeler (`backend/outfit_improve.py`)
+- Kombini ileri tarihli bir etkinlik için ayırma: önerilerde sona alınır, giyerken
+  uyarı verilir, hafta planında o kombin önerilir (`backend/reservations.py`)
+- Mağazada dene: parçayı dolaba kaydetmeden dolapla kombinleri ve uyum puanı
+  (`backend/try_item.py`); alınmazsa hiçbir şey kaydedilmez
+- Boydan / kombin fotoğrafından parçaları ayrı ayrı ekleme: SegFormer kıyafet
+  ayrıştırma modeli (`backend/outfit_segmentation.py`, model
+  `mattmamba/segformer_b2_clothes`, ilk kullanımda ~110 MB indirilir; ATR veri
+  seti araştırma amaçlıdır, ticari sürümde değiştirilmeli)
+- Gönüllü veri paylaşımı: yalnızca açık onayla, kategori modelini iyileştirmek
+  için kıyafet fotoğrafı + seçilen tür saklanır; izin geri alınınca silinir
+  (`backend/contributions.py`, dışa aktarma `scripts/export_contributions.py`)
+- Sayfalar arası otomatik yenileme (veri değişince açık sekme kendini yeniler)
 
 ## Mimari
 
@@ -138,14 +152,14 @@ Windows Güvenlik Duvarı 8000 numaralı porta gelen bağlantıyı sorarsa izin 
 | Router | Açıklama |
 |---|---|
 | `/auth` | Kayıt, giriş, token, şifre değiştirme |
-| `/clothes` | Kıyafet CRUD, görsel analizi (`/clothes/analyze`: ana kategori, alt tür, renk, desen) |
-| `/outfits` | Kombin önerisi, kaydetme, favoriler, kombin puanı |
+| `/clothes` | Kıyafet CRUD, görsel analizi (`/clothes/analyze`: ana kategori, alt tür, renk, desen; `/clothes/analyze-outfit`: boydan fotoğraftan parçalar) |
+| `/outfits` | Kombin önerisi, kaydetme, favoriler, kombin puanı, `/improve` (alternatifler), `/try-item` (mağazada dene), `/reservation-check` |
 | `/wear` | Giyim kayıtları |
 | `/occasions` | Etkinlik grupları |
 | `/weather` | Anlık hava durumu ve şehir arama |
 | `/events` | Takvim etkinlikleri |
 | `/insights` | İstatistikler, stil profili, haftalık plan |
-| `/settings` | Çamaşır / otomatik kirli kuralları |
+| `/settings` | Çamaşır / otomatik kirli kuralları, `/settings/data-sharing` (gönüllü veri paylaşımı) |
 
 ## Testler
 

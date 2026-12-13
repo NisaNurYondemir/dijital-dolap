@@ -21,7 +21,7 @@ class AppRefresh {
 
   /// Veri değiştirmeyen POST uçları (analiz, puanlama, deneme).
   static const _readOnlyPosts = [
-    '/clothes/analyze',
+    '/clothes/analyze',  // analyze-outfit de bu önekle başlar
     '/outfits/evaluate',
     '/outfits/improve',
     '/outfits/try-item',

@@ -7,6 +7,7 @@ import 'package:dijital_dolap/models/analysis_result.dart';
 import 'package:dijital_dolap/models/clothing_categories.dart';
 import 'package:dijital_dolap/models/palette_color.dart';
 import 'package:dijital_dolap/providers/clothing_provider.dart';
+import 'package:dijital_dolap/screens/outfit_photo_screen.dart';
 import 'package:dijital_dolap/theme/app_theme.dart';
 import 'package:dijital_dolap/widgets/category_picker_sheet.dart';
 import 'package:dijital_dolap/widgets/data_sharing.dart';
@@ -118,6 +119,13 @@ class _AddClothingScreenState extends State<AddClothingScreen> {
     }
   }
 
+  Future<void> _openOutfitPhoto() async {
+    final saved = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(builder: (_) => const OutfitPhotoScreen()),
+    );
+    if (saved == true && mounted) Navigator.of(context).pop(true);
+  }
+
   void _reset() {
     setState(() {
       _picked = null;
@@ -184,6 +192,14 @@ class _AddClothingScreenState extends State<AddClothingScreen> {
             onPickGallery: () => _pickImage(ImageSource.gallery),
             onClear: _reset,
           ),
+          if (_previewBytes == null) ...[
+            const SizedBox(height: 12),
+            OutlinedButton.icon(
+              onPressed: _openOutfitPhoto,
+              icon: const Icon(Icons.accessibility_new),
+              label: const Text('Boydan / kombin fotoğrafından birden çok parça ekle'),
+            ),
+          ],
           const SizedBox(height: 20),
           if (_picked != null && !_analyzing && _analysis == null)
             OutlinedButton.icon(
