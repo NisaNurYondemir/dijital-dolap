@@ -11,6 +11,8 @@ class OutfitCreate(BaseModel):
     clothing_ids: list[int]
     is_favorite: bool = False
     occasion_ids: list[int] = []
+    # İleri tarihli bir takvim etkinliği için ayırmak istenirse
+    reserved_event_id: Optional[int] = None
     name: Optional[str] = Field(None, max_length=60)
     description: Optional[str] = Field(None, max_length=300)
 
@@ -27,6 +29,8 @@ class OutfitUpdate(BaseModel):
     is_favorite: Optional[bool] = None
     clothing_ids: Optional[list[int]] = None
     occasion_ids: Optional[list[int]] = None
+    # null gönderilirse ayırma kaldırılır; hiç gönderilmezse dokunulmaz
+    reserved_event_id: Optional[int] = None
     name: Optional[str] = Field(None, max_length=60)
     description: Optional[str] = Field(None, max_length=300)
 
@@ -44,6 +48,13 @@ class OutfitEvaluateRequest(BaseModel):
 
     clothing_ids: list[int] = Field(min_length=1)
     occasion_id: Optional[int] = None
+
+
+class ReservedEventOut(BaseModel):
+    id: int
+    title: str
+    event_date: datetime
+    message: str
 
 
 class OutfitScoreOut(BaseModel):
@@ -70,6 +81,7 @@ class OutfitOut(BaseModel):
     pattern_score: Optional[float] = None
     occasion_score: Optional[float] = None
     reasons: list[str] = []
+    reserved_event: Optional[ReservedEventOut] = None
 
 
 class OutfitSuggestion(BaseModel):
@@ -79,3 +91,75 @@ class OutfitSuggestion(BaseModel):
     occasion_score: float = 1.0
     reasons: list[str] = []
     clothes: list[ClothingOut]
+    # Öneri, bir etkinlik için ayrılmış kombinle aynıysa (listede sona alınır)
+    reserved_event: Optional[ReservedEventOut] = None
+    reserved_outfit_id: Optional[int] = None
+
+
+class ImproveRequest(BaseModel):
+    """Kullanıcının kurduğu kombin için iyileştirme önerisi isteği."""
+
+    clothing_ids: list[int] = Field(min_length=1)
+    occasion_id: Optional[int] = None
+    lat: Optional[float] = Field(None, ge=-90, le=90)
+    lon: Optional[float] = Field(None, ge=-180, le=180)
+    city: Optional[str] = Field(None, max_length=80)
+
+
+class WeakPairOut(BaseModel):
+    first_id: int
+    second_id: int
+    score: float
+    reason: str
+
+
+class AlternativeOut(BaseModel):
+    item: ClothingOut
+    replaces_id: Optional[int] = None    # ekleme önerisinde None
+    score: float
+    gain: float
+    reason: str
+    clothing_ids: list[int]
+
+
+class ImproveOut(BaseModel):
+    score: float
+    weather: Optional[str] = None
+    weak_pairs: list[WeakPairOut] = []
+    swaps: list[AlternativeOut] = []
+    additions: list[AlternativeOut] = []
+    tips: list[str] = []
+
+
+class ReservationCheckRequest(BaseModel):
+    clothing_ids: list[int] = []
+    outfit_id: Optional[int] = None
+
+
+class ReservationCheckOut(BaseModel):
+    reserved: bool
+    outfit_id: Optional[int] = None
+    event: Optional[ReservedEventOut] = None
+
+
+class TryItemRequest(BaseModel):
+    """Mağazada dene: analiz edilmiş ama kaydedilmemiş parça."""
+
+    temp_image: str
+    category: str
+    main_category: Optional[str] = None
+    occasion_id: Optional[int] = None
+    limit: int = Field(6, ge=1, le=12)
+    lat: Optional[float] = Field(None, ge=-90, le=90)
+    lon: Optional[float] = Field(None, ge=-180, le=180)
+    city: Optional[str] = Field(None, max_length=80)
+
+
+class TryItemOut(BaseModel):
+    """Yeni parçanın dolapla uyumu."""
+
+    compatibility: float              # en iyi kombinlerin ortalama puanı (0-1)
+    verdict: str                      # "Dolabınla çok uyumlu" gibi
+    matching_count: int               # iyi kombin kurduğu parça sayısı
+    outfits: list[OutfitSuggestion] = []
+    tips: list[str] = []

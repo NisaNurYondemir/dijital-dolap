@@ -13,13 +13,28 @@ from models.outfit import Outfit, WearHistory
 from models.user import User
 from outfit_scoring import score_outfit
 from schemas.clothing import ClothingOut, Season
+from models.calendar_event import CalendarEvent
+from outfit_improve import improve_outfit
+from reservations import (
+    Reservation, build_reservations, find_conflict, is_shown, is_upcoming,
+    order_with_reservations,
+)
 from schemas.outfit import (
+    AlternativeOut,
+    ImproveOut,
+    ImproveRequest,
     OutfitCreate,
     OutfitEvaluateRequest,
     OutfitOut,
     OutfitScoreOut,
     OutfitSuggestion,
     OutfitUpdate,
+    ReservationCheckOut,
+    ReservationCheckRequest,
+    ReservedEventOut,
+    TryItemOut,
+    TryItemRequest,
+    WeakPairOut,
 )
 from schemas.wear import WearOut
 from suggestion import (
@@ -40,7 +55,11 @@ router = APIRouter(prefix="/outfits", tags=["outfits"])
 def get_owned_outfit(outfit_id: int, db: Session, user: User) -> Outfit:
     outfit = (
         db.query(Outfit)
-        .options(selectinload(Outfit.groups), selectinload(Outfit.clothes))
+        .options(
+            selectinload(Outfit.groups),
+            selectinload(Outfit.clothes),
+            selectinload(Outfit.reserved_event),
+        )
         .filter(
             Outfit.id == outfit_id,
             Outfit.user_id == user.id,
@@ -52,9 +71,33 @@ def get_owned_outfit(outfit_id: int, db: Session, user: User) -> Outfit:
     return outfit
 
 
+def _event_out(event: CalendarEvent) -> ReservedEventOut:
+    res = Reservation(
+        outfit_id=0, outfit_name=None, event_id=event.id,
+        event_title=event.title, event_date=event.event_date,
+        body_ids=frozenset(), all_ids=frozenset(),
+    )
+    return ReservedEventOut(
+        id=event.id, title=event.title, event_date=event.event_date,
+        message=res.message,
+    )
+
+
+def _reservation_out(res: Reservation) -> ReservedEventOut:
+    return ReservedEventOut(
+        id=res.event_id, title=res.event_title, event_date=res.event_date,
+        message=res.message,
+    )
+
+
 def _outfit_out(outfit: Outfit) -> OutfitOut:
     """Kaydedilmiş kombini güncel uyum puanıyla birlikte döndürür."""
     base = OutfitOut.model_validate(outfit)
+    event = outfit.reserved_event
+    base = base.model_copy(update={
+        "reserved_event": _event_out(event)
+        if event is not None and is_shown(event.event_date) else None,
+    })
     if len(outfit.clothes) < 2:
         return base
     occasion_type = (
@@ -82,6 +125,35 @@ def resolve_clothes(clothing_ids: list[int], db: Session, user: User) -> list[Cl
     if len(items) != len(clothing_ids):
         raise HTTPException(404, "Bir veya daha fazla kıyafet bulunamadı")
     return items
+
+
+def resolve_reserved_event(
+    event_id: Optional[int], db: Session, user: User,
+) -> Optional[CalendarEvent]:
+    """Ayrılacak etkinliği doğrular: kullanıcıya ait ve bugün/ileri tarihli."""
+    if event_id is None:
+        return None
+    event = (
+        db.query(CalendarEvent)
+        .filter(CalendarEvent.id == event_id, CalendarEvent.user_id == user.id)
+        .first()
+    )
+    if not event:
+        raise HTTPException(404, "Etkinlik bulunamadı")
+    if not is_shown(event.event_date):
+        raise HTTPException(422, "Geçmiş bir etkinlik için kombin ayrılamaz")
+    return event
+
+
+def active_reservations(db: Session, user: User) -> list[Reservation]:
+    """Kullanıcının ileri tarihli etkinlikler için ayırdığı kombinler."""
+    outfits = (
+        db.query(Outfit)
+        .options(selectinload(Outfit.clothes), selectinload(Outfit.reserved_event))
+        .filter(Outfit.user_id == user.id, Outfit.reserved_event_id.isnot(None))
+        .all()
+    )
+    return build_reservations(outfits)
 
 
 def resolve_groups(
@@ -115,11 +187,13 @@ def create_outfit(
 ):
     clothes = resolve_clothes(req.clothing_ids, db, current_user)
     groups = resolve_groups(req.occasion_ids, db, current_user)
+    event = resolve_reserved_event(req.reserved_event_id, db, current_user)
     outfit = Outfit(
         user_id=current_user.id,
         is_favorite=req.is_favorite,
         name=req.name,
         description=req.description,
+        reserved_event_id=event.id if event else None,
     )
     outfit.clothes = clothes
     outfit.groups = groups
@@ -137,7 +211,11 @@ def list_outfits(
 ):
     query = (
         db.query(Outfit)
-        .options(selectinload(Outfit.groups), selectinload(Outfit.clothes))
+        .options(
+            selectinload(Outfit.groups),
+            selectinload(Outfit.clothes),
+            selectinload(Outfit.reserved_event),
+        )
         .filter(Outfit.user_id == current_user.id)
     )
     if occasion_id is not None:
@@ -285,6 +363,58 @@ def _thermal_bias(db: Session, user: User) -> Optional[float]:
     return sum(values) / len(values)
 
 
+def _weather_context(
+    db: Session,
+    user: User,
+    lat: Optional[float],
+    lon: Optional[float],
+    city: Optional[str],
+) -> tuple[Optional[WeatherContext], Optional[str]]:
+    """Konum verilmişse günlük havayı öneri motorunun bağlamına çevirir.
+
+    Dönen: (hava bağlamı, hava kaynaklı mevsim ipucu). Hava servisi
+    başarısız olursa (None, None) döner; öneri havasız devam eder.
+    """
+    if lat is None or lon is None:
+        return None, None
+    try:
+        summary = fetch_weather(lat, lon, city=city)
+    except WeatherError:
+        return None, None
+    bias = _thermal_bias(db, user)
+    note: Optional[str] = None
+    if bias is not None and bias <= -0.5:
+        note = "Buz gibi günlerde üşüyorsun; kalın parçalar iyi gelir"
+    elif bias is not None and bias >= 0.5:
+        note = "Sıcaklarda terlediğin oluyor; hafif parçalar iyi gelir"
+    ctx = WeatherContext(
+        headline=summary.headline(),
+        needs_outerwear=needs_outerwear_with_bias(summary, bias),
+        rainy=summary.is_rainy_snowy,
+        snowy=summary.is_snowy,
+        # Üşümeye eğilimli kullanıcıda (bias <= -0.5) "soğuk" eşiği 3°C yukarı.
+        cold=summary.temperature_c
+        < COLD_MAX_C + (3.0 if bias is not None and bias <= -0.5 else 0.0),
+        comfort_note=note,
+    )
+    return ctx, summary.season_hint
+
+
+def _occasion_or_404(
+    occasion_id: Optional[int], db: Session, user: User,
+) -> Optional[OccasionGroup]:
+    if occasion_id is None:
+        return None
+    occasion = (
+        db.query(OccasionGroup)
+        .filter(OccasionGroup.id == occasion_id, OccasionGroup.user_id == user.id)
+        .first()
+    )
+    if not occasion:
+        raise HTTPException(404, "Amaç grubu bulunamadı")
+    return occasion
+
+
 @router.get("/suggest", response_model=list[OutfitSuggestion])
 def suggest(
     season: Optional[Season] = None,
@@ -319,31 +449,7 @@ def suggest(
         if not occasion:
             raise HTTPException(404, "Amaç grubu bulunamadı")
 
-    weather_ctx: Optional[WeatherContext] = None
-    weather_season: Optional[str] = None
-    bias = _thermal_bias(db, current_user)
-    if lat is not None and lon is not None:
-        try:
-            summary = fetch_weather(lat, lon, city=city)
-        except WeatherError:
-            summary = None
-        if summary is not None:
-            weather_season = summary.season_hint
-            note: Optional[str] = None
-            if bias is not None and bias <= -0.5:
-                note = "Buz gibi günlerde üşüyorsun; kalın parçalar iyi gelir"
-            elif bias is not None and bias >= 0.5:
-                note = "Sıcaklarda terlediğin oluyor; hafif parçalar iyi gelir"
-            weather_ctx = WeatherContext(
-                headline=summary.headline(),
-                needs_outerwear=needs_outerwear_with_bias(summary, bias),
-                rainy=summary.is_rainy_snowy,
-                snowy=summary.is_snowy,
-                # Üşümeye eğilimli kullanıcıda (bias <= -0.5) "soğuk" eşiği 3°C yukarı.
-                cold=summary.temperature_c
-                < COLD_MAX_C + (3.0 if bias is not None and bias <= -0.5 else 0.0),
-                comfort_note=note,
-            )
+    weather_ctx, weather_season = _weather_context(db, current_user, lat, lon, city)
 
     all_clothes = (
         db.query(Clothing).filter(Clothing.user_id == current_user.id).all()
@@ -409,17 +515,25 @@ def suggest(
         results = _run(clothes, None)
         if not results and clothes is not all_clothes:
             results = _run(all_clothes, None)
-    return [
-        OutfitSuggestion(
-            score=round(r.score, 3),
-            color_score=round(r.color_score, 3),
-            pattern_score=round(r.pattern_score, 3),
-            occasion_score=round(r.occasion_score, 3),
-            reasons=r.reasons,
-            clothes=[ClothingOut.model_validate(i) for i in r.items],
-        )
-        for r in results
-    ]
+    # Etkinlik için ayrılmış kombinler listenin sonuna, notuyla birlikte.
+    ordered = order_with_reservations(results, active_reservations(db, current_user))
+    return [_suggestion_out(r, res) for r, res in ordered]
+
+
+def _suggestion_out(r, res: Optional[Reservation] = None) -> OutfitSuggestion:
+    reasons = list(r.reasons)
+    if res is not None:
+        reasons.insert(0, f"Bu kombin {res.message}")
+    return OutfitSuggestion(
+        score=round(r.score, 3),
+        color_score=round(r.color_score, 3),
+        pattern_score=round(r.pattern_score, 3),
+        occasion_score=round(r.occasion_score, 3),
+        reasons=reasons,
+        clothes=[ClothingOut.model_validate(i) for i in r.items],
+        reserved_event=_reservation_out(res) if res else None,
+        reserved_outfit_id=res.outfit_id if res else None,
+    )
 
 
 @router.post("/evaluate", response_model=OutfitScoreOut)
@@ -500,6 +614,9 @@ def update_outfit(
     changes.pop("is_favorite", None)
     changes.pop("clothing_ids", None)
     changes.pop("occasion_ids", None)
+    if "reserved_event_id" in changes:
+        event = resolve_reserved_event(changes.pop("reserved_event_id"), db, current_user)
+        outfit.reserved_event_id = event.id if event else None
     for field, value in changes.items():
         setattr(outfit, field, value)
 
