@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:dijital_dolap/widgets/data_sharing.dart';
 import 'package:provider/provider.dart';
 import 'package:dijital_dolap/providers/auth_provider.dart';
 import 'package:dijital_dolap/providers/clothing_provider.dart';
@@ -224,6 +225,8 @@ class ProfileScreen extends StatelessWidget {
                     ),
                   ),
                 ),
+                const Divider(height: 1, color: AppColors.line),
+                const DataSharingTile(),
               ],
             ),
           ),

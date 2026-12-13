@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:dijital_dolap/screens/try_in_store_screen.dart';
 import 'package:provider/provider.dart';
 import 'package:dijital_dolap/models/clothing_item.dart';
 import 'package:dijital_dolap/providers/clothing_provider.dart';
@@ -54,6 +55,13 @@ class _WardrobeScreenState extends State<WardrobeScreen> {
       appBar: AppBar(
         title: const Text('Dolabım'),
         actions: [
+          IconButton(
+            tooltip: 'Mağazada dene',
+            icon: const Icon(Icons.storefront_outlined),
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute(builder: (_) => const TryInStoreScreen()),
+            ),
+          ),
           IconButton(
             tooltip: 'Dolap özeti',
             icon: const Icon(Icons.donut_small_outlined),

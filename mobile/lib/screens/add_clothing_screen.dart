@@ -9,6 +9,7 @@ import 'package:dijital_dolap/models/palette_color.dart';
 import 'package:dijital_dolap/providers/clothing_provider.dart';
 import 'package:dijital_dolap/theme/app_theme.dart';
 import 'package:dijital_dolap/widgets/category_picker_sheet.dart';
+import 'package:dijital_dolap/widgets/data_sharing.dart';
 
 /// CLIP alt tür olasılığı bunun altındaysa kullanıcıdan kontrol istenir.
 const double kLowCategoryConfidence = 0.30;
@@ -111,6 +112,9 @@ class _AddClothingScreenState extends State<AddClothingScreen> {
 
     if (result == null) {
       _snack(provider.error ?? 'Fotoğraf analiz edilemedi');
+    } else {
+      // Gönüllü veri paylaşımı: daha önce sorulmadıysa bir kez sorulur.
+      await askDataSharingOnce(context);
     }
   }
 
