@@ -163,14 +163,10 @@ class _LoginScreenState extends State<LoginScreen> {
                       ),
                       child: Column(
                         children: [
-                          Container(
-                            padding: const EdgeInsets.all(14),
-                            decoration: BoxDecoration(
-                              color: Colors.white.withValues(alpha: 0.16),
-                              shape: BoxShape.circle,
-                            ),
-                            child: const Icon(Icons.checkroom,
-                                size: 44, color: Colors.white),
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(22),
+                            child: Image.asset('assets/logo/logo.png',
+                                width: 88, height: 88),
                           ),
                           const SizedBox(height: 12),
                           const Text(

@@ -18,6 +18,7 @@ import 'package:dijital_dolap/providers/style_profile_provider.dart';
 import 'package:dijital_dolap/screens/home_screen.dart';
 import 'package:dijital_dolap/screens/login_screen.dart';
 import 'package:dijital_dolap/theme/app_theme.dart';
+import 'package:dijital_dolap/widgets/wardrobe_doors.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -127,22 +128,153 @@ class _DijitalDolapAppState extends State<DijitalDolapApp> {
   }
 }
 
-class _RootGate extends StatelessWidget {
+/// Oturum durumuna göre giriş ya da ana ekranı gösterir.
+///
+/// Uygulama açılırken ekran kapalı bir dolap kapağıyla başlar (yükleme
+/// ekranı); oturum durumu belli olunca kapaklar açılır. Giriş ve çıkışta
+/// kapaklar önce kapanır, ekran değişir, sonra yeniden açılır.
+class _RootGate extends StatefulWidget {
   const _RootGate();
+
+  @override
+  State<_RootGate> createState() => _RootGateState();
+}
+
+class _RootGateState extends State<_RootGate>
+    with SingleTickerProviderStateMixin {
+  /// 1 = kapaklar kapalı, 0 = açık.
+  late final AnimationController _doors = AnimationController(
+    vsync: this,
+    value: 1,
+  );
+
+  /// Açılış ekranının en az bu kadar görünmesi (kapak animasyonu fark edilsin).
+  final Future<void> _minSplash = Future<void>.delayed(
+    const Duration(milliseconds: 1100),
+  );
+
+  AuthStatus? _shown;
+  bool _syncing = false;
+
+  @override
+  void dispose() {
+    _doors.dispose();
+    super.dispose();
+  }
+
+  Future<void> _sync() async {
+    if (_syncing) return;
+    _syncing = true;
+    try {
+      while (true) {
+        if (!mounted) return;
+        final target = context.read<AuthProvider>().status;
+        if (target == _shown || target == AuthStatus.unknown) break;
+        if (_shown == null) {
+          await _minSplash;
+        } else {
+          await _doors.animateTo(
+            1,
+            duration: const Duration(milliseconds: 420),
+            curve: Curves.easeInCubic,
+          );
+        }
+        if (!mounted) return;
+        final next = context.read<AuthProvider>().status;
+        setState(() => _shown = next);
+        await _doors.animateTo(
+          0,
+          duration: const Duration(milliseconds: 1100),
+          curve: Curves.easeInOutCubic,
+        );
+      }
+    } on TickerCanceled {
+      // Widget kapatıldı; yapacak bir şey yok.
+    } finally {
+      _syncing = false;
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     final status = context.watch<AuthProvider>().status;
-
-    switch (status) {
-      case AuthStatus.unknown:
-        return const Scaffold(
-          body: Center(child: CircularProgressIndicator()),
-        );
-      case AuthStatus.authenticated:
-        return const HomeScreen();
-      case AuthStatus.unauthenticated:
-        return const LoginScreen();
+    if (status != _shown && status != AuthStatus.unknown) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _sync());
     }
+
+    final Widget page = switch (_shown) {
+      AuthStatus.authenticated => const HomeScreen(),
+      AuthStatus.unauthenticated => const LoginScreen(),
+      _ => const SizedBox.expand(),
+    };
+
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        page,
+        AnimatedBuilder(
+          animation: _doors,
+          builder: (context, _) {
+            final v = _doors.value;
+            if (v <= 0) return const SizedBox.shrink();
+            // Kapaklar hareket ederken alttaki ekrana dokunulamasın.
+            return AbsorbPointer(
+              child: WardrobeDoors(
+                closed: v,
+                center: _shown == null ? const _SplashBadge() : null,
+              ),
+            );
+          },
+        ),
+      ],
+    );
+  }
+}
+
+/// Kapalı kapakların ortasındaki logo ve uygulama adı.
+class _SplashBadge extends StatelessWidget {
+  const _SplashBadge();
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          padding: const EdgeInsets.all(10),
+          decoration: const BoxDecoration(
+            color: AppColors.chalk,
+            shape: BoxShape.circle,
+            boxShadow: [
+              BoxShadow(
+                color: Color(0x554A3426),
+                blurRadius: 18,
+                offset: Offset(0, 6),
+              ),
+            ],
+          ),
+          child: ClipOval(
+            child: Image.asset('assets/logo/logo.png', width: 104, height: 104),
+          ),
+        ),
+        const SizedBox(height: 14),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 8),
+          decoration: BoxDecoration(
+            color: AppColors.chalk,
+            borderRadius: BorderRadius.circular(14),
+          ),
+          child: const Text(
+            'Dijital Dolap',
+            style: TextStyle(
+              color: AppColors.ink,
+              fontSize: 20,
+              fontWeight: FontWeight.w800,
+              letterSpacing: -0.3,
+            ),
+          ),
+        ),
+      ],
+    );
   }
 }
