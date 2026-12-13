@@ -149,15 +149,22 @@ def analyze_clothing_image(
         logger.exception("Analiz hatası")
         raise HTTPException(422, "Görsel işlenemedi, geçerli bir görsel gönderin")
 
-    filename = f"{current_user.id}_{uuid.uuid4().hex}.png"
-    (TMP_DIR / filename).write_bytes(result.image_bytes)
+    return _store_analysis(
+        current_user, result.image_bytes, result.color, result.palette, hier, pattern
+    )
 
-    color = result.color
+
+def _store_analysis(user: User, png_bytes: bytes, color, palette_entries, hier: dict,
+                    pattern, extra: Optional[dict] = None) -> dict:
+    """Analiz sonucunu geçici klasöre yazar ve yanıt sözlüğünü döner."""
+    filename = f"{user.id}_{uuid.uuid4().hex}.png"
+    (TMP_DIR / filename).write_bytes(png_bytes)
+
     hue = color.hue if color else None
     saturation = color.saturation if color else None
     lightness = color.lightness if color else None
     category = hier["category"]
-    palette = [p.as_dict() for p in result.palette]
+    palette = [p.as_dict() for p in palette_entries]
 
     response = {
         "temp_image": filename,
@@ -188,12 +195,77 @@ def analyze_clothing_image(
             {"pattern": p, "probability": round(prob, 3)}
             for p, prob in pattern.candidates
         ],
+        **(extra or {}),
     }
     # Kullanıcı onayladığında palet/desen bilgisi kaybolmasın diye yanına not düşülür.
     _sidecar_path(filename).write_text(
         json.dumps(response, ensure_ascii=False), encoding="utf-8"
     )
     return response
+
+
+@router.post("/analyze-outfit")
+def analyze_outfit_photo(
+    file: UploadFile = File(...),
+    current_user: User = Depends(get_current_user),
+):
+    """Boydan/kombin fotoğrafındaki parçaları ayrı ayrı analiz eder.
+
+    Her parça /clothes/analyze yanıtıyla aynı biçimde döner (kendi geçici
+    görseliyle); kullanıcı istediklerini POST /clothes/ ile kaydeder,
+    istemediklerini DELETE /clothes/analyze/{temp_image} ile atar.
+    """
+    from outfit_segmentation import (
+        SegmentationUnavailable, restricted_prediction, split_outfit_photo,
+    )
+    from clip_category import CATEGORIES, subtype_probabilities
+    from image_processing import extract_dominant_color, extract_palette
+
+    _cleanup_tmp()
+    image_bytes = file.file.read(MAX_UPLOAD_BYTES + 1)
+    if len(image_bytes) > MAX_UPLOAD_BYTES:
+        raise HTTPException(413, "Dosya çok büyük (en fazla 10 MB)")
+    if _detect_format(image_bytes) not in ALLOWED_FORMATS:
+        raise HTTPException(415, "Desteklenmeyen dosya formatı. JPEG, PNG veya WEBP gönderin.")
+
+    try:
+        parts = split_outfit_photo(image_bytes)
+    except SegmentationUnavailable as exc:
+        logger.warning("Kombin ayrıştırma kullanılamıyor: %s", exc)
+        raise HTTPException(503, "Kombin fotoğrafı ayrıştırma şu an kullanılamıyor")
+    except Exception:
+        logger.exception("Kombin ayrıştırma hatası")
+        raise HTTPException(422, "Görsel işlenemedi, geçerli bir görsel gönderin")
+
+    items = []
+    for part in parts:
+        try:
+            palette = extract_palette(part.png_bytes)
+            if palette:
+                first = palette[0]
+                color = first
+            else:
+                try:
+                    color = extract_dominant_color(part.png_bytes)
+                except Exception:
+                    color = None
+            flat = _flatten_on_white(part.png_bytes)
+            features = image_features(flat)
+            hier = restricted_prediction(
+                CATEGORIES, subtype_probabilities(features), part.kind, k=3
+            )
+            pattern = predict_pattern_from_features(features, flat)
+        except Exception:
+            logger.exception("Parça analiz edilemedi: %s", part.kind)
+            continue
+        items.append(_store_analysis(
+            current_user, part.png_bytes, color, palette, hier, pattern,
+            extra={"part": part.kind, "part_label": part.label,
+                   "area_ratio": part.area_ratio},
+        ))
+    if not items:
+        raise HTTPException(422, "Fotoğrafta ayrı kıyafet bulunamadı; tek parça olarak eklemeyi dene")
+    return {"items": items}
 
 
 @router.delete("/analyze/{temp_image}", status_code=204)
