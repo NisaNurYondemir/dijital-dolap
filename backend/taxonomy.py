@@ -37,7 +37,8 @@ SUBTYPES: dict[str, tuple[str, str, list[str]]] = {
     "atlet": ("ust", "Atlet", ["tank top", "sleeveless undershirt"]),
     "gomlek": ("ust", "Gömlek", ["dress shirt", "button-up shirt"]),
     "bluz": ("ust", "Bluz", ["blouse"]),
-    "kazak": ("ust", "Kazak", ["sweater", "knitted jumper"]),
+    # kazak/sal/corap karşılıkları ölçümle genişletildi (ML_DENEYLERI.md §16).
+    "kazak": ("ust", "Kazak", ["sweater", "knitted jumper", "wool knit sweater", "chunky knit pullover sweater"]),
     "sweatshirt": ("ust", "Sweatshirt", ["sweatshirt", "crewneck sweatshirt"]),
     "hoodie": ("ust", "Kapüşonlu", ["hoodie", "hooded sweatshirt"]),
     "esofmanust": ("ust", "Eşofman üstü", ["track jacket", "tracksuit top"]),
@@ -75,12 +76,15 @@ SUBTYPES: dict[str, tuple[str, str, list[str]]] = {
     # Aksesuar
     "sapka": ("aksesuar", "Şapka", ["hat", "cap"]),
     "bere": ("aksesuar", "Bere", ["beanie"]),
-    "sal": ("aksesuar", "Şal/atkı", ["scarf", "shawl"]),
+    "sal": ("aksesuar", "Şal/atkı", ["scarf", "shawl", "folded scarf", "knitted winter scarf", "silk scarf"]),
     "kemer": ("aksesuar", "Kemer", ["belt"]),
     "canta": ("aksesuar", "Çanta", ["bag", "handbag"]),
     # İç giyim
     "ic camasir": ("ic", "İç çamaşırı", ["underwear", "lingerie"]),
-    "corap": ("ic", "Çorap", ["socks", "a pair of socks", "socks worn on feet", "knitted socks"]),
+    "corap": ("ic", "Çorap", [
+        "socks", "a pair of socks", "socks worn on feet", "knitted socks",
+        "a pair of socks lying flat", "folded socks",
+    ]),
 }
 
 # Taksonomide alt tür olarak bulunmayan ama eski kayıtlarda / kurallarda
@@ -165,6 +169,14 @@ DATASET_MAP: dict[str, tuple[str, set[str]]] = {
 }
 
 
+# Baskın alt tür kuralı: tek bir alt tür, toplamla kazanan ana kategorinin
+# (ham) olasılık toplamının bu oranına ulaşıyorsa ana kategori o alt türünkü
+# olur. Az alt türlü ana kategoriler (takım elbise: "tek") çok alt türlü
+# rakiplerine (blazer + kaban + trençkot: "dis") toplamda yenilmesin diye.
+# 0.70 ölçümle seçildi (ML_DENEYLERI.md §16); 1.0 ve üstü kuralı kapatır.
+DOMINANT_SUBTYPE_RATIO = 0.70
+
+
 def hierarchical_prediction(subtypes: list[str], probs: list[float], k: int = 3) -> dict:
     """Alt tür olasılıklarından iki seviyeli tahmin (model gerektirmez).
 
@@ -173,6 +185,9 @@ def hierarchical_prediction(subtypes: list[str], probs: list[float], k: int = 3)
     (main_candidates her zaman 0..1 aralığındadır). Ortalama, maksimum ve
     n'e bölünmüş toplam da denendi; toplam en iyi sonucu verdi
     (bkz. ML_DENEYLERI.md, bölüm 15).
+    Baskın alt tür kuralı (DOMINANT_SUBTYPE_RATIO): en olası tek alt tür,
+    kazanan ana kategorinin toplamının bu oranına ulaşırsa kendi ana
+    kategorisi seçilir ve main_candidates'in başına alınır.
     Alt tür = seçilen ana kategorinin içindeki en olası alt tür.
     Dönüş: {main_category, main_candidates (ilk 3), category,
     category_confidence, category_candidates (seçilen ana içinden ilk k)}.
@@ -181,11 +196,16 @@ def hierarchical_prediction(subtypes: list[str], probs: list[float], k: int = 3)
     for key, p in zip(subtypes, probs):
         main = main_of(key)
         main_scores[main] = main_scores.get(main, 0.0) + float(p)
+    best_main = max(main_scores, key=main_scores.get)
+    if subtypes:
+        top_key, top_p = max(zip(subtypes, probs), key=lambda kv: float(kv[1]))
+        top_main = main_of(top_key)
+        if top_main != best_main and float(top_p) >= DOMINANT_SUBTYPE_RATIO * main_scores[best_main]:
+            best_main = top_main
     total = sum(main_scores.values())
     if total > 0:
         main_scores = {m: v / total for m, v in main_scores.items()}
-    mains = sorted(main_scores.items(), key=lambda kv: kv[1], reverse=True)
-    best_main = mains[0][0]
+    mains = sorted(main_scores.items(), key=lambda kv: (kv[0] == best_main, kv[1]), reverse=True)
     inside = sorted(
         ((key, float(p)) for key, p in zip(subtypes, probs) if main_of(key) == best_main),
         key=lambda kv: kv[1],
