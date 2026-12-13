@@ -565,3 +565,98 @@ listelerinde de `main_candidates` 0..1 aralığında kalır.
   görsel (çorap 15 → 16/21). Sonuçlar yön göstericidir, kesin değildir.
 - Aynı 84 görsel üzerinde daha fazla ayar yapılmadı (aşırı uyum riski).
 - Çorapta kalan hatalar: 4 görsel ayakkabı (terlik/sandalet/çizme), 1 üst giyim.
+
+## 16. Baskın alt tür kuralı ve kazak / çorap / şal istemleri
+
+### Soru
+
+İnternetten toplanan yeni sette (`datasets/internet/images`, 1767 görsel;
+araştırma veri setleri Fashion Product Images, Polyvore, UT Zappos50K ve 8
+kendi takım elbise fotoğrafı, bkz. `tools/dataset/fetch_internet.py`) en zayıf
+noktalar takım elbise (ana %38), kazak (alt tür %47), çorap (ana %76) ve şaldı
+(ana %75). Takım elbisede hata çoğunlukla toplama kuralından geliyordu:
+"takım elbise" tek başına en olası alt tür olduğu halde dış giyim, blazer +
+kaban + trençkot toplamıyla öne geçiyordu (ör. 0.45'e karşı 0.27 + 0.19 = 0.46).
+Kendi 8 fotoğrafın 7'sinde düz argmax takım elbiseydi, ama hiyerarşik tahmin
+yalnızca 3'ünde doğruydu.
+
+### Deney
+
+`datasets/extra-eval/exp_dominant.py`: görsel özellikleri bir kez hesaplanır,
+istem varyantı × kural için üç sette ana ve alt tür doğruluğu ölçülür.
+
+- İstemler: `kazak+` (wool knit sweater, chunky knit pullover sweater),
+  `hirka+` (open-front button-up knit cardigan), `corap+` (a pair of socks
+  lying flat, folded socks), `sal+` (folded scarf, knitted winter scarf,
+  silk scarf); `secili` = kazak+ corap+ sal+.
+- Kurallar: `toplam` (mevcut); `bask>=t,fark>=g` (en olası alt tür ≥ t ve
+  ikinciyi en az g geçiyorsa onun ana kategorisi; t 0.25–0.50, g 0–0.15);
+  `oran>=k` (en olası alt tür, toplamla kazanan ana kategorinin ham
+  toplamının k katına ulaşıyorsa onun ana kategorisi; k 0.6–0.95).
+
+Seçim kuralı (§15 ile aynı): eski setin ana ve alt doğruluğu en fazla 0.5
+puan düşebilir, eski setteki shoes düşmemeli; bunu sağlayanlar içinde yeni
+setlerde en iyisi.
+
+| varyant | eski ana | eski alt | ek ana | ek alt | inet ana | inet alt | takım elbise |
+|---|---|---|---|---|---|---|---|
+| base / toplam (önce) | 95.2 | 86.3 | 89.3 | 81.0 | 87.8 | 75.2 | 9/24 |
+| base / bask>=0.30, fark>=0 | 94.6 | 86.3 | 88.1 | 79.8 | 88.5 | 76.0 | 15/24 |
+| base / bask>=0.35, fark>=0.10 | 95.2 | 86.3 | 89.3 | 81.0 | 88.2 | 75.6 | 10/24 |
+| base / oran>=0.70 | 94.6 | 86.0 | 89.3 | 81.0 | 88.6 | 76.0 | 14/24 |
+| kazak+ / toplam | 95.4 | 86.6 | 89.3 | 81.0 | 88.0 | 76.2 | 9/24 |
+| kazak+ hirka+ / toplam | 93.0 | 85.2 | 89.3 | 81.0 | 86.5 | 75.1 | 8/24 |
+| sal+ / toplam | 95.2 | 86.3 | 89.3 | 81.0 | 88.6 | 76.0 | 9/24 |
+| secili / toplam | 95.4 | 86.6 | 88.1 | 79.8 | 89.0 | 77.2 | 9/24 |
+| secili / oran>=0.60 | 94.6 | 86.3 | 89.3 | 81.0 | 90.1 | 78.3 | 14/24 |
+| **secili / oran>=0.70** | **94.9** | **86.3** | **89.3** | **81.0** | **90.0** | **78.2** | **14/24** |
+| secili / oran>=0.90 | 95.4 | 86.6 | 89.3 | 81.0 | 89.5 | 77.7 | 10/24 |
+
+`hirka+` eski setin longsleeve sınıfını hırkaya kaydırdı (ana −2.2 puan),
+elendi. `bask` kuralı takım elbiseyi düzeltse de eski seti 0.6 puan düşürdü;
+`oran` kuralı aynı kazancı daha az zararla verdi. Seçilen:
+**secili / oran ≥ 0.70** (`taxonomy.DOMINANT_SUBTYPE_RATIO = 0.70`).
+
+### Sonuç (resmi değerlendirme betikleriyle)
+
+Ana top-1 / alt tür top-1 / alt tür top-3, önce → sonra. Eski set:
+`eval_clip.py` (alt tür = DATASET_MAP kabul kümesi); ek ve internet seti:
+`eval_extra.py`.
+
+| set | etiket | n | önce | sonra |
+|---|---|---|---|---|
+| eski | TOPLAM | 372 | 95.2 / 86.3 / 94.1 | 94.9 / 86.3 / – ¹ |
+| eski | outwear | 38 | 92 / 92 | 89 / 89 |
+| eski | skirt | 12 | 92 / 67 | 83 / 67 |
+| eski | longsleeve | 72 | 89 / 74 | 90 / 75 |
+| ek | TOPLAM | 84 | 89.3 / 81.0 / 92.9 | 89.3 / 81.0 / 92.9 |
+| ek | çorap | 21 | 76 / 76 / 90 | 81 / 81 / 90 |
+| ek | kazak | 8 | 100 / 88 / 75 | 100 / 88 / 88 |
+| ek | şal | 7 | 71 / 71 / 100 | 57 / 57 / 86 |
+| internet | kazak | 248 | 82 / 47 / 69 | 85 / 55 / 73 |
+| internet | bot | 250 | 99 / 88 / 98 | 100 / 88 / 98 |
+| internet | sandalet | 250 | 100 / 65 / 97 | 100 / 65 / 97 |
+| internet | takım elbise | 24 | 38 / 33 / 88 | **58 / 54 / 88** |
+| internet | çorap | 248 | 76 / 76 / 89 | 81 / 81 / 91 |
+| internet | kemer | 248 | 89 / 83 / 94 | 89 / 83 / 94 |
+| internet | çanta | 249 | 98 / 97 / 100 | 98 / 98 / 100 |
+| internet | şal | 250 | 75 / 74 / 86 | 81 / 80 / 86 |
+| internet | TOPLAM | 1767 | 87.8 / 75.2 / 90.5 | **90.0 / 78.2 / 91.2** |
+
+¹ Eski set "sonra" ölçümü `eval_clip.py` ile tamamlanamadı (diskte yer kalmadığı için
+bellek hatası); değerler aynı görsel özellikleri ve aynı tahmin mantığıyla
+`exp_dominant.py`'den alındı. Bu betiğin "önce" sonuçları `eval_clip.py` ile
+birebir aynıydı (354/372, 321/372); "sonra" 353/372, 321/372. Eski setteki
+fark net 1 görsel (outwear −1, skirt −1, longsleeve +1); shoes 73/73 değişmedi.
+
+### Sınırlar
+
+- Oran eşiği, takım elbiseyi içeren internet setine bakılarak seçildi; takım
+  elbise yalnızca 24 görsel (her görsel ≈ 4 puan). Eşik 0.60–0.70 arasında
+  sonuç aynı, 0.80'de kazanç yarıya iniyor.
+- Ek sette şal 5/7 → 4/7 (tek görsel); internetteki 250 şal görselinde ise
+  %75 → %81.
+- Kazak alt türünde hâlâ "uzun kollu" ve "hırka" karışıyor (%55); hırka
+  istemini güçlendirmek eski seti bozdu.
+- İnternet görsellerinin çoğu beyaz zeminli ürün fotoğrafı; gerçek dolap
+  fotoğraflarında sonuç farklı olabilir.

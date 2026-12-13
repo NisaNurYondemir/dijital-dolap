@@ -102,6 +102,27 @@ def test_hierarchical_prediction_normalizes_main_scores():
     assert result["category_confidence"] == 0.40
 
 
+def test_dominant_subtype_overrides_summed_main():
+    # Takım elbise tek başına en olası alt tür; dış giyim yalnızca alt
+    # türlerinin toplamıyla öne geçiyor (0.27 + 0.19 = 0.46). 0.45 >= 0.70 * 0.46
+    # olduğu için ana kategori "tek" olmalı ve listenin başında durmalı.
+    subtypes = ["takim elbise", "blazer", "kaban", "elbise"]
+    probs = [0.45, 0.27, 0.19, 0.09]
+    result = taxonomy.hierarchical_prediction(subtypes, probs)
+    assert result["main_category"] == "tek"
+    assert result["main_candidates"][0][0] == "tek"
+    assert result["category"] == "takim elbise"
+
+
+def test_dominant_subtype_needs_ratio():
+    # En olası alt tür (ceket 0.30) toplamla kazanan üst giyimin (0.60)
+    # 0.70 katına ulaşmıyor: toplam kuralı geçerli kalır.
+    subtypes = ["ceket", "tshirt", "kazak", "hoodie", "jean"]
+    probs = [0.30, 0.25, 0.20, 0.15, 0.10]
+    assert taxonomy.hierarchical_prediction(subtypes, probs)["main_category"] == "ust"
+    assert 0.30 < taxonomy.DOMINANT_SUBTYPE_RATIO * 0.60
+
+
 def test_sock_prompts_describe_worn_and_knitted_socks():
     names = taxonomy.english_labels("corap")
     assert names[0] == "socks"
