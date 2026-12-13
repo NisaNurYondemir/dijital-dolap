@@ -11,6 +11,7 @@ import 'package:dijital_dolap/screens/outfit_photo_screen.dart';
 import 'package:dijital_dolap/theme/app_theme.dart';
 import 'package:dijital_dolap/widgets/category_picker_sheet.dart';
 import 'package:dijital_dolap/widgets/data_sharing.dart';
+import 'package:dijital_dolap/widgets/thinking_bear.dart';
 
 /// CLIP alt tür olasılığı bunun altındaysa kullanıcıdan kontrol istenir.
 const double kLowCategoryConfidence = 0.30;
@@ -593,15 +594,20 @@ class _PhotoBox extends StatelessWidget {
                   Image.memory(previewBytes!, fit: BoxFit.contain),
                 if (analyzing)
                   Container(
-                    color: Colors.black45,
+                    color: AppColors.chalk.withValues(alpha: 0.93),
                     child: const Center(
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          CircularProgressIndicator(color: Colors.white),
-                          SizedBox(height: 12),
-                          Text('Analiz ediliyor...',
-                              style: TextStyle(color: Colors.white)),
+                          ThinkingBear(size: 170),
+                          SizedBox(height: 6),
+                          Text(
+                            'Kıyafetini inceliyorum...',
+                            style: TextStyle(
+                              color: AppColors.ink,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
                         ],
                       ),
                     ),
