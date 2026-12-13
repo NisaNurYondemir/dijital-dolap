@@ -7,7 +7,7 @@ ayrılır. Her bölge maskelenip kırpılır; renk/desen/kategori analizi tek
 parça fotoğrafındaki akışla aynı şekilde yapılır.
 
 Model: SegFormer-B2, ATR kıyafet ayrıştırma veri setiyle ince ayarlanmış
-("mattmamba/segformer_b2_clothes", Hugging Face). 18 sınıf: şapka, üst
+("mattmdjaga/segformer_b2_clothes", Hugging Face). 18 sınıf: şapka, üst
 giyim, etek, pantolon, elbise, kemer, sol/sağ ayakkabı, çanta, atkı ve
 vücut bölgeleri. Model ilk kullanımda indirilir (~110 MB) ve önbellekte
 tutulur. SEGMENT_MODEL ortam değişkeniyle başka bir model verilebilir.
@@ -30,7 +30,7 @@ from PIL import Image
 
 from taxonomy import hierarchical_prediction, main_of
 
-SEGMENT_MODEL = os.getenv("SEGMENT_MODEL", "mattmamba/segformer_b2_clothes")
+SEGMENT_MODEL = os.getenv("SEGMENT_MODEL", "mattmdjaga/segformer_b2_clothes")
 
 # Bölge türü -> (Türkçe ad, izin verilen ana kategoriler, izin verilen alt türler)
 # Alt tür kümesi None ise ana kategorilerin tümü serbesttir.
