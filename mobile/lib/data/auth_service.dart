@@ -16,17 +16,72 @@ class AuthService {
     await _api.saveToken(token);
   }
 
-  /// Kayıt ol → kullanıcı oluştur (token dönmüyor, sonra login gerekir)
-  Future<void> register({
+  /// Kayıt ol → kullanıcı oluştur (token dönmüyor).
+  /// Dönen haritada `verification_required` true ise e-postaya kod gitmiştir.
+  Future<Map<String, dynamic>> register({
     required String email,
     required String username,
     required String password,
   }) async {
-    await _api.post('/auth/register', body: {
+    final res = await _api.post('/auth/register', body: {
       'email': email,
       'username': username,
       'password': password,
     });
+    return Map<String, dynamic>.from(res as Map);
+  }
+
+  /// Kayıtta gelen 6 haneli kodu doğrular; başarılıysa oturum açılır.
+  Future<void> verifyEmail({required String email, required String code}) async {
+    final res = await _api.post('/auth/verify-email', body: {
+      'email': email,
+      'code': code,
+    });
+    await _api.saveToken(res['access_token'] as String);
+  }
+
+  Future<void> resendVerification(String email) async {
+    await _api.post('/auth/resend-verification', body: {'email': email});
+  }
+
+  /// Şifremi unuttum: kayıtlıysa e-postaya sıfırlama kodu gider.
+  Future<void> forgotPassword(String email) async {
+    await _api.post('/auth/forgot-password', body: {'email': email});
+  }
+
+  Future<void> resetPassword({
+    required String email,
+    required String code,
+    required String newPassword,
+  }) async {
+    await _api.post('/auth/reset-password', body: {
+      'email': email,
+      'code': code,
+      'new_password': newPassword,
+    });
+  }
+
+  /// Kullanıcı adını değiştirir (şifre onayı ister); güncel kullanıcıyı döner.
+  Future<Map<String, dynamic>> changeUsername({
+    required String newUsername,
+    required String password,
+  }) async {
+    final res = await _api.post('/auth/change-username', body: {
+      'new_username': newUsername,
+      'password': password,
+    });
+    return Map<String, dynamic>.from(res as Map);
+  }
+
+  /// Profil fotoğrafı yükler; güncel kullanıcıyı döner.
+  Future<Map<String, dynamic>> uploadAvatar(List<int> bytes, String filename) async {
+    final res = await _api.uploadFile('/auth/me/avatar', 'file', bytes, filename);
+    return Map<String, dynamic>.from(res as Map);
+  }
+
+  Future<Map<String, dynamic>> deleteAvatar() async {
+    final res = await _api.delete('/auth/me/avatar');
+    return Map<String, dynamic>.from(res as Map);
   }
 
   /// Şifre değiştir

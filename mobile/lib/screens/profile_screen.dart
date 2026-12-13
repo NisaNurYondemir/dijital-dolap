@@ -1,5 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
+import 'package:url_launcher/url_launcher.dart';
+import 'package:dijital_dolap/data/api_client.dart';
 import 'package:dijital_dolap/providers/auth_provider.dart';
 import 'package:dijital_dolap/providers/clothing_provider.dart';
 import 'package:dijital_dolap/providers/occasion_provider.dart';
@@ -9,12 +13,224 @@ import 'package:dijital_dolap/screens/laundry_screen.dart';
 import 'package:dijital_dolap/screens/occasion_groups_screen.dart';
 import 'package:dijital_dolap/theme/app_theme.dart';
 
+/// Yardım ve destek için yazılabilecek adres.
+const supportEmail = 'yondemirnisanur@gmail.com';
+
 class ProfileScreen extends StatelessWidget {
   const ProfileScreen({super.key});
 
-  void _soon(BuildContext context, String what) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('$what yakında')),
+  void _snack(BuildContext context, String text, {bool error = false}) {
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content: Text(text),
+      backgroundColor: error ? Colors.redAccent : null,
+    ));
+  }
+
+  // ---------- Profil fotoğrafı ----------
+
+  Future<void> _editAvatar(BuildContext context, bool hasAvatar) async {
+    final choice = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.photo_library_outlined),
+              title: const Text('Galeriden seç'),
+              onTap: () => Navigator.pop(ctx, 'gallery'),
+            ),
+            ListTile(
+              leading: const Icon(Icons.photo_camera_outlined),
+              title: const Text('Fotoğraf çek'),
+              onTap: () => Navigator.pop(ctx, 'camera'),
+            ),
+            if (hasAvatar)
+              ListTile(
+                leading: const Icon(Icons.delete_outline,
+                    color: Colors.redAccent),
+                title: const Text('Fotoğrafı kaldır',
+                    style: TextStyle(color: Colors.redAccent)),
+                onTap: () => Navigator.pop(ctx, 'delete'),
+              ),
+          ],
+        ),
+      ),
+    );
+    if (choice == null || !context.mounted) return;
+    final auth = context.read<AuthProvider>();
+    String? error;
+    if (choice == 'delete') {
+      error = await auth.deleteAvatar();
+    } else {
+      final XFile? picked;
+      try {
+        picked = await ImagePicker().pickImage(
+          source: choice == 'camera' ? ImageSource.camera : ImageSource.gallery,
+          maxWidth: 1024,
+          imageQuality: 85,
+          preferredCameraDevice: CameraDevice.front,
+        );
+      } catch (_) {
+        if (context.mounted) {
+          _snack(context, 'Fotoğraf seçilemedi', error: true);
+        }
+        return;
+      }
+      if (picked == null) return;
+      final bytes = await picked.readAsBytes();
+      error = await auth.uploadAvatar(bytes, picked.name);
+    }
+    if (!context.mounted) return;
+    _snack(
+      context,
+      error ??
+          (choice == 'delete'
+              ? 'Profil fotoğrafı kaldırıldı'
+              : 'Profil fotoğrafı güncellendi'),
+      error: error != null,
+    );
+  }
+
+  // ---------- Kullanıcı adı ----------
+
+  Future<void> _changeUsername(BuildContext context, String current) async {
+    final nameCtrl = TextEditingController(text: current);
+    final passCtrl = TextEditingController();
+    final formKey = GlobalKey<FormState>();
+    final nameRe = RegExp(r'^[A-Za-z0-9_.\-]+$');
+
+    final done = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Kullanıcı adını değiştir'),
+        content: Form(
+          key: formKey,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextFormField(
+                controller: nameCtrl,
+                autofocus: true,
+                decoration: const InputDecoration(labelText: 'Yeni kullanıcı adı'),
+                validator: (v) {
+                  final value = (v ?? '').trim();
+                  if (value.length < 3) return 'En az 3 karakter';
+                  if (value.length > 30) return 'En fazla 30 karakter';
+                  if (!nameRe.hasMatch(value)) {
+                    return 'Harf, rakam, nokta, alt çizgi ve tire';
+                  }
+                  if (value == current) return 'Mevcut adla aynı';
+                  return null;
+                },
+              ),
+              const SizedBox(height: 8),
+              TextFormField(
+                controller: passCtrl,
+                obscureText: true,
+                decoration: const InputDecoration(
+                  labelText: 'Şifren',
+                  helperText: 'Güvenlik için şifreni onayla',
+                ),
+                validator: (v) =>
+                    (v ?? '').isEmpty ? 'Şifre gerekli' : null,
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Vazgeç'),
+          ),
+          TextButton(
+            onPressed: () async {
+              if (!formKey.currentState!.validate()) return;
+              final error = await ctx.read<AuthProvider>().changeUsername(
+                    newUsername: nameCtrl.text.trim(),
+                    password: passCtrl.text,
+                  );
+              if (!ctx.mounted) return;
+              if (error != null) {
+                ScaffoldMessenger.of(ctx).showSnackBar(SnackBar(
+                  content: Text(error),
+                  backgroundColor: Colors.redAccent,
+                ));
+                return;
+              }
+              Navigator.pop(ctx, true);
+            },
+            child: const Text('Kaydet'),
+          ),
+        ],
+      ),
+    );
+    nameCtrl.dispose();
+    passCtrl.dispose();
+    if (done == true && context.mounted) {
+      _snack(context, 'Kullanıcı adın güncellendi');
+    }
+  }
+
+  // ---------- Yardım ve destek ----------
+
+  Future<void> _help(BuildContext context) async {
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        icon: const Icon(Icons.support_agent, size: 40, color: AppColors.ink),
+        title: const Text('Yardım ve destek'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Bir sorun mu yaşadın ya da önerin mi var? Bize e-posta ile '
+              'yazabilirsin, en kısa sürede dönüş yaparız.',
+            ),
+            const SizedBox(height: 12),
+            SelectableText(
+              supportEmail,
+              style: Theme.of(ctx)
+                  .textTheme
+                  .titleMedium
+                  ?.copyWith(fontWeight: FontWeight.w700),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton.icon(
+            onPressed: () async {
+              await Clipboard.setData(const ClipboardData(text: supportEmail));
+              if (!ctx.mounted) return;
+              Navigator.pop(ctx);
+              _snack(context, 'E-posta adresi kopyalandı');
+            },
+            icon: const Icon(Icons.copy, size: 18),
+            label: const Text('Kopyala'),
+          ),
+          FilledButton.icon(
+            onPressed: () async {
+              final uri = Uri(
+                scheme: 'mailto',
+                path: supportEmail,
+                query: 'subject=${Uri.encodeComponent('Dijital Dolap destek')}',
+              );
+              final ok = await launchUrl(uri);
+              if (!ctx.mounted) return;
+              Navigator.pop(ctx);
+              if (!ok) {
+                _snack(context,
+                    'Mail uygulaması açılamadı; adresi kopyalayabilirsin',
+                    error: true);
+              }
+            },
+            icon: const Icon(Icons.mail_outline, size: 18),
+            label: const Text('Mail yaz'),
+          ),
+        ],
+      ),
     );
   }
 
@@ -128,6 +344,10 @@ class ProfileScreen extends StatelessWidget {
         ? username
         : (email.isNotEmpty ? email.split('@').first : 'Kullanıcı');
     final initial = displayName.characters.first.toUpperCase();
+    final avatarPath = (user?['avatar_url'] ?? '').toString();
+    final avatarUrl = avatarPath.isEmpty
+        ? null
+        : '${ApiClient.baseUrl}/${avatarPath.replaceFirst(RegExp('^/'), '')}';
 
     final total = items.length;
     final dirty = items.where((i) => i.isDirty).length;
@@ -142,16 +362,39 @@ class ProfileScreen extends StatelessWidget {
           _Panel(
             child: Row(
               children: [
-                CircleAvatar(
-                  radius: 32,
-                  backgroundColor: AppColors.thread,
-                  child: Text(
-                    initial,
-                    style: const TextStyle(
-                      fontSize: 26,
-                      fontWeight: FontWeight.w800,
-                      color: AppColors.ink,
-                    ),
+                GestureDetector(
+                  onTap: () => _editAvatar(context, avatarUrl != null),
+                  child: Stack(
+                    children: [
+                      CircleAvatar(
+                        radius: 32,
+                        backgroundColor: AppColors.thread,
+                        foregroundImage:
+                            avatarUrl == null ? null : NetworkImage(avatarUrl),
+                        child: Text(
+                          initial,
+                          style: const TextStyle(
+                            fontSize: 26,
+                            fontWeight: FontWeight.w800,
+                            color: AppColors.ink,
+                          ),
+                        ),
+                      ),
+                      Positioned(
+                        right: 0,
+                        bottom: 0,
+                        child: Container(
+                          padding: const EdgeInsets.all(4),
+                          decoration: BoxDecoration(
+                            color: AppColors.ink,
+                            shape: BoxShape.circle,
+                            border: Border.all(color: Colors.white, width: 2),
+                          ),
+                          child: const Icon(Icons.photo_camera,
+                              size: 12, color: Colors.white),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
                 const SizedBox(width: 16),
@@ -235,6 +478,19 @@ class ProfileScreen extends StatelessWidget {
             child: Column(
               children: [
                 _NavTile(
+                  icon: Icons.photo_camera_outlined,
+                  title: 'Profil fotoğrafı',
+                  onTap: () => _editAvatar(context, avatarUrl != null),
+                ),
+                const Divider(height: 1, color: AppColors.line),
+                _NavTile(
+                  icon: Icons.badge_outlined,
+                  title: 'Kullanıcı adını değiştir',
+                  subtitle: username.isEmpty ? null : username,
+                  onTap: () => _changeUsername(context, username),
+                ),
+                const Divider(height: 1, color: AppColors.line),
+                _NavTile(
                   icon: Icons.lock_outline,
                   title: 'Şifre değiştir',
                   onTap: () => _changePassword(context),
@@ -243,7 +499,8 @@ class ProfileScreen extends StatelessWidget {
                 _NavTile(
                   icon: Icons.help_outline,
                   title: 'Yardım ve destek',
-                  onTap: () => _soon(context, 'Yardım'),
+                  subtitle: supportEmail,
+                  onTap: () => _help(context),
                 ),
               ],
             ),
