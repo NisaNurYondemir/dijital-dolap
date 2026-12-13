@@ -1,3 +1,4 @@
+import 'dart:async' show TimeoutException;
 import 'dart:convert';
 import 'dart:io' show Platform;
 import 'package:flutter/foundation.dart' show kIsWeb;
@@ -113,12 +114,30 @@ class ApiClient {
 
   // ---------- HTTP metotları ----------
 
+  /// Normal isteklerde sunucunun cevap vermesi için beklenen en uzun süre.
+  static const requestTimeout = Duration(seconds: 20);
+
+  /// Fotoğraf analizi (arka plan kaldırma + CLIP) CPU'da, özellikle sunucu
+  /// yeni açıldığında modeller yüklenirken uzun sürebilir.
+  static const uploadTimeout = Duration(seconds: 120);
+
   /// Ağ hatalarını tek noktada yakalar: bağlantı yoksa ApiException(0).
-  Future<dynamic> _run(Future<dynamic> Function() body) async {
+  /// Sunucu belirtilen sürede cevap vermezse istek kesilir; aksi halde
+  /// adres yanlışken ekran dakikalarca yükleniyor durumda kalıyordu.
+  Future<dynamic> _run(
+    Future<dynamic> Function() body, {
+    Duration timeout = requestTimeout,
+  }) async {
     try {
-      return await body();
+      return await body().timeout(timeout);
     } on ApiException {
       rethrow;
+    } on TimeoutException {
+      throw ApiException(
+        0,
+        'Sunucu cevap vermedi. Sunucunun açık olduğundan ve adresin '
+        'doğru olduğundan emin olup tekrar dene.',
+      );
     } catch (_) {
       throw ApiException(
         0,
@@ -171,7 +190,7 @@ class ApiClient {
             headers: _headers(json: false),
           )));
 
-    /// Multipart dosya yükleme (fotoğraf için)
+  /// Multipart dosya yükleme (fotoğraf için)
   Future<dynamic> uploadFile(
     String path,
     String fieldName,
@@ -195,7 +214,7 @@ class ApiClient {
         final streamed = await request.send();
         final res = await http.Response.fromStream(streamed);
         return _handle(res);
-      });
+      }, timeout: uploadTimeout);
 
   // ---------- Response handler ----------
 

@@ -11,6 +11,7 @@ import 'package:dijital_dolap/providers/weather_provider.dart';
 import 'package:dijital_dolap/providers/week_plan_provider.dart';
 import 'package:dijital_dolap/theme/app_theme.dart';
 import 'package:dijital_dolap/utils/error_text.dart';
+import 'package:dijital_dolap/widgets/confirm_delete_dialog.dart';
 import 'package:dijital_dolap/widgets/event_outfits_sheet.dart';
 import 'package:dijital_dolap/widgets/mini_calendar.dart';
 import 'package:dijital_dolap/widgets/occasion_group_dialog.dart';
@@ -465,8 +466,14 @@ class _EventTile extends StatelessWidget {
           IconButton(
             icon: const Icon(Icons.delete_outline),
             tooltip: 'Sil',
-            onPressed: () {
-              if (event.id != null) {
+            onPressed: () async {
+              if (event.id == null) return;
+              final ok = await confirmDelete(
+                context,
+                title: 'Etkinlik silinsin mi?',
+                message: '"${event.title}" takvimden kaldırılacak.',
+              );
+              if (ok && context.mounted) {
                 context.read<CalendarProvider>().delete(event.id!);
               }
             },

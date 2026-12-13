@@ -51,7 +51,15 @@ class _AddClothingScreenState extends State<AddClothingScreen> {
 
   Future<void> _pickImage(ImageSource source) async {
     try {
-      final picked = await _picker.pickImage(source: source);
+      // Telefon fotoğrafları 12-50 MP olabiliyor; tam boyutta göndermek
+      // yüklemeyi ve analizi yavaşlatıyor, 10 MB sınırına da takılabiliyor.
+      // Kategori/renk tahmini için 1600 piksel fazlasıyla yeterli.
+      final picked = await _picker.pickImage(
+        source: source,
+        maxWidth: 1600,
+        maxHeight: 1600,
+        imageQuality: 85,
+      );
       if (picked == null) return;
       final bytes = await picked.readAsBytes();
       if (!mounted) return;

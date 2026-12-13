@@ -92,7 +92,7 @@ pip install -r requirements.txt
 DATABASE_URL=postgresql+psycopg2://dolap:dolap123@localhost:5432/dolap
 SECRET_KEY=<gizli-anahtar>
 ALGORITHM=HS256
-ACCESS_TOKEN_EXPIRE_MINUTES=60
+ACCESS_TOKEN_EXPIRE_MINUTES=10080  # 7 gün; demo sırasında oturum kapanmasın
 ```
 
 Migrasyonları uygulayıp sunucuyu başlatın:
@@ -158,6 +158,28 @@ python eval_clip.py ../datasets/clothing-dataset-small --split test   # CLIP do�
 
 GitHub Actions her push'ta backend testlerini ve `flutter analyze`'ı çalıştırır
 (`.github/workflows/ci.yml`).
+
+### Değerlendirme araçları
+
+- **Renk doğruluğu** (`backend/eval_color.py`): veri setlerindeki renk
+  sütunları uygulama tarafından doldurulduğu için doğru cevap sayılmaz.
+  Görseller elle etiketlenir ve uygulamanın bulduğu renkle karşılaştırılır.
+
+  ```bash
+  python eval_color.py sablon <gorsel_klasoru> renk_etiketleri.csv   # şablon
+  # renk_etiketleri.csv içindeki "renk" sütununu doldurun
+  python eval_color.py olc renk_etiketleri.csv --csv renk_sonuc.csv
+  ```
+
+- **Kombin anketi** (`backend/scripts/kombin_anketi.py`): motorun en iyi
+  kombinleri ile aynı dolaptan rastgele kurulan kombinler karıştırılır,
+  katılımcılar hangisinin motordan geldiğini bilmeden 1-5 puan verir.
+
+  ```bash
+  python scripts/kombin_anketi.py hazirla --email <e-posta> --parola <parola>
+  # anket/anket.html'i paylaşın, puanları anket/anket_yanitlar.csv'ye girin
+  python scripts/kombin_anketi.py analiz
+  ```
 
 ## Kategori sistemi
 

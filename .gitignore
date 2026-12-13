@@ -23,3 +23,6 @@ datasets/
 
 # Flutter web yerel canvaskit kopyası (SDK artefaktı; web hata ayıklama için)
 mobile/web/canvaskit/
+# Anket ve renk ölçümü çıktıları (kişisel görseller, katılımcı yanıtları)
+backend/anket/
+backend/renk_*.csv
