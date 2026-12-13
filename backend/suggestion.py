@@ -63,6 +63,7 @@ SUIT_EXCLUDED_SHOES = {"terlik"}
 # Terlik/ev terliği dışarı çıkılan bir kombine ancak başka ayakkabı yoksa
 # girer. Yağmur/kar kuralları weather_rules.py'de.
 CASUAL_ONLY_SHOES = {"terlik"}
+COLD_EXCLUDED_SHOES = {"sandalet", "terlik"}
 
 
 def _shoe_pool(shoes: list, weather) -> list:
@@ -71,6 +72,13 @@ def _shoe_pool(shoes: list, weather) -> list:
     preferred = [
         s for s in shoes if normalize_category(s.category) not in CASUAL_ONLY_SHOES
     ]
+    if weather_rules.is_cold(weather):
+        # Soğukta sandalet ancak başka kapalı ayakkabı yoksa.
+        closed = [
+            s for s in preferred
+            if normalize_category(s.category) not in COLD_EXCLUDED_SHOES
+        ]
+        preferred = closed or preferred
     return preferred or shoes
 
 

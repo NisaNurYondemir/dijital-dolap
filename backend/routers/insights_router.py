@@ -335,7 +335,21 @@ def week_plan(
         except WeatherError:
             forecast_by_date = {}
 
-    plans = build_week_plan(events, clothes, now, forecast_by_date)
+    event_ids = [e.id for e in events]
+    reserved: dict[int, list] = {}
+    if event_ids:
+        for outfit in (
+            db.query(Outfit)
+            .options(selectinload(Outfit.clothes))
+            .filter(
+                Outfit.user_id == current_user.id,
+                Outfit.reserved_event_id.in_(event_ids),
+            )
+            .all()
+        ):
+            reserved.setdefault(outfit.reserved_event_id, list(outfit.clothes))
+
+    plans = build_week_plan(events, clothes, now, forecast_by_date, reserved=reserved)
     items_by_id = {c.id: c for c in clothes}
     return {
         "generated_at": now,
