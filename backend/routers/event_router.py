@@ -140,7 +140,7 @@ def insights(
         .filter(CalendarEvent.user_id == current_user.id)
         .all()
     )
-    clothes = db.query(Clothing).filter(Clothing.user_id == current_user.id).all()
+    clothes = db.query(Clothing).filter(Clothing.user_id == current_user.id, Clothing.deleted_at.is_(None)).all()
     found = event_insights(
         events,
         clothes,

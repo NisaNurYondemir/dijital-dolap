@@ -49,6 +49,9 @@ class Clothing(Base):
     image_path  = Column(String, nullable=True)   # sunucu diskindeki yol
 
     created_at  = Column(DateTime(timezone=True), server_default=func.now())
+    # Silinen ama giyim geçmişinde yer alan parça arşivlenir: dolapta, önerilerde
+    # ve kombinlerde görünmez, geçmiş kayıtlarında görünmeye devam eder.
+    deleted_at  = Column(DateTime(timezone=True), nullable=True)
 
     owner       = relationship("User", back_populates="clothes")
 

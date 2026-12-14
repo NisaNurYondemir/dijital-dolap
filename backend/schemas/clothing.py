@@ -1,6 +1,8 @@
 from datetime import datetime
 from typing import Literal, Optional
-from pydantic import BaseModel, ConfigDict, Field, computed_field
+from pydantic import BaseModel, ConfigDict, Field, computed_field, field_validator
+
+from seasons import normalize_seasons
 
 Season = Literal["yaz", "kis", "ilkbahar", "sonbahar", "tum"]
 PatternType = Literal[
@@ -27,7 +29,8 @@ class ClothingCreate(BaseModel):
     main_category: Optional[MainCategory] = None
     category_source: Optional[CategorySource] = None
     category_confidence: Optional[float] = Field(default=None, ge=0, le=1)
-    season: Season
+    # Tek mevsim ya da virgülle birden fazla: "ilkbahar,sonbahar" (bkz. seasons.py)
+    season: str = Field(min_length=1, max_length=40)
     hue: Optional[float] = Field(default=None, ge=0, le=360)
     saturation: Optional[float] = Field(default=None, ge=0, le=100)
     lightness: Optional[float] = Field(default=None, ge=0, le=100)
@@ -43,13 +46,18 @@ class ClothingCreate(BaseModel):
     rain_sensitive: bool = False
     temp_image: Optional[str] = Field(default=None, max_length=100)
 
+    @field_validator("season", mode="before")
+    @classmethod
+    def _season(cls, v):
+        return normalize_seasons(v)
+
 
 class ClothingUpdate(BaseModel):
     category: Optional[str] = Field(default=None, min_length=1, max_length=50)
     main_category: Optional[MainCategory] = None
     category_source: Optional[CategorySource] = None
     category_confidence: Optional[float] = Field(default=None, ge=0, le=1)
-    season: Optional[Season] = None
+    season: Optional[str] = Field(default=None, min_length=1, max_length=40)
     hue: Optional[float] = Field(default=None, ge=0, le=360)
     saturation: Optional[float] = Field(default=None, ge=0, le=100)
     lightness: Optional[float] = Field(default=None, ge=0, le=100)
@@ -63,6 +71,11 @@ class ClothingUpdate(BaseModel):
     needs_ironing: Optional[bool] = None
     is_ironed: Optional[bool] = None
     rain_sensitive: Optional[bool] = None
+
+    @field_validator("season", mode="before")
+    @classmethod
+    def _season(cls, v):
+        return None if v is None else normalize_seasons(v)
 
 
 class WashRequest(BaseModel):

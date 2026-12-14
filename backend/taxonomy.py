@@ -85,7 +85,31 @@ SUBTYPES: dict[str, tuple[str, str, list[str]]] = {
         "socks", "a pair of socks", "socks worn on feet", "knitted socks",
         "a pair of socks lying flat", "folded socks",
     ]),
+    # Külotlu çorap: etek/elbise altına (iş dahil) giyilir; tayttan ayrı tutulur
+    # çünkü tayt işe, külotlu çorap spora uygun değildir.
+    "kulotlu corap": ("ic", "Külotlu çorap", ["pantyhose", "sheer nylon tights"]),
 }
+
+# Kategoriye göre otomatik işaretlenen özellikler (kullanıcı formda değiştirebilir).
+# Açık ayakkabılar ve şort yağmura dayanıksız; gömlek ve etek ütü ister
+# (yeni eklenen parça ütülenmiş kabul edilir); çizme kışlıktır.
+RAIN_SENSITIVE_DEFAULT = {"sandalet", "loafer", "terlik", "sort"}
+IRONING_DEFAULT = {"gomlek", "etek"}
+WINTER_DEFAULT = {"cizme"}
+
+
+def category_defaults(category: str) -> dict:
+    """Alt türe göre varsayılan bayraklar: rain_sensitive, needs_ironing, is_ironed.
+
+    Season burada değil (analysis.suggest_season); yalnızca bayraklar.
+    """
+    key = subtype_key(category) or category
+    iron = key in IRONING_DEFAULT
+    return {
+        "rain_sensitive": key in RAIN_SENSITIVE_DEFAULT,
+        "needs_ironing": iron,
+        "is_ironed": iron,
+    }
 
 # Taksonomide alt tür olarak bulunmayan ama eski kayıtlarda / kurallarda
 # geçen adlar (normalize edilmiş) -> ana kategori. Bilinçli geriye dönük liste.

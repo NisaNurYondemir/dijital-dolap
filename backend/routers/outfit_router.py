@@ -1,5 +1,5 @@
 import random
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from itertools import combinations
 from typing import Optional
 
@@ -23,6 +23,7 @@ from reservations import (
 )
 from schemas.outfit import (
     AlternativeOut,
+    DraftEvaluateRequest,
     ImproveOut,
     ImproveRequest,
     OutfitCreate,
@@ -50,7 +51,9 @@ from style_profile import (
     build_style_profile,
     build_style_weights,
 )
-from weather import WeatherError, fetch_weather, needs_outerwear_with_bias
+from weather import (
+    WeatherError, fetch_daily_forecast, fetch_weather, needs_outerwear_with_bias,
+)
 from weather_rules import COLD_MAX_C
 
 router = APIRouter(prefix="/outfits", tags=["outfits"])
@@ -123,6 +126,7 @@ def resolve_clothes(clothing_ids: list[int], db: Session, user: User) -> list[Cl
     items = db.query(Clothing).filter(
         Clothing.id.in_(clothing_ids),
         Clothing.user_id == user.id,
+        Clothing.deleted_at.is_(None),
     ).all()
     if len(items) != len(clothing_ids):
         raise HTTPException(404, "Bir veya daha fazla kıyafet bulunamadı")
@@ -190,6 +194,34 @@ def create_outfit(
     clothes = resolve_clothes(req.clothing_ids, db, current_user)
     groups = resolve_groups(req.occasion_ids, db, current_user)
     event = resolve_reserved_event(req.reserved_event_id, db, current_user)
+
+    # Aynı parçalardan oluşan kombin zaten kayıtlıysa (çift dokunma, tekrar
+    # kaydetme) yenisi açılmaz: mevcut kombine yeni amaçlar eklenir.
+    wanted = {c.id for c in clothes}
+    existing = next(
+        (
+            o for o in db.query(Outfit)
+            .options(selectinload(Outfit.clothes), selectinload(Outfit.groups))
+            .filter(Outfit.user_id == current_user.id)
+            .all()
+            if {c.id for c in o.clothes} == wanted
+        ),
+        None,
+    )
+    if existing is not None:
+        known = {g.id for g in existing.groups}
+        existing.groups = list(existing.groups) + [g for g in groups if g.id not in known]
+        if req.name and not existing.name:
+            existing.name = req.name
+        if req.description and not existing.description:
+            existing.description = req.description
+        if req.is_favorite:
+            existing.is_favorite = True
+        if event is not None and existing.reserved_event_id is None:
+            existing.reserved_event_id = event.id
+        db.commit()
+        return _outfit_out(get_owned_outfit(existing.id, db, current_user))
+
     outfit = Outfit(
         user_id=current_user.id,
         is_favorite=req.is_favorite,
@@ -402,6 +434,45 @@ def _weather_context(
     return ctx, summary.season_hint
 
 
+def _forecast_context(
+    db: Session,
+    user: User,
+    lat: Optional[float],
+    lon: Optional[float],
+    day: int,
+) -> tuple[Optional[WeatherContext], Optional[str]]:
+    """İleri bir gün (1 = yarın) için günlük tahmini öneri bağlamına çevirir."""
+    if lat is None or lon is None:
+        return None, None
+    try:
+        forecast = fetch_daily_forecast(lat, lon, days=day + 1)
+    except WeatherError:
+        return None, None
+    if len(forecast) <= day:
+        return None, None
+    target = forecast[day]
+    bias = _thermal_bias(db, user)
+    shift = 3.0 if bias is not None and bias <= -0.5 else 0.0
+    mean = (target.min_c + target.max_c) / 2
+    if mean >= 26:
+        hint = "yaz"
+    elif mean >= 18:
+        hint = "ilkbahar"
+    elif mean >= 7:
+        hint = "sonbahar"
+    else:
+        hint = "kis"
+    label = "Yarın" if day == 1 else target.date
+    ctx = WeatherContext(
+        headline=f"{label}: {target.headline()}",
+        needs_outerwear=target.needs_outerwear or (bias is not None and bias <= -0.5 and target.min_c < 16),
+        rainy=target.is_rainy_snowy,
+        snowy=target.is_snowy,
+        cold=target.min_c < COLD_MAX_C + shift,
+    )
+    return ctx, hint
+
+
 def _occasion_or_404(
     occasion_id: Optional[int], db: Session, user: User,
 ) -> Optional[OccasionGroup]:
@@ -428,10 +499,13 @@ def suggest(
     lat: Optional[float] = Query(None, ge=-90, le=90),
     lon: Optional[float] = Query(None, ge=-180, le=180),
     city: Optional[str] = Query(None, max_length=80),
+    day: int = Query(0, ge=0, le=6, description="0 bugün, 1 yarın"),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
     """Renk uyumu + giyim geçmişi + havaya göre önerir.
+
+    day=1 verilirse yarının hava tahminine göre önerir.
 
     lat/lon verilirse Open-Meteo'dan günlük hava alınır: sıcaklığa göre
     mevsim filtresi uygulanır, soğuk/ıslak havada üst giysi önerilir ve
@@ -440,10 +514,14 @@ def suggest(
     """
     occasion = _occasion_or_404(occasion_id, db, current_user)
 
-    weather_ctx, weather_season = _weather_context(db, current_user, lat, lon, city)
+    if day:
+        weather_ctx, weather_season = _forecast_context(db, current_user, lat, lon, day)
+    else:
+        weather_ctx, weather_season = _weather_context(db, current_user, lat, lon, city)
+    target_day = date.today() + timedelta(days=day)
 
     all_clothes = (
-        db.query(Clothing).filter(Clothing.user_id == current_user.id).all()
+        db.query(Clothing).filter(Clothing.user_id == current_user.id, Clothing.deleted_at.is_(None)).all()
     )
     clothes = all_clothes
     history, pairs = _wear_signals(db, current_user, occasion)
@@ -471,7 +549,7 @@ def suggest(
                 and group_of_item(item) not in ("ust", "alt", "elbise")
             ]
 
-    effective_season: Optional[str] = season.value if season else weather_season
+    effective_season: Optional[str] = season if season else weather_season
     outerwear = include_outerwear or (
         weather_ctx is not None and weather_ctx.needs_outerwear
     )
@@ -484,7 +562,7 @@ def suggest(
             offset=offset,   # "Başka öneriler" sayfası
             # Gün içinde sabit sıra: sayfalar ("Başka öneriler") tutarlı
             # kalır, ertesi gün eşit skorlu kombinlerin sırası değişir.
-            rng=random.Random(f"{current_user.id}-{date.today().isoformat()}"),
+            rng=random.Random(f"{current_user.id}-{target_day.isoformat()}"),
             include_shoes=include_shoes,
             include_outerwear=outerwear,
             history=history or None,
@@ -584,7 +662,7 @@ def improve_selection(
     selected = resolve_clothes(req.clothing_ids, db, current_user)
     occasion = _occasion_or_404(req.occasion_id, db, current_user)
     weather_ctx, _ = _weather_context(db, current_user, req.lat, req.lon, req.city)
-    wardrobe = db.query(Clothing).filter(Clothing.user_id == current_user.id).all()
+    wardrobe = db.query(Clothing).filter(Clothing.user_id == current_user.id, Clothing.deleted_at.is_(None)).all()
     result = improve_outfit(
         selected,
         wardrobe,
@@ -621,6 +699,56 @@ def reservation_check(
     return ReservationCheckOut(
         reserved=True, outfit_id=res.outfit_id, event=_reservation_out(res),
     )
+
+
+@router.post("/evaluate-draft", response_model=OutfitScoreOut)
+def evaluate_draft(
+    req: DraftEvaluateRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Boydan fotoğraftan ayrıştırılan, henüz KAYDEDİLMEMİŞ parçaların
+    kombin olarak puanı. Hiçbir şey veritabanına yazılmaz."""
+    from routers.clothing_router import read_owned_sidecar
+
+    occasion = _occasion_or_404(req.occasion_id, db, current_user)
+    items = []
+    for i, part in enumerate(req.parts):
+        side = read_owned_sidecar(part.temp_image, current_user)
+        palette = side.get("palette")
+        hsl_changed = part.hue is not None and part.hue != side.get("hue")
+        if hsl_changed and palette:
+            # Damlalıkla seçilen renk baskın renk olur.
+            palette = [dict(palette[0], hue=part.hue, saturation=part.saturation,
+                            lightness=part.lightness, name=part.color_name),
+                       *palette[1:]]
+        items.append(Clothing(
+            id=-(i + 1),
+            user_id=current_user.id,
+            category=part.category,
+            main_category=resolve_main_category(part.category, part.main_category),
+            season="tum",
+            hue=part.hue if part.hue is not None else side.get("hue"),
+            saturation=part.saturation if part.saturation is not None else side.get("saturation"),
+            lightness=part.lightness if part.lightness is not None else side.get("lightness"),
+            color_name=part.color_name or side.get("color_name"),
+            palette=palette,
+            pattern=part.pattern or side.get("pattern"),
+            pattern_scale=side.get("pattern_scale"),
+            is_dirty=False, needs_ironing=False, is_ironed=False,
+            rain_sensitive=False, wear_count_since_wash=0,
+        ))
+    result = score_outfit(items, occasion.occasion_type if occasion else None)
+    for item in items:
+        if item in db:
+            db.expunge(item)
+    return {
+        "score": result.score,
+        "color_score": result.color_score,
+        "pattern_score": result.pattern_score,
+        "occasion_score": result.occasion_score,
+        "reasons": result.reasons,
+    }
 
 
 @router.post("/try-item", response_model=TryItemOut)
@@ -662,7 +790,7 @@ def try_new_item(
         image_path=f"uploads/tmp/{req.temp_image}",
         created_at=datetime.now(timezone.utc),
     )
-    wardrobe = db.query(Clothing).filter(Clothing.user_id == current_user.id).all()
+    wardrobe = db.query(Clothing).filter(Clothing.user_id == current_user.id, Clothing.deleted_at.is_(None)).all()
     result = try_item(
         new_item,
         wardrobe,

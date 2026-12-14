@@ -1,3 +1,4 @@
+from datetime import datetime, timedelta, timezone
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -53,7 +54,8 @@ def _resolve_clothes(
     if ids:
         found = (
             db.query(Clothing)
-            .filter(Clothing.id.in_(ids), Clothing.user_id == user.id)
+            .filter(Clothing.id.in_(ids), Clothing.user_id == user.id,
+                    Clothing.deleted_at.is_(None))
             .all()
         )
         if len(found) != len(ids):
@@ -69,6 +71,42 @@ def _resolve_clothes(
         raise HTTPException(422, "En az bir kombin veya kıyafet seçin")
 
     return outfit, clothes
+
+
+def _local_date(value: datetime):
+    if value.tzinfo is None:
+        value = value.replace(tzinfo=timezone.utc)
+    return value.astimezone().date()
+
+
+def _same_day_duplicate(
+    worn_at: Optional[datetime],
+    clothes: list[Clothing],
+    db: Session,
+    user: User,
+) -> Optional[WearHistory]:
+    """Aynı gün, aynı parça kümesiyle yapılmış giyim kaydı (varsa)."""
+    target = worn_at or datetime.now(timezone.utc)
+    day = _local_date(target)
+    window_start = target - timedelta(days=1)
+    window_end = target + timedelta(days=1)
+    wanted = {c.id for c in clothes}
+    candidates = (
+        db.query(WearHistory)
+        .options(selectinload(WearHistory.clothes))
+        .filter(
+            WearHistory.user_id == user.id,
+            WearHistory.worn_at >= window_start,
+            WearHistory.worn_at <= window_end,
+        )
+        .all()
+    )
+    for entry in candidates:
+        if entry.worn_at is None:
+            continue
+        if _local_date(entry.worn_at) == day and {c.id for c in entry.clothes} == wanted:
+            return entry
+    return None
 
 
 @router.post("/", response_model=WearOut, status_code=201)
@@ -94,6 +132,25 @@ def log_wear(
         )
         if not group:
             raise HTTPException(404, "Amaç grubu bulunamadı")
+
+    # Aynı gün aynı parçalar zaten kaydedildiyse (çift dokunma, tekrar
+    # kaydetme) yeni kayıt açılmaz; yeni bilgiler mevcut kayda işlenir.
+    duplicate = _same_day_duplicate(req.worn_at, clothes, db, current_user)
+    if duplicate is not None:
+        for field in ("rating", "comfort", "note", "weather_temp",
+                      "weather_condition", "location"):
+            value = getattr(req, field)
+            if value is not None:
+                setattr(duplicate, field, value)
+        if group is not None:
+            duplicate.occasion_group_id = group.id
+            duplicate.occasion = group.name
+        elif req.occasion and not duplicate.occasion:
+            duplicate.occasion = req.occasion
+        if outfit is not None and duplicate.outfit_id is None:
+            duplicate.outfit_id = outfit.id
+        db.commit()
+        return get_owned_wear(duplicate.id, db, current_user)
 
     entry = WearHistory(
         user_id=current_user.id,

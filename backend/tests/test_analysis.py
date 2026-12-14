@@ -28,6 +28,25 @@ def test_special_dark_names():
     assert color_name(230, 60, 25) == "lacivert"
 
 
+def test_warm_yellows_are_not_orange():
+    # Gerçek kullanıcı kıyafetleri: sarı elbise/bluz eskiden "turuncu" çıkıyordu
+    assert color_name(36.2, 21, 55) == "sarı"
+    assert color_name(38.3, 19, 48) == "sarı"
+    assert color_name(41.4, 17, 67) == "krem"
+    assert color_name(49.3, 34, 26) == "haki"
+
+
+def test_soft_warm_tones():
+    assert color_name(32.5, 41, 72) == "bej"
+    assert color_name(34.4, 54, 78) == "bej"
+    assert color_name(15.6, 24, 60) == "pudra"
+    assert color_name(25, 80, 55) == "turuncu"
+
+
+def test_season_suggestion_boots():
+    assert suggest_season("cizme") == "kis"
+
+
 def test_light_and_dark_prefix():
     assert color_name(0, 80, 80) == "açık kırmızı"
     assert color_name(120, 70, 20) == "koyu yeşil"

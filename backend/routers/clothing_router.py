@@ -4,6 +4,7 @@ import re
 import shutil
 import time
 import uuid
+from datetime import datetime, timezone
 from io import BytesIO
 from pathlib import Path
 from typing import Optional
@@ -17,10 +18,12 @@ from auth import get_current_user, get_db
 from clip_category import image_features, predict_hierarchical
 from image_processing import process_clothing_image
 from models.clothing import Clothing
+from models.outfit import Outfit, outfit_items, wear_items
 from models.user import User
 from pattern import predict_pattern_from_features
 from schemas.clothing import ClothingCreate, ClothingOut, ClothingUpdate, WashRequest
-from taxonomy import resolve_main_category
+from seasons import season_matches
+from taxonomy import category_defaults, resolve_main_category
 import contributions
 logger = logging.getLogger(__name__)
 
@@ -117,10 +120,22 @@ def get_owned_clothing(item_id: int, db: Session, user: User) -> Clothing:
     item = db.query(Clothing).filter(
         Clothing.id == item_id,
         Clothing.user_id == user.id,
+        Clothing.deleted_at.is_(None),
     ).first()
     if not item:
         raise HTTPException(404, "Kıyafet bulunamadı")
     return item
+
+
+@router.get("/color-name")
+def get_color_name(
+    hue: float = Query(..., ge=0, le=360),
+    saturation: float = Query(..., ge=0, le=100),
+    lightness: float = Query(..., ge=0, le=100),
+    current_user: User = Depends(get_current_user),
+):
+    """Damlalıkla seçilen rengin Türkçe adı (analizle aynı kurallar)."""
+    return {"color_name": color_name(hue, saturation, lightness)}
 
 
 @router.post("/analyze")
@@ -182,6 +197,8 @@ def _store_analysis(user: User, png_bytes: bytes, color, palette_entries, hier: 
             for c, p in hier["category_candidates"]
         ],
         "season": suggest_season(category),
+        # Otomatik bayraklar (sandalet yağmura dayanıksız, gömlek ütü ister...)
+        **category_defaults(category),
         "hue": hue,
         "saturation": saturation,
         "lightness": lightness,
@@ -331,7 +348,8 @@ def predict_clothing_category(
 ):
     item = db.query(Clothing).filter(
         Clothing.id == item_id,
-        Clothing.user_id == current_user.id
+        Clothing.user_id == current_user.id,
+        Clothing.deleted_at.is_(None),
     ).first()
     if not item:
         raise HTTPException(404, "Kıyafet bulunamadı")
@@ -368,14 +386,12 @@ def list_clothes(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    q = db.query(Clothing).filter(Clothing.user_id == current_user.id)
+    q = db.query(Clothing).filter(Clothing.user_id == current_user.id, Clothing.deleted_at.is_(None))
 
     if category is not None:
         q = q.filter(Clothing.category == category)
     if main_category is not None:
         q = q.filter(Clothing.main_category == main_category)
-    if season is not None:
-        q = q.filter(Clothing.season == season)
     if is_dirty is not None:
         q = q.filter(Clothing.is_dirty == is_dirty)
     if needs_ironing is not None:
@@ -383,7 +399,11 @@ def list_clothes(
     if is_ironed is not None:
         q = q.filter(Clothing.is_ironed == is_ironed)
 
-    return q.all()
+    items = q.all()
+    if season is not None:
+        # Birden fazla mevsimli parçalar da eşleşsin ("kis,sonbahar" kışta da çıkar)
+        items = [i for i in items if season_matches(i.season, season)]
+    return items
 
 @router.get("/{item_id}", response_model=ClothingOut)
 def get_clothing(
@@ -408,6 +428,14 @@ def update_clothing(
         if value is None and field in REQUIRED_FIELDS:
             raise HTTPException(422, f"'{field}' alanı boş bırakılamaz")
         setattr(item, field, value)
+
+    # Renk elle (damlalıkla) değiştirildiyse paletin baskın rengi de güncellenir.
+    if {"hue", "saturation", "lightness"} & changes.keys() and "palette" not in changes \
+            and item.palette and item.hue is not None:
+        first = dict(item.palette[0])
+        first.update(hue=item.hue, saturation=item.saturation,
+                     lightness=item.lightness, name=item.color_name)
+        item.palette = [first, *item.palette[1:]]
 
     if "category" in changes or "main_category" in changes:
         item.main_category = resolve_main_category(
@@ -441,6 +469,7 @@ def wash_clothes(
     """
     query = db.query(Clothing).filter(
         Clothing.user_id == current_user.id,
+        Clothing.deleted_at.is_(None),
         Clothing.is_dirty.is_(True),
     )
     if not req.all_dirty:
@@ -468,11 +497,36 @@ def delete_clothing(    item_id: int,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
+    """Kıyafeti siler; yer aldığı kombinler de silinir.
+
+    Parça daha önce giyildiyse (giyim geçmişinde varsa) kayıt silinmez,
+    arşivlenir: dolapta, önerilerde ve kombinlerde görünmez ama geçmiş
+    kayıtlarında görseliyle birlikte görünmeye devam eder. Geçmiş kayıtları
+    kombine değil parçalara bağlı olduğu için kombin silinse de geçmiş kalır.
+    """
     item = get_owned_clothing(item_id, db, current_user)
     image_path = item.image_path
-    db.delete(item)
-    db.commit()
-    _delete_image_file(image_path)
+
+    outfits = (
+        db.query(Outfit)
+        .join(outfit_items, outfit_items.c.outfit_id == Outfit.id)
+        .filter(
+            Outfit.user_id == current_user.id,
+            outfit_items.c.clothing_id == item.id,
+        )
+        .all()
+    )
+    for outfit in outfits:
+        db.delete(outfit)
+
+    worn = db.query(wear_items).filter(wear_items.c.clothing_id == item.id).first()
+    if worn is not None:
+        item.deleted_at = datetime.now(timezone.utc)
+        db.commit()
+    else:
+        db.delete(item)
+        db.commit()
+        _delete_image_file(image_path)
     contributions.delete_contribution(current_user.id, item_id)
 
 

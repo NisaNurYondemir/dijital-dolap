@@ -8,9 +8,11 @@ from color_engine import (
 )
 
 # Hue (0-360) bu sınırın altındaysa karşısındaki ad kullanılır
+# Sarı/turuncu sınırı 36: fotoğraflarda sarı kıyafetlerin tonu sıcak ışıkla
+# 36-45 arasına kayıyor ve eskiden "turuncu" adını alıyordu.
 _HUE_NAMES = [
     (15, "kırmızı"),
-    (45, "turuncu"),
+    (36, "turuncu"),
     (70, "sarı"),
     (165, "yeşil"),
     (200, "turkuaz"),
@@ -23,6 +25,7 @@ _HUE_NAMES = [
 _SEASON_BY_CATEGORY = {
     "tshirt": "yaz", "sort": "yaz", "sandalet": "yaz",
     "kazak": "kis", "hoodie": "kis", "mont": "kis", "bot": "kis", "sal": "kis",
+    "cizme": "kis", "bere": "kis", "kaban": "kis",
     "ceket": "sonbahar",
 }
 
@@ -45,8 +48,20 @@ def color_name(
     h = hue % 360
     name = next(n for limit, n in _HUE_NAMES if h < limit)
 
-    if name == "turuncu" and lightness < 40:
-        return "kahverengi"
+    if name == "turuncu":
+        if lightness < 40:
+            return "kahverengi"
+        # Soluk ve açık sıcak tonlar turuncu değil: bej / pudra / krem.
+        if (saturation < 45 and lightness >= 55) or (saturation < 60 and lightness >= 70):
+            if saturation < 20 and lightness >= 80:
+                return "krem"
+            return "pudra" if h < 22 else "bej"
+    if name == "sarı":
+        if lightness < 40:
+            # Koyu sarımsı tonlar: kahverengi ya da haki (zeytin)
+            return "kahverengi" if h < 45 else "haki"
+        if saturation < 25 and lightness >= 60:
+            return "krem"
     if name == "mavi" and lightness < 30:
         return "lacivert"
     if lightness >= 75:

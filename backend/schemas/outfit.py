@@ -165,3 +165,23 @@ class TryItemOut(BaseModel):
     matching_count: int               # iyi kombin kurduğu parça sayısı
     outfits: list[OutfitSuggestion] = []
     tips: list[str] = []
+
+
+class DraftPart(BaseModel):
+    """Henüz kaydedilmemiş (analiz edilmiş) bir parça; kullanıcı düzeltmeleriyle."""
+
+    temp_image: str = Field(max_length=100)
+    category: str = Field(min_length=1, max_length=50)
+    main_category: Optional[str] = None
+    hue: Optional[float] = Field(None, ge=0, le=360)
+    saturation: Optional[float] = Field(None, ge=0, le=100)
+    lightness: Optional[float] = Field(None, ge=0, le=100)
+    color_name: Optional[str] = Field(None, max_length=50)
+    pattern: Optional[str] = Field(None, max_length=20)
+
+
+class DraftEvaluateRequest(BaseModel):
+    """Boydan fotoğraftaki parçaların kombin olarak uyumu (kaydetmeden)."""
+
+    parts: list[DraftPart] = Field(min_length=1, max_length=12)
+    occasion_id: Optional[int] = None
