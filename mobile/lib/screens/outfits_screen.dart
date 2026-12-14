@@ -350,6 +350,7 @@ class _SuggestionsTab extends StatefulWidget {
 class _SuggestionsTabState extends State<_SuggestionsTab> {
   int? _selectedGroupId;
   CitySuggestion? _selectedCity;
+  int _day = 0; // 0 bugün, 1 yarın
 
   @override
   void initState() {
@@ -390,6 +391,7 @@ class _SuggestionsTabState extends State<_SuggestionsTab> {
       latitude: city?.latitude,
       longitude: city?.longitude,
       city: city?.name,
+      day: _day,
       offset: next
           ? provider.suggestionsOffset + provider.suggestions.length
           : 0,
@@ -437,6 +439,20 @@ class _SuggestionsTabState extends State<_SuggestionsTab> {
           onPick: _pickCity,
           onClear: _clearCity,
           onLocate: _useDeviceLocation,
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+          child: SegmentedButton<int>(
+            segments: const [
+              ButtonSegment(value: 0, label: Text('Bugün'), icon: Icon(Icons.today_outlined)),
+              ButtonSegment(value: 1, label: Text('Yarın'), icon: Icon(Icons.event_outlined)),
+            ],
+            selected: {_day},
+            onSelectionChanged: (v) {
+              setState(() => _day = v.first);
+              _reloadSuggestions();
+            },
+          ),
         ),
         if (groups.isNotEmpty)
           SizedBox(

@@ -37,6 +37,8 @@ class _HomeTabScreenState extends State<HomeTabScreen> {
   DateTime _selectedDay = _dayOf(DateTime.now());
   List<Outfit>? _suggestions;
   String? _suggestionsError;
+  List<Outfit>? _tomorrow;
+  String? _tomorrowError;
 
   static DateTime _dayOf(DateTime d) => DateTime(d.year, d.month, d.day);
 
@@ -60,21 +62,39 @@ class _HomeTabScreenState extends State<HomeTabScreen> {
 
   Future<void> _loadSuggestions() async {
     if (!mounted) return;
+    await Future.wait([_loadDay(0), _loadDay(1)]);
+  }
+
+  /// day 0: bugün (anlık hava), 1: yarın (günlük tahmin).
+  Future<void> _loadDay(int day) async {
     final city = context.read<WeatherProvider>().city;
     try {
       final res = await OutfitRepository().getSuggestions(
         latitude: city?.latitude,
         longitude: city?.longitude,
         city: city?.name,
+        day: day,
       );
       if (!mounted) return;
-      setState(() => _suggestions = res);
-    } on ApiException catch (e) {
-      if (!mounted) return;
-      setState(() => _suggestionsError = e.message);
+      setState(() {
+        if (day == 0) {
+          _suggestions = res;
+          _suggestionsError = null;
+        } else {
+          _tomorrow = res;
+          _tomorrowError = null;
+        }
+      });
     } catch (e) {
       if (!mounted) return;
-      setState(() => _suggestionsError = 'Bağlantı hatası: $e');
+      final msg = e is ApiException ? e.message : 'Bağlantı hatası: $e';
+      setState(() {
+        if (day == 0) {
+          _suggestionsError = msg;
+        } else {
+          _tomorrowError = msg;
+        }
+      });
     }
   }
 
@@ -185,6 +205,15 @@ class _HomeTabScreenState extends State<HomeTabScreen> {
             _BestSuggestionCard(
               suggestions: _suggestions,
               error: _suggestionsError,
+            ),
+            const SizedBox(height: 20),
+
+            // ── Yarının önerisi (yarının hava tahminine göre) ──
+            const _SectionHeader(title: 'Yarın için öneri'),
+            const SizedBox(height: 8),
+            _BestSuggestionCard(
+              suggestions: _tomorrow,
+              error: _tomorrowError,
             ),
             const SizedBox(height: 20),
 

@@ -60,6 +60,7 @@ class OutfitProvider extends ChangeNotifier {
     double? longitude,
     String? city,
     int offset = 0,
+    int day = 0, // 0 bugün, 1 yarın
   }) async {
     final request = ++_suggestionsRequest;
     _suggestionsLoading = true;
@@ -72,6 +73,7 @@ class OutfitProvider extends ChangeNotifier {
         longitude: longitude,
         city: city,
         offset: offset,
+        day: day,
       );
       if (request != _suggestionsRequest) return;
       if (result.isEmpty && offset > 0) {
@@ -82,6 +84,7 @@ class OutfitProvider extends ChangeNotifier {
           latitude: latitude,
           longitude: longitude,
           city: city,
+          day: day,
         );
         if (request != _suggestionsRequest) return;
       } else {
@@ -99,7 +102,33 @@ class OutfitProvider extends ChangeNotifier {
     }
   }
 
+  final Map<String, Future<Outfit>> _savingOutfits = {};
+
+  /// Aynı parçalar için devam eden kayıt varsa onu bekler (çift dokunma).
   Future<Outfit> saveOutfit(
+    List<int> clothingIds, {
+    List<int> occasionIds = const [],
+    bool isFavorite = false,
+    String? name,
+    String? description,
+    int? reservedEventId,
+  }) {
+    final key = ([...clothingIds]..sort()).join(',');
+    final running = _savingOutfits[key];
+    if (running != null) return running;
+    final future = _saveOutfit(
+      clothingIds,
+      occasionIds: occasionIds,
+      isFavorite: isFavorite,
+      name: name,
+      description: description,
+      reservedEventId: reservedEventId,
+    ).whenComplete(() => _savingOutfits.remove(key));
+    _savingOutfits[key] = future;
+    return future;
+  }
+
+  Future<Outfit> _saveOutfit(
     List<int> clothingIds, {
     List<int> occasionIds = const [],
     bool isFavorite = false,
@@ -115,6 +144,8 @@ class OutfitProvider extends ChangeNotifier {
       description: description,
       reservedEventId: reservedEventId,
     );
+    // Sunucu aynı parçalardan oluşan kombini tekrar açmaz, mevcudu döner.
+    _outfits.removeWhere((o) => o.id == outfit.id);
     _outfits.insert(0, outfit);
     notifyListeners();
     return outfit;

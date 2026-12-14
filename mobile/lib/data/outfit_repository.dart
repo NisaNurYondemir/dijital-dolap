@@ -22,9 +22,11 @@ class OutfitRepository {
     double? longitude,
     String? city,
     int offset = 0,
+    int day = 0, // 0 bugün, 1 yarın
   }) async {
     final params = <String>[
       if (offset > 0) 'offset=$offset',
+      if (day > 0) 'day=$day',
       if (occasionId != null) 'occasion_id=$occasionId',
       if (latitude != null) 'lat=$latitude',
       if (longitude != null) 'lon=$longitude',
@@ -47,6 +49,19 @@ class OutfitRepository {
   }) async {
     final res = await _api.post('/outfits/evaluate', body: {
       'clothing_ids': clothingIds,
+      'occasion_id': ?occasionId,
+    });
+    return OutfitScore.fromJson(res as Map<String, dynamic>);
+  }
+
+  /// Boydan fotoğraftan ayrıştırılan, henüz kaydedilmemiş parçaların
+  /// kombin olarak puanı (sunucuya hiçbir şey kaydedilmez).
+  Future<OutfitScore> evaluateDraft(
+    List<Map<String, dynamic>> parts, {
+    int? occasionId,
+  }) async {
+    final res = await _api.post('/outfits/evaluate-draft', body: {
+      'parts': parts,
       'occasion_id': ?occasionId,
     });
     return OutfitScore.fromJson(res as Map<String, dynamic>);

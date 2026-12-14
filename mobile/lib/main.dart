@@ -237,6 +237,15 @@ class _SplashBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Kapaklar Scaffold dışında çiziliyor: Material olmadan Flutter yazının
+    // altına sarı çift çizgi (hata işareti) çizer.
+    return Material(
+      type: MaterialType.transparency,
+      child: _content(),
+    );
+  }
+
+  Widget _content() {
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [

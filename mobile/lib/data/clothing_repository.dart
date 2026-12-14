@@ -97,6 +97,16 @@ class ClothingRepository {
     ];
   }
 
+  /// Damlalıkla seçilen rengin Türkçe adı (sunucudaki kurallarla).
+  Future<String?> colorName(double hue, double saturation, double lightness) async {
+    final res = await _api.get(
+      '/clothes/color-name?hue=${hue.toStringAsFixed(1)}'
+      '&saturation=${saturation.toStringAsFixed(1)}'
+      '&lightness=${lightness.toStringAsFixed(1)}',
+    );
+    return (res as Map<String, dynamic>)['color_name'] as String?;
+  }
+
   /// Kaydedilmeyecek analizin geçici görselini sunucudan siler.
   Future<void> discardAnalysis(String tempImage) async {
     await _api.delete('/clothes/analyze/${Uri.encodeComponent(tempImage)}');

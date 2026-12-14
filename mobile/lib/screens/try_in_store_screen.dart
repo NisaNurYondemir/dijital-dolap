@@ -130,14 +130,19 @@ class _TryInStoreScreenState extends State<TryInStoreScreen> {
     if (analysis == null || _category.isEmpty) return;
     setState(() => _saving = true);
     final provider = context.read<ClothingProvider>();
+    final flags = categoryFlagDefaults(_category);
+    final seasonDefault = categorySeasonDefault(_category);
     final created = await provider.createFromAnalysis(
       analysis: analysis,
       category: _category,
       mainCategory: mainOf(_category),
-      season: kSeasonLabels.containsKey(analysis.season)
-          ? analysis.season
-          : 'tum',
+      season: seasonDefault.isNotEmpty
+          ? joinSeasons(seasonDefault)
+          : joinSeasons(parseSeasons(analysis.season)),
       colorName: analysis.colorName,
+      rainSensitive: flags.rainSensitive,
+      needsIroning: flags.needsIroning,
+      isIroned: flags.isIroned,
     );
     if (!mounted) return;
     setState(() => _saving = false);

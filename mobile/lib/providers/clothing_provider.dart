@@ -91,10 +91,15 @@ class ClothingProvider extends ChangeNotifier {
     bool needsIroning = false,
     bool rainSensitive = false,
     bool isIroned = false,
+    // Damlalıkla seçilen renk (verilmezse analizdeki renk kullanılır)
+    double? hue,
+    double? saturation,
+    double? lightness,
   }) async {
     _error = null;
     notifyListeners();
     try {
+      final picked = hue != null && saturation != null && lightness != null;
       final effectivePattern = pattern ?? analysis.pattern;
       final effectiveScale = patternScale ?? analysis.patternScale;
       final manual = (pattern != null && pattern != analysis.pattern) ||
@@ -116,18 +121,28 @@ class ClothingProvider extends ChangeNotifier {
         'category_confidence': ?confidence,
         'season': season,
         'color_name': colorName,
-        'hue': analysis.hue,
-        'saturation': analysis.saturation,
-        'lightness': analysis.lightness,
+        'hue': picked ? hue : analysis.hue,
+        'saturation': picked ? saturation : analysis.saturation,
+        'lightness': picked ? lightness : analysis.lightness,
         'palette': [
-          for (final p in analysis.palette)
-            {
-              'name': p.name,
-              'hue': p.hue,
-              'saturation': p.saturation,
-              'lightness': p.lightness,
-              'ratio': p.ratio,
-            },
+          for (final (i, p) in analysis.palette.indexed)
+            if (i == 0 && picked)
+              {
+                // Seçilen renk baskın renk olur.
+                'name': colorName,
+                'hue': hue,
+                'saturation': saturation,
+                'lightness': lightness,
+                'ratio': p.ratio,
+              }
+            else
+              {
+                'name': p.name,
+                'hue': p.hue,
+                'saturation': p.saturation,
+                'lightness': p.lightness,
+                'ratio': p.ratio,
+              },
         ],
         'pattern': effectivePattern,
         'pattern_scale': effectiveScale,

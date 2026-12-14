@@ -10,6 +10,7 @@ import 'package:dijital_dolap/providers/clothing_provider.dart';
 import 'package:dijital_dolap/screens/outfit_photo_screen.dart';
 import 'package:dijital_dolap/theme/app_theme.dart';
 import 'package:dijital_dolap/widgets/category_picker_sheet.dart';
+import 'package:dijital_dolap/widgets/clothing_fields.dart';
 import 'package:dijital_dolap/widgets/data_sharing.dart';
 import 'package:dijital_dolap/widgets/thinking_bear.dart';
 
@@ -35,7 +36,10 @@ class _AddClothingScreenState extends State<AddClothingScreen> {
 
   String _mainCategory = 'ust';
   String _category = 'tshirt';
-  String _season = 'tum';
+  Set<String> _seasons = {}; // boş = tüm mevsimler
+  bool _seasonsTouched = false;
+  bool _flagsTouched = false;
+  PickedColor? _pickedColor; // damlalıkla seçilen renk
   String? _pattern;
   String? _patternScale;
   bool _isDirty = false;
@@ -105,7 +109,11 @@ class _AddClothingScreenState extends State<AddClothingScreen> {
                 (!known || subtypesOf(main).contains(_category))
             ? main
             : (known ? mainOf(_category) : 'ust');
-        _season = kSeasonLabels.containsKey(result.season) ? result.season : 'tum';
+        _seasonsTouched = false;
+        _flagsTouched = false;
+        _pickedColor = null;
+        _seasons = parseSeasons(result.season);
+        if (_category.isNotEmpty) _applyCategoryDefaults(_category);
         _colorNameCtrl.text = result.colorName ?? '';
         _pattern = result.pattern;
         _patternScale = result.patternScale;
@@ -139,6 +147,42 @@ class _AddClothingScreenState extends State<AddClothingScreen> {
       _needsIroning = false;
       _rainSensitive = false;
       _isIroned = false;
+      _pickedColor = null;
+      _seasonsTouched = false;
+      _flagsTouched = false;
+    });
+  }
+
+  /// Kategoriye göre otomatik değerler: kullanıcı elle değiştirmediyse
+  /// mevsim ve bayraklar (yağmur, ütü) kategoriye göre ayarlanır.
+  void _applyCategoryDefaults(String category) {
+    if (!_seasonsTouched) _seasons = categorySeasonDefault(category);
+    if (!_flagsTouched) {
+      final f = categoryFlagDefaults(category);
+      _rainSensitive = f.rainSensitive;
+      _needsIroning = f.needsIroning;
+      _isIroned = f.isIroned;
+    }
+  }
+
+  void _setCategory(String category) {
+    setState(() {
+      _category = category;
+      _applyCategoryDefaults(category);
+    });
+  }
+
+  Future<void> _pickColor() async {
+    final analysis = _analysis;
+    final ImageProvider? image = analysis != null
+        ? NetworkImage(analysis.previewUrlFor(ApiClient.baseUrl))
+        : (_previewBytes != null ? MemoryImage(_previewBytes!) : null);
+    if (image == null) return;
+    final picked = await pickColorFromImage(context, image);
+    if (picked == null || !mounted) return;
+    setState(() {
+      _pickedColor = picked;
+      if (picked.name != null) _colorNameCtrl.text = picked.name!;
     });
   }
 
@@ -153,7 +197,10 @@ class _AddClothingScreenState extends State<AddClothingScreen> {
       analysis: analysis,
       category: _category,
       mainCategory: _mainCategory,
-      season: _season,
+      season: joinSeasons(_seasons),
+      hue: _pickedColor?.hue,
+      saturation: _pickedColor?.saturation,
+      lightness: _pickedColor?.lightness,
       colorName: _colorNameCtrl.text.trim().isEmpty
           ? null
           : _colorNameCtrl.text.trim(),
@@ -229,6 +276,7 @@ class _AddClothingScreenState extends State<AddClothingScreen> {
     setState(() {
       _mainCategory = main;
       _category = next;
+      _applyCategoryDefaults(next);
     });
   }
 
@@ -308,7 +356,7 @@ class _AddClothingScreenState extends State<AddClothingScreen> {
                   ? '${categoryLabel(s)} %${candidatePercent[s]!.toStringAsFixed(0)}'
                   : categoryLabel(s)),
               selected: _category == s,
-              onSelected: (_) => setState(() => _category = s),
+              onSelected: (_) => _setCategory(s),
             ),
         ],
       ),
@@ -334,52 +382,27 @@ class _AddClothingScreenState extends State<AddClothingScreen> {
     setState(() {
       _category = picked;
       _mainCategory = mainOf(picked);
+      _applyCategoryDefaults(picked);
     });
   }
 
   List<Widget> _buildForm(AnalysisResult analysis) {
-    final color = analysis.color;
+    final color = _pickedColor?.color ?? analysis.color;
     return [
       ..._buildCategoryPicker(analysis),
       const SizedBox(height: 20),
-      DropdownButtonFormField<String>(
-        key: ValueKey(_season),
-        initialValue: _season,
-        decoration: const InputDecoration(
-          labelText: 'Mevsim',
-          border: OutlineInputBorder(),
-          prefixIcon: Icon(Icons.wb_sunny_outlined),
-        ),
-        items: [
-          for (final e in kSeasonLabels.entries)
-            DropdownMenuItem(value: e.key, child: Text(e.value)),
-        ],
-        onChanged: (v) => setState(() => _season = v ?? _season),
+      SeasonChips(
+        selected: _seasons,
+        onChanged: (v) => setState(() {
+          _seasons = v;
+          _seasonsTouched = true;
+        }),
       ),
       const SizedBox(height: 20),
-      Row(
-        children: [
-          Container(
-            width: 56,
-            height: 56,
-            decoration: BoxDecoration(
-              color: color ?? Colors.grey.shade300,
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: AppColors.line),
-            ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: TextFormField(
-              controller: _colorNameCtrl,
-              decoration: const InputDecoration(
-                labelText: 'Renk adı',
-                border: OutlineInputBorder(),
-                prefixIcon: Icon(Icons.palette_outlined),
-              ),
-            ),
-          ),
-        ],
+      ColorPickerRow(
+        color: color,
+        nameController: _colorNameCtrl,
+        onPick: _pickColor,
       ),
       const SizedBox(height: 12),
       if (analysis.palette.isNotEmpty) ...[
@@ -438,20 +461,29 @@ class _AddClothingScreenState extends State<AddClothingScreen> {
       ),
       SwitchListTile(
         value: _needsIroning,
-        onChanged: (v) => setState(() => _needsIroning = v),
+        onChanged: (v) => setState(() {
+          _needsIroning = v;
+          _flagsTouched = true;
+        }),
         title: const Text('Ütü gerekiyor'),
         secondary: const Icon(Icons.iron_outlined),
       ),
       if (_needsIroning)
         SwitchListTile(
           value: _isIroned,
-          onChanged: (v) => setState(() => _isIroned = v),
+          onChanged: (v) => setState(() {
+            _isIroned = v;
+            _flagsTouched = true;
+          }),
           title: const Text('Ütülendi'),
           secondary: const Icon(Icons.check_circle_outline),
         ),
 SwitchListTile(
         value: _rainSensitive,
-        onChanged: (v) => setState(() => _rainSensitive = v),
+        onChanged: (v) => setState(() {
+          _rainSensitive = v;
+          _flagsTouched = true;
+        }),
         title: const Text('Yağmura dayanıksız'),
         subtitle: const Text('Süet, keten gibi: yağmur ve karda önerilmez'),
         secondary: const Icon(Icons.umbrella_outlined),
