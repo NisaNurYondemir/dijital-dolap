@@ -355,7 +355,11 @@ def _reasons(
 ) -> list[str]:
     reasons: list[str] = []
     if weather is not None:
-        reasons.append(f"Bugün hava: {weather.headline}")
+        # İleri gün tahmini başlığı zaten "Yarın: ..." diye başlar.
+        if weather.headline.startswith("Yarın"):
+            reasons.append(f"{weather.headline.replace(':', ' hava:', 1)}")
+        else:
+            reasons.append(f"Bugün hava: {weather.headline}")
         if weather.comfort_note:
             reasons.append(weather.comfort_note)
         tip = weather_rules.weather_tip(weather)
