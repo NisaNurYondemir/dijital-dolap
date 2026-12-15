@@ -51,7 +51,7 @@ LONG_UNWORN_DAYS = 45
 BONUS_MIN_SCORE = 0.45
 
 ALTERNATIVE_COUNT = 5
-CANDIDATES_PER_SLOT = ALTERNATIVE_COUNT + 3
+CANDIDATES_PER_SLOT = 20   # tekrar etmeyen kombin bulmak için geniş havuz
 
 BODY_GROUPS = ("ust", "alt", "elbise")
 BONUS_GROUPS = ("ust", "alt", "elbise", "dis", "ayakkabi")
@@ -295,15 +295,31 @@ def _slot_candidates(
     return [_with_reasons(s, _clean_reasons(s.reasons, extra)) for s in results], note
 
 
+# Haftada daha önce seçilmiş her gövde parçası için efektif skordan düşülen
+# pay. Tek parça (elbise) üst+alt yerine geçtiği için iki kat sayılır.
+REPEAT_PENALTY = 0.15
+
+
+def _repeat_cost(items, used_counts: dict[int, int]) -> float:
+    cost = 0.0
+    for item in items:
+        if group_of_item(item) not in BODY_GROUPS:
+            continue
+        weight = 2 if group_of_item(item) == "elbise" else 1
+        cost += weight * used_counts.get(item.id, 0)
+    return cost
+
+
 def _pick(
     options: list[Suggestion],
-    used_body: set[int],
+    used_counts: dict[int, int],
     used_today: set[int] = frozenset(),
 ) -> list[Suggestion]:
-    """Hafta içinde tekrar etmeyen gövde parçalı adayı başa alır.
+    """Hafta içinde az tekrar eden, yüksek puanlı adayı başa alır.
 
     Aynı günün başka etkinliği için seçilen parçalar kesinlikle önce
     gelir (aynı gün iki ayrı kombin istendiyse aynı kombin seçilmez).
+    Diğer günlerde tekrar eden her gövde parçası efektif puanı düşürür.
     """
     if not options:
         return options
@@ -311,7 +327,8 @@ def _pick(
         range(len(options)),
         key=lambda i: (
             len(_body_ids(options[i].items) & used_today),
-            len(_body_ids(options[i].items) & used_body),
+            -(options[i].score
+              - REPEAT_PENALTY * _repeat_cost(options[i].items, used_counts)),
             i,
         ),
     )
@@ -350,7 +367,7 @@ def build_weekly_plan(
     """
     forecast = forecast or {}
     wearable = [c for c in clothes if getattr(c, "is_wearable", True)]
-    used_body: set[int] = set()
+    used_counts: dict[int, int] = {}
     day_plans: list[DayPlan] = []
 
     for req in sorted(days, key=lambda d: d.day):
@@ -381,9 +398,10 @@ def build_weekly_plan(
                 free = [o for o in options
                         if not any(b and b <= _body_ids(o.items) for b in avoid_body_sets)]
                 options = free + [o for o in options if o not in free]
-            options = _pick(options, used_body, used_today)
+            options = _pick(options, used_counts, used_today)
             if options:
-                used_body |= _body_ids(options[0].items)
+                for item_id in _body_ids(options[0].items):
+                    used_counts[item_id] = used_counts.get(item_id, 0) + 1
                 used_today |= _body_ids(options[0].items)
             slots.append(SlotPlan(
                 key=f"{req.day.isoformat()}#{index}",
