@@ -87,7 +87,10 @@ def event_insights(
             and event.occasion_group_id in saved_occasion_ids
         )
 
-        if has_linked_outfit:
+        if kind == "haftalik_plan":
+            ready = True
+            message = f"{event.title} {days} gün sonra: haftalık planındaki kombin hazır."
+        elif has_linked_outfit:
             ready = True
             message = f"{event.title} {days} gün sonra: bu amaç için kaydedilmiş bir kombin var."
         elif is_formal:
