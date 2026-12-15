@@ -29,14 +29,40 @@ class AuthProvider extends ChangeNotifier {
       try {
         _user = await _service.me();
         _status = AuthStatus.authenticated;
+      } on ApiException catch (e) {
+        if (e.statusCode == 401) {
+          // Token gerçekten geçersiz: oturumu kapat.
+          await ApiClient.instance.clearToken();
+          _status = AuthStatus.unauthenticated;
+        } else {
+          // Sunucuya ulaşılamadı (kapalı, Wi-Fi, IP değişti...): oturumu
+          // KAPATMA. Ekranlar bağlantı gelince veriyi yeniden yükler.
+          _status = AuthStatus.authenticated;
+          _retryMeLater();
+        }
       } catch (_) {
-        await ApiClient.instance.clearToken();
-        _status = AuthStatus.unauthenticated;
+        _status = AuthStatus.authenticated;
+        _retryMeLater();
       }
     } else {
       _status = AuthStatus.unauthenticated;
     }
     notifyListeners();
+  }
+
+  /// Açılışta sunucuya ulaşılamadıysa kullanıcı bilgisini arada bir yeniden
+  /// dener (profil ekranı adı/fotoğrafı göstersin diye).
+  void _retryMeLater([int attempt = 0]) {
+    if (attempt >= 20) return;
+    Future.delayed(Duration(seconds: 15 + attempt * 15), () async {
+      if (_status != AuthStatus.authenticated || _user != null) return;
+      try {
+        _user = await _service.me();
+        notifyListeners();
+      } catch (_) {
+        _retryMeLater(attempt + 1);
+      }
+    });
   }
 
   Future<bool> login(String email, String password) async {
