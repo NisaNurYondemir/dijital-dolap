@@ -107,7 +107,7 @@ pip install -r requirements.txt
 DATABASE_URL=postgresql+psycopg2://dolap:dolap123@localhost:5432/dolap
 SECRET_KEY=<gizli-anahtar>
 ALGORITHM=HS256
-ACCESS_TOKEN_EXPIRE_MINUTES=10080  # 7 gün; demo sırasında oturum kapanmasın
+ACCESS_TOKEN_EXPIRE_MINUTES=0  # 0 = süresiz, kullanıcı çıkış yapana kadar oturum açık kalır
 
 # E-posta (kayıt doğrulama ve şifremi unuttum kodları)
 SMTP_HOST=smtp.gmail.com

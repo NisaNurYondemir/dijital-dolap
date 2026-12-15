@@ -229,3 +229,16 @@ def test_mailer_without_smtp_prints_message(monkeypatch, capsys):
         monkeypatch.delenv(k, raising=False)
     assert mailer.send_email("a@b.com", "Konu", "kod: 123456") is False
     assert "123456" in capsys.readouterr().out
+
+
+def test_token_has_no_expiry_by_default(monkeypatch):
+    from jose import jwt
+    monkeypatch.setattr(auth, "SECRET_KEY", "test-secret")
+    monkeypatch.setattr(auth, "EXPIRE_MIN", 0)
+    claims = jwt.decode(auth.create_access_token({"sub": "1"}), "test-secret",
+                        algorithms=["HS256"])
+    assert "exp" not in claims
+    monkeypatch.setattr(auth, "EXPIRE_MIN", 60)
+    claims = jwt.decode(auth.create_access_token({"sub": "1"}), "test-secret",
+                        algorithms=["HS256"])
+    assert "exp" in claims
