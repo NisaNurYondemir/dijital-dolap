@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:dijital_dolap/theme/app_theme.dart';
+import 'package:dijital_dolap/widgets/sparkle.dart';
 
 /// Ay görünümünde mini takvim: olaylı günlerde nokta, bugün vurgulu,
 /// seçili gün işaretli. Ana sayfa ve takvim sayfası ortak kullanır.
@@ -9,7 +10,12 @@ class MiniCalendar extends StatefulWidget {
     required this.eventDates,
     this.onDaySelected,
     this.initialDate,
+    this.plannedDates = const {},
   });
+
+  /// "Bu hafta ne giysem" ile planlanıp ayrılmış günler: altın şerit ve
+  /// parıltıyla vurgulanır.
+  final Set<DateTime> plannedDates;
 
   /// Olay olan günler (saat sıfırlanmış yerel tarihler).
   final Set<DateTime> eventDates;
@@ -28,8 +34,18 @@ class _MiniCalendarState extends State<MiniCalendar> {
   DateTime? _selected;
 
   static const _monthNames = [
-    'Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran',
-    'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık',
+    'Ocak',
+    'Şubat',
+    'Mart',
+    'Nisan',
+    'Mayıs',
+    'Haziran',
+    'Temmuz',
+    'Ağustos',
+    'Eylül',
+    'Ekim',
+    'Kasım',
+    'Aralık',
   ];
 
   @override
@@ -46,8 +62,11 @@ class _MiniCalendarState extends State<MiniCalendar> {
   @override
   Widget build(BuildContext context) {
     final today = _day(DateTime.now());
-    final firstWeekday =
-        DateTime(_month.year, _month.month, 1).weekday; // 1 = Pazartesi
+    final firstWeekday = DateTime(
+      _month.year,
+      _month.month,
+      1,
+    ).weekday; // 1 = Pazartesi
     final daysInMonth = DateTime(_month.year, _month.month + 1, 0).day;
     final leading = firstWeekday - 1;
 
@@ -65,8 +84,9 @@ class _MiniCalendarState extends State<MiniCalendar> {
             children: [
               _NavButton(
                 icon: Icons.chevron_left,
-                onTap: () => setState(() => _month = DateTime(
-                    _month.year, _month.month - 1)),
+                onTap: () => setState(
+                  () => _month = DateTime(_month.year, _month.month - 1),
+                ),
               ),
               Expanded(
                 child: Text(
@@ -81,8 +101,9 @@ class _MiniCalendarState extends State<MiniCalendar> {
               ),
               _NavButton(
                 icon: Icons.chevron_right,
-                onTap: () => setState(() => _month = DateTime(
-                    _month.year, _month.month + 1)),
+                onTap: () => setState(
+                  () => _month = DateTime(_month.year, _month.month + 1),
+                ),
               ),
             ],
           ),
@@ -110,8 +131,9 @@ class _MiniCalendarState extends State<MiniCalendar> {
             return Row(
               children: [
                 for (var col = 0; col < 7; col++)
-                  Expanded(child: _cell(col, rowIndex, leading, daysInMonth,
-                      today)),
+                  Expanded(
+                    child: _cell(col, rowIndex, leading, daysInMonth, today),
+                  ),
               ],
             );
           }),
@@ -120,15 +142,99 @@ class _MiniCalendarState extends State<MiniCalendar> {
     );
   }
 
-  Widget _cell(int col, int rowIndex, int leading, int daysInMonth,
-      DateTime today) {
+  Widget _cell(
+    int col,
+    int rowIndex,
+    int leading,
+    int daysInMonth,
+    DateTime today,
+  ) {
     final dayNumber = rowIndex * 7 + col - leading + 1;
-    if (dayNumber < 1 || dayNumber > daysInMonth) return const SizedBox(height: 36);
+    if (dayNumber < 1 || dayNumber > daysInMonth) {
+      return const SizedBox(height: 36);
+    }
 
     final date = DateTime(_month.year, _month.month, dayNumber);
     final isToday = date == today;
     final isSelected = date == _selected;
     final hasEvent = widget.eventDates.contains(date);
+    final planned = widget.plannedDates.contains(date);
+
+    Widget cell = SizedBox(
+      height: 36,
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Container(
+            width: 26,
+            height: 26,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: isSelected
+                  ? AppColors.ink
+                  : isToday
+                  ? AppColors.thread
+                  : null,
+              shape: BoxShape.circle,
+              border: isToday && !isSelected
+                  ? Border.all(color: AppColors.ink, width: 1.2)
+                  : null,
+            ),
+            child: Text(
+              '$dayNumber',
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: isSelected || isToday
+                    ? FontWeight.w800
+                    : FontWeight.w500,
+                color: isSelected ? Colors.white : AppColors.ink,
+              ),
+            ),
+          ),
+          const SizedBox(height: 3),
+          SizedBox(
+            width: 4,
+            height: 4,
+            child: hasEvent
+                ? Container(
+                    decoration: BoxDecoration(
+                      color: AppColors.ink,
+                      shape: BoxShape.circle,
+                    ),
+                  )
+                : null,
+          ),
+        ],
+      ),
+    );
+
+    if (planned) {
+      // Planlı günler bitişik bir altın şerit oluşturur; şeridin başı ve
+      // sonu yuvarlak.
+      final prev =
+          widget.plannedDates.contains(
+            date.subtract(const Duration(days: 1)),
+          ) &&
+          col > 0;
+      final next =
+          widget.plannedDates.contains(date.add(const Duration(days: 1))) &&
+          col < 6;
+      cell = Container(
+        key: ValueKey('planned-${date.day}'),
+        margin: const EdgeInsets.symmetric(vertical: 1),
+        decoration: BoxDecoration(
+          gradient: SparkleColors.gradient,
+          borderRadius: BorderRadius.horizontal(
+            left: Radius.circular(prev ? 0 : 14),
+            right: Radius.circular(next ? 0 : 14),
+          ),
+          boxShadow: const [
+            BoxShadow(color: SparkleColors.glow, blurRadius: 6),
+          ],
+        ),
+        child: Sparkle(seed: date.day, count: 2, maxSize: 6, child: cell),
+      );
+    }
 
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
@@ -136,54 +242,7 @@ class _MiniCalendarState extends State<MiniCalendar> {
         setState(() => _selected = date);
         widget.onDaySelected?.call(date);
       },
-      child: SizedBox(
-        height: 36,
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Container(
-              width: 26,
-              height: 26,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: isSelected
-                    ? AppColors.ink
-                    : isToday
-                        ? AppColors.thread
-                        : null,
-                shape: BoxShape.circle,
-                border: isToday && !isSelected
-                    ? Border.all(color: AppColors.ink, width: 1.2)
-                    : null,
-              ),
-              child: Text(
-                '$dayNumber',
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight:
-                      isSelected || isToday ? FontWeight.w800 : FontWeight.w500,
-                  color: isSelected
-                      ? Colors.white
-                      : AppColors.ink,
-                ),
-              ),
-            ),
-            const SizedBox(height: 3),
-            SizedBox(
-              width: 4,
-              height: 4,
-              child: hasEvent
-                  ? Container(
-                      decoration: BoxDecoration(
-                        color: AppColors.ink,
-                        shape: BoxShape.circle,
-                      ),
-                    )
-                  : null,
-            ),
-          ],
-        ),
-      ),
+      child: cell,
     );
   }
 }

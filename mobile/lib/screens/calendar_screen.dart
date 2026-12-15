@@ -15,6 +15,7 @@ import 'package:dijital_dolap/widgets/confirm_delete_dialog.dart';
 import 'package:dijital_dolap/widgets/event_outfits_sheet.dart';
 import 'package:dijital_dolap/widgets/mini_calendar.dart';
 import 'package:dijital_dolap/widgets/occasion_group_dialog.dart';
+import 'package:dijital_dolap/widgets/planner_entry_card.dart';
 
 /// Takvim sekmesi: yaklaşan kıyafet gerektiren olaylar + hazırlık uyarıları.
 class CalendarScreen extends StatefulWidget {
@@ -89,10 +90,12 @@ class _CalendarScreenState extends State<CalendarScreen> {
     if (p.events.isEmpty && plans.isEmpty) {
       return ListView(
         padding: const EdgeInsets.all(16),
-        children: const [
-          MiniCalendar(eventDates: {}),
-          SizedBox(height: 80),
-          Center(
+        children: [
+          MiniCalendar(eventDates: const {}, plannedDates: p.planned.days),
+          const SizedBox(height: 12),
+          PlannerEntryCard(planned: p.planned),
+          const SizedBox(height: 48),
+          const Center(
             child: Padding(
               padding: EdgeInsets.all(32),
               child: Text(
@@ -107,15 +110,17 @@ class _CalendarScreenState extends State<CalendarScreen> {
     }
     return ListView.separated(
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
-      itemCount: p.events.length + (plans.isNotEmpty ? 1 : 0) + 1,
+      itemCount: p.events.length + (plans.isNotEmpty ? 1 : 0) + 2,
       separatorBuilder: (_, _) => const SizedBox(height: 12),
       itemBuilder: (_, i) {
         if (i == 0) {
           return MiniCalendar(
             eventDates: p.events.map((e) => _dayOf(e.eventDate)).toSet(),
+            plannedDates: p.planned.days,
           );
         }
-        final i2 = i - 1;
+        if (i == 1) return PlannerEntryCard(planned: p.planned);
+        final i2 = i - 2;
         if (plans.isNotEmpty && i2 == 0) {
           return _WeekPlanSection(result: week.data!);
         }
@@ -160,6 +165,7 @@ const _kinds = <String, String>{
   'sinav': 'Sınav',
   'bayram': 'Bayram',
   'dogum_gunu': 'Doğum günü',
+  'haftalik_plan': 'Haftalık plan',
   'genel': 'Genel',
 };
 

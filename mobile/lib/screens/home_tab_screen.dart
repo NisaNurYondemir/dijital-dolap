@@ -17,6 +17,7 @@ import 'package:dijital_dolap/screens/new_outfit_screen.dart';
 import 'package:dijital_dolap/screens/outfit_detail_screen.dart';
 import 'package:dijital_dolap/theme/app_theme.dart';
 import 'package:dijital_dolap/utils/error_text.dart';
+import 'package:dijital_dolap/widgets/planner_entry_card.dart';
 import 'package:dijital_dolap/widgets/clothing_thumb.dart';
 import 'package:dijital_dolap/widgets/event_outfits_sheet.dart';
 import 'package:dijital_dolap/widgets/mini_calendar.dart';
@@ -141,9 +142,12 @@ class _HomeTabScreenState extends State<HomeTabScreen> {
               eventDates: calendar.events
                   .map((e) => _dayOf(e.eventDate))
                   .toSet(),
+              plannedDates: calendar.planned.days,
               initialDate: _selectedDay,
               onDaySelected: (d) => setState(() => _selectedDay = d),
             ),
+            const SizedBox(height: 10),
+            PlannerEntryCard(planned: calendar.planned, compact: true),
             if (selectedDayEvents.isNotEmpty) ...[
               const SizedBox(height: 10),
               for (final e in selectedDayEvents)

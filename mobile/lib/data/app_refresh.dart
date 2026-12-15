@@ -33,6 +33,8 @@ class AppRefresh {
   static void afterRequest(String method, String path) {
     if (method == 'GET') return;
     if (method == 'POST' && _readOnlyPosts.any(path.startsWith)) return;
+    // Haftalık plan önerisi hiçbir şey kaydetmez (ayırma ise kaydeder).
+    if (method == 'POST' && path == '/planner/week') return;
     if (method == 'DELETE' && path.startsWith('/clothes/analyze')) return;
     bump();
   }

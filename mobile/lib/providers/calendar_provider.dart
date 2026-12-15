@@ -1,13 +1,17 @@
 import 'package:flutter/material.dart';
 import 'package:dijital_dolap/data/calendar_repository.dart';
+import 'package:dijital_dolap/data/planner_repository.dart';
 import 'package:dijital_dolap/models/calendar.dart';
+import 'package:dijital_dolap/models/weekly_plan.dart';
 
 /// Takvim olayları: liste + yaklaşan olay hazırlık uyarıları.
 class CalendarProvider extends ChangeNotifier {
   final _repo = CalendarRepository();
+  final _planner = PlannerRepository();
 
   List<CalendarEvent> _events = [];
   List<EventInsight> _insights = [];
+  PlannedDays _planned = const PlannedDays();
   bool _loading = false;
   bool _insightsLoading = false;
   String? _error;
@@ -15,6 +19,9 @@ class CalendarProvider extends ChangeNotifier {
 
   List<CalendarEvent> get events => _events;
   List<EventInsight> get insights => _insights;
+
+  /// "Bu hafta ne giysem" ile ayrılmış günler (takvimde parıldar).
+  PlannedDays get planned => _planned;
   bool get loading => _loading;
   bool get insightsLoading => _insightsLoading;
   String? get error => _error;
@@ -26,7 +33,16 @@ class CalendarProvider extends ChangeNotifier {
 
   Future<void> loadAll() async {
     final eventsFuture = _loadEvents();
-    await Future.wait([eventsFuture, loadInsights()]);
+    await Future.wait([eventsFuture, loadInsights(), loadPlanned()]);
+  }
+
+  Future<void> loadPlanned() async {
+    try {
+      _planned = await _planner.planned();
+      notifyListeners();
+    } catch (_) {
+      // Eski sunucuda uç nokta yoksa takvim vurgusuz çalışır.
+    }
   }
 
   Future<void> _loadEvents() async {
@@ -60,9 +76,8 @@ class CalendarProvider extends ChangeNotifier {
   Future<CalendarEvent?> create(CalendarEvent event) async {
     try {
       final created = await _repo.create(event);
-      _events = [..._events, created]..sort(
-          (a, b) => a.eventDate.compareTo(b.eventDate),
-        );
+      _events = [..._events, created]
+        ..sort((a, b) => a.eventDate.compareTo(b.eventDate));
       _mutationError = null;
       notifyListeners();
       loadInsights();
@@ -116,6 +131,7 @@ class CalendarProvider extends ChangeNotifier {
   void clear() {
     _events = [];
     _insights = [];
+    _planned = const PlannedDays();
     _loading = false;
     _insightsLoading = false;
     _error = null;
