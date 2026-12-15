@@ -324,7 +324,89 @@ class ColorPickerRow extends StatelessWidget {
             label: const Text('Renk yanlış mı? Damlalıkla fotoğraftan seç'),
           ),
         ),
+        if (enabled) _ColorNameQuickPick(controller: nameController),
       ],
+    );
+  }
+}
+
+/// Sık kullanılan renk adları ve örnek tonları: ad yanlışsa tek dokunuşla
+/// düzeltilir (ör. otomatik "turuncu" yerine "krem").
+const kColorNameSwatches = <String, Color>{
+  'krem': Color(0xFFF3E9D2),
+  'bej': Color(0xFFD9C3A3),
+  'pudra': Color(0xFFE6C1B8),
+  'deve tüyü': Color(0xFFC19A6B),
+  'taba': Color(0xFFA0522D),
+  'kahverengi': Color(0xFF6B4423),
+  'haki': Color(0xFF7A7449),
+  'beyaz': Color(0xFFFAFAFA),
+  'gri': Color(0xFF9E9E9E),
+  'siyah': Color(0xFF212121),
+  'lacivert': Color(0xFF1F2A4D),
+  'mavi': Color(0xFF3B6FB6),
+  'yeşil': Color(0xFF3E8E4F),
+  'sarı': Color(0xFFE8C547),
+  'turuncu': Color(0xFFE9782B),
+  'kırmızı': Color(0xFFC62E2E),
+  'bordo': Color(0xFF6D1A26),
+  'pembe': Color(0xFFE58FB0),
+  'mor': Color(0xFF7B4BA0),
+};
+
+class _ColorNameQuickPick extends StatefulWidget {
+  const _ColorNameQuickPick({required this.controller});
+
+  final TextEditingController controller;
+
+  @override
+  State<_ColorNameQuickPick> createState() => _ColorNameQuickPickState();
+}
+
+class _ColorNameQuickPickState extends State<_ColorNameQuickPick> {
+  bool _open = false;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!_open) {
+      return Align(
+        alignment: Alignment.centerLeft,
+        child: TextButton.icon(
+          onPressed: () => setState(() => _open = true),
+          icon: const Icon(Icons.format_list_bulleted, size: 20),
+          label: const Text('Adı listeden seç'),
+        ),
+      );
+    }
+    return ValueListenableBuilder<TextEditingValue>(
+      valueListenable: widget.controller,
+      builder: (context, value, _) {
+        final current = value.text.trim().toLowerCase();
+        return Wrap(
+          spacing: 6,
+          runSpacing: 6,
+          children: [
+            for (final e in kColorNameSwatches.entries)
+              ChoiceChip(
+                avatar: CircleAvatar(
+                  radius: 8,
+                  backgroundColor: e.value,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      border: Border.all(color: AppColors.line),
+                    ),
+                    child: const SizedBox.expand(),
+                  ),
+                ),
+                label: Text(e.key),
+                visualDensity: VisualDensity.compact,
+                selected: current == e.key,
+                onSelected: (_) => widget.controller.text = e.key,
+              ),
+          ],
+        );
+      },
     );
   }
 }

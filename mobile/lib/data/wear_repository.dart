@@ -53,6 +53,12 @@ class WearRepository {
     return WearEntry.fromJson(res as Map<String, dynamic>);
   }
 
+  /// Kaydın ayrıntısı: parçalar, uyum puanları ve modelin yorumları.
+  Future<WearDetail> getDetail(int id) async {
+    final res = await _api.get('/wear/$id/detail');
+    return WearDetail.fromJson(res as Map<String, dynamic>);
+  }
+
   Future<void> delete(int id) async {
     await _api.delete('/wear/$id');
   }

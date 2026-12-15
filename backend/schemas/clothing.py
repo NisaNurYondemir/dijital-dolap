@@ -111,6 +111,8 @@ class ClothingOut(BaseModel):
     wear_count_since_wash: int = 0
     image_path: Optional[str]
     created_at: datetime
+    # Dolaptan silinen parça (giyim geçmişinde "kaldırıldı" gösterilir).
+    deleted_at: Optional[datetime] = None
 
     @computed_field
     @property

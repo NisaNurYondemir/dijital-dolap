@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:dijital_dolap/widgets/category_filter.dart';
 import 'package:provider/provider.dart';
 import 'package:dijital_dolap/models/clothing_categories.dart';
 import 'package:dijital_dolap/models/clothing_item.dart';
@@ -35,7 +36,7 @@ class _NewOutfitScreenState extends State<NewOutfitScreen> {
   final _nameCtrl = TextEditingController();
   final _descCtrl = TextEditingController();
 
-  String? _category;
+  CategoryFilterValue _filter = const CategoryFilterValue();
 
   /// Seçilen amaç/ortamlar (seçim sırasıyla). Bir kombin aynı anda hem
   /// günlük hem arkadaş buluşmasına uygun olabilir. Puan ilk seçilene göre.
@@ -74,14 +75,6 @@ class _NewOutfitScreenState extends State<NewOutfitScreen> {
     _nameCtrl.dispose();
     _descCtrl.dispose();
     super.dispose();
-  }
-
-  List<String> _categories(List<ClothingItem> items) {
-    final present = items.map((i) => i.category).toSet();
-    final known = kCategoryLabels.keys.where(present.contains);
-    final others = present.difference(kCategoryLabels.keys.toSet()).toList()
-      ..sort();
-    return [...known, ...others];
   }
 
   void _toggle(ClothingItem item) {
@@ -218,15 +211,8 @@ class _NewOutfitScreenState extends State<NewOutfitScreen> {
     final clothing = context.watch<ClothingProvider>();
     final occasions = context.watch<OccasionProvider>();
     final all = clothing.items;
-    final categories = _categories(all);
-
-    final selectedCategory =
-        _category != null && all.any((i) => i.category == _category)
-            ? _category
-            : null;
-    final shown = selectedCategory == null
-        ? all
-        : all.where((i) => i.category == selectedCategory).toList();
+    final filter = _filter.normalize(all.map((i) => i.category));
+    final shown = all.where((i) => filter.matches(i.category)).toList();
 
     final byId = {for (final item in all) item.id: item};
     final selectedItems = [
@@ -312,21 +298,10 @@ class _NewOutfitScreenState extends State<NewOutfitScreen> {
                       ],
                     ),
                     const SizedBox(height: 8),
-                    SizedBox(
-                      height: 44,
-                      child: ListView(
-                        scrollDirection: Axis.horizontal,
-                        children: [
-                          _categoryChip('Tümü', selectedCategory == null,
-                              () => setState(() => _category = null)),
-                          for (final category in categories)
-                            _categoryChip(
-                              categoryLabel(category),
-                              selectedCategory == category,
-                              () => setState(() => _category = category),
-                            ),
-                        ],
-                      ),
+                    CategoryFilter(
+                      categories: [for (final i in all) i.category],
+                      value: filter,
+                      onChanged: (v) => setState(() => _filter = v),
                     ),
                     const SizedBox(height: 10),
                     if (shown.isEmpty)
@@ -361,17 +336,6 @@ class _NewOutfitScreenState extends State<NewOutfitScreen> {
                       ),
                   ],
                 ),
-    );
-  }
-
-  Widget _categoryChip(String label, bool selected, VoidCallback onTap) {
-    return Padding(
-      padding: const EdgeInsets.only(right: 8),
-      child: ChoiceChip(
-        label: Text(label),
-        selected: selected,
-        onSelected: (_) => onTap(),
-      ),
     );
   }
 

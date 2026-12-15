@@ -691,12 +691,15 @@ class _SuggestionCard extends StatelessWidget {
   /// Beğendim: kombin favori olarak kaydedilir (tek hareketle).
   Future<void> _favorite(BuildContext context) async {
     final ids = outfit.clothes.map((c) => c.id).toList();
+    final provider = context.read<OutfitProvider>();
     try {
-      await context.read<OutfitProvider>().saveOutfit(ids, isFavorite: true);
+      await provider.saveOutfit(ids, isFavorite: true);
       if (!context.mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Favorilere eklendi!')),
       );
+      // Kaydedilen öneri listede kalmasın.
+      provider.dismissSuggestion(ids);
     } catch (e) {
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -708,15 +711,21 @@ class _SuggestionCard extends StatelessWidget {
 
   Future<void> _save(BuildContext context) async {
     final ids = outfit.clothes.map((c) => c.id).toList();
+    final provider = context.read<OutfitProvider>();
     try {
-      final created = await context.read<OutfitProvider>().saveOutfit(ids);
+      final created = await provider.saveOutfit(ids);
       if (!context.mounted) return;
       // Grup seçme ekranı hemen açılır; bildirim butonu web'de
       // güvenilir çalışmadığı için aksiyonsuz onay gösterilir.
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Kombin kaydedildi!')),
       );
-      await showOccasionPicker(context, created);
+      try {
+        if (context.mounted) await showOccasionPicker(context, created);
+      } finally {
+        // Kaydedilen öneri listeden hemen kalkar (Kombinlerim'e geçti).
+        provider.dismissSuggestion(ids);
+      }
     } catch (e) {
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(

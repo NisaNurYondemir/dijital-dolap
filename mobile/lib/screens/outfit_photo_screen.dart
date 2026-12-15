@@ -12,6 +12,7 @@ import 'package:dijital_dolap/models/outfit_score.dart';
 import 'package:dijital_dolap/providers/clothing_provider.dart';
 import 'package:dijital_dolap/providers/occasion_provider.dart';
 import 'package:dijital_dolap/providers/outfit_provider.dart';
+import 'package:dijital_dolap/providers/wear_provider.dart';
 import 'package:dijital_dolap/theme/app_theme.dart';
 import 'package:dijital_dolap/utils/error_text.dart';
 import 'package:dijital_dolap/widgets/category_picker_sheet.dart';
@@ -111,6 +112,10 @@ class _OutfitPhotoScreenState extends State<OutfitPhotoScreen> {
   int _scoreRequest = 0;
 
   bool _saveAsOutfit = true;
+
+  /// Kullanıcı bu kombini bugün giydi mi? Varsayılan kapalı: fotoğraf
+  /// yüklemek giymek demek değildir, geçmişe yalnızca işaretlenirse eklenir.
+  bool _wornToday = false;
   final Set<int> _occasionIds = {};
 
   @override
@@ -218,8 +223,11 @@ class _OutfitPhotoScreenState extends State<OutfitPhotoScreen> {
     setState(() => _saving = true);
     final provider = context.read<ClothingProvider>();
     final outfits = context.read<OutfitProvider>();
-    var ok = 0;
-    for (final part in todo) {
+    final wear = context.read<WearProvider>();
+
+    // Parçalar paralel kaydedilir: sırayla beklemek (parça başına bir istek)
+    // sayfanın uzun süre "kaydediliyor" kalmasına yol açıyordu.
+    Future<bool> savePart(_DetectedPart part) async {
       final a = part.analysis;
       final created = await provider.createFromAnalysis(
         analysis: a,
@@ -237,15 +245,18 @@ class _OutfitPhotoScreenState extends State<OutfitPhotoScreen> {
         saturation: part.picked?.saturation,
         lightness: part.picked?.lightness,
       );
-      if (created != null) {
-        part.saved = true;
-        part.savedId = created.id;
-        ok++;
-      }
+      if (created == null) return false;
+      part.saved = true;
+      part.savedId = created.id;
+      return true;
     }
+
+    final results = await Future.wait([for (final p in todo) savePart(p)]);
+    final ok = results.where((r) => r).length;
     if (!mounted) return;
 
     var outfitSaved = false;
+    int? outfitId;
     String? outfitError;
     final ids = [
       for (final p in _parts)
@@ -253,24 +264,43 @@ class _OutfitPhotoScreenState extends State<OutfitPhotoScreen> {
     ];
     if (_saveAsOutfit && ok == todo.length && ids.length >= 2) {
       try {
-        await outfits.saveOutfit(ids, occasionIds: _occasionIds.toList());
+        final outfit = await outfits.saveOutfit(
+          ids,
+          occasionIds: _occasionIds.toList(),
+        );
         outfitSaved = true;
+        outfitId = outfit.id;
       } catch (e) {
         outfitError = friendlyError(e);
       }
+    }
+
+    // Yalnızca kullanıcı "bugün giydim" dediyse geçmişe eklenir.
+    var wornLogged = false;
+    if (_wornToday && ok == todo.length && ids.isNotEmpty) {
+      final entry = await wear.log(
+        outfitId: outfitId,
+        clothingIds: ids,
+        occasionGroupId: _occasionIds.isEmpty ? null : _occasionIds.first,
+      );
+      wornLogged = entry != null;
     }
     if (!mounted) return;
     setState(() => _saving = false);
     final messenger = ScaffoldMessenger.of(context);
     if (ok == todo.length) {
       Navigator.of(context).pop(true);
-      messenger.showSnackBar(SnackBar(
-        content: Text(outfitSaved
-            ? '$ok parça dolabına eklendi, kombin de kaydedildi'
-            : outfitError != null
-                ? '$ok parça eklendi; kombin kaydedilemedi: $outfitError'
-                : '$ok parça dolabına eklendi'),
-      ));
+      final msg = StringBuffer(outfitSaved
+          ? '$ok parça dolabına eklendi, kombin de kaydedildi'
+          : outfitError != null
+              ? '$ok parça eklendi; kombin kaydedilemedi: $outfitError'
+              : '$ok parça dolabına eklendi');
+      if (_wornToday) {
+        msg.write(wornLogged
+            ? '. Bugün giydiklerine eklendi.'
+            : '. Giyim geçmişine eklenemedi, Geçmiş sekmesinden ekleyebilirsin.');
+      }
+      messenger.showSnackBar(SnackBar(content: Text(msg.toString())));
     } else {
       messenger.showSnackBar(SnackBar(
         content: Text('$ok/${todo.length} parça kaydedildi. '
@@ -414,6 +444,15 @@ class _OutfitPhotoScreenState extends State<OutfitPhotoScreen> {
             title: const Text('Bu parçaları kombin olarak da kaydet'),
             subtitle: const Text('Kombinlerim listesine eklenir'),
             secondary: const Icon(Icons.style_outlined),
+          ),
+          SwitchListTile(
+            value: _wornToday,
+            onChanged: (v) => setState(() => _wornToday = v),
+            title: const Text('Bu kombini bugün giydim'),
+            subtitle: Text(_wornToday
+                ? 'Bugünün giyim geçmişine eklenecek'
+                : 'Sadece dolaba eklenir, giyim geçmişine yazılmaz'),
+            secondary: const Icon(Icons.today_outlined),
           ),
           if (_saveAsOutfit && groups.isNotEmpty)
             Padding(

@@ -62,3 +62,33 @@ def test_season_suggestion():
     assert suggest_season("ceket") == "sonbahar"
     assert suggest_season("pantolon") == "tum"
     assert suggest_season("bilinmeyen") == "tum"
+
+def test_photo_cream_beige_powder_not_orange():
+    # Fotoğrafta HSL doygunluğu şişen krem/bej/pudra tonlar turuncu olmamalı.
+    assert color_name(35.5, 60, 75) == "bej"       # sıcak ışıkta krem-bej
+    assert color_name(25.7, 100, 82) == "krem"     # çok açık şeftali-krem
+    assert color_name(15, 51, 82) == "pudra"
+    assert color_name(359, 34, 63) == "pudra"      # gül kurusu
+    assert color_name(32.8, 41, 59) == "deve tüyü"
+
+
+def test_dark_warm_tones():
+    assert color_name(19.3, 56, 40) == "taba"
+    assert color_name(18.1, 86, 39) == "kiremit"
+    assert color_name(23.7, 73, 55) == "turuncu"
+
+
+def test_rename_script_only_touches_auto_orange():
+    from types import SimpleNamespace as NS
+    import importlib.util, pathlib
+    path = pathlib.Path(__file__).resolve().parent.parent / "scripts" / "renk_adlarini_guncelle.py"
+    spec = importlib.util.spec_from_file_location("renk_adlari", path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    items = [
+        NS(id=1, color_name="turuncu", hue=35.5, saturation=60, lightness=75),
+        NS(id=2, color_name="turuncu", hue=23.7, saturation=73, lightness=55),
+        NS(id=3, color_name="hardal", hue=35.5, saturation=60, lightness=75),
+    ]
+    changes = mod.plan_changes(items)
+    assert [(i.id, new) for i, _, new in changes] == [(1, "bej")]

@@ -55,7 +55,12 @@ class WearProvider extends ChangeNotifier {
       occasion: occasion,
       occasionGroupId: occasionGroupId,
       note: note,
-    ).whenComplete(() => _inflight.remove(key));
+    ).whenComplete(() {
+      // Blok gövde şart: `=> _inflight.remove(key)` kaldırılan Future'ı
+      // (yani bu future'ın kendisini) döndürür; whenComplete de onun
+      // bitmesini bekleyince kayıt sonsuza kadar "yükleniyor" kalıyordu.
+      _inflight.remove(key);
+    });
     _inflight[key] = future;
     return future;
   }

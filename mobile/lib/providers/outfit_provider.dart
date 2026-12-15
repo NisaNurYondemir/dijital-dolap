@@ -123,7 +123,12 @@ class OutfitProvider extends ChangeNotifier {
       name: name,
       description: description,
       reservedEventId: reservedEventId,
-    ).whenComplete(() => _savingOutfits.remove(key));
+    ).whenComplete(() {
+      // Blok gövde şart: `=> _savingOutfits.remove(key)` kaldırılan Future'ı
+      // (yani bu future'ın kendisini) döndürür; whenComplete de onun
+      // bitmesini bekleyince kayıt sonsuza kadar "yükleniyor" kalıyordu.
+      _savingOutfits.remove(key);
+    });
     _savingOutfits[key] = future;
     return future;
   }
@@ -149,6 +154,17 @@ class OutfitProvider extends ChangeNotifier {
     _outfits.insert(0, outfit);
     notifyListeners();
     return outfit;
+  }
+
+  /// Kaydedilen öneriyi öneri listesinden hemen çıkarır (sayfa yenilenmeden).
+  void dismissSuggestion(List<int> clothingIds) {
+    final key = ([...clothingIds]..sort()).join(',');
+    final before = _suggestions.length;
+    _suggestions = [
+      for (final s in _suggestions)
+        if (([for (final c in s.clothes) c.id]..sort()).join(',') != key) s,
+    ];
+    if (_suggestions.length != before) notifyListeners();
   }
 
   /// Manuel kombin ekranında canlı uyum puanı için.

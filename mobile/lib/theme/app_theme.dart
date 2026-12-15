@@ -121,10 +121,17 @@ class AppTheme {
         selectedColor: AppColors.ink,
         side: const BorderSide(color: AppColors.line),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        labelStyle: const TextStyle(
+        // Seçili çipin zemini koyu ceviz: yazı beyaza dönmeli, yoksa
+        // koyu zeminde koyu yazı görünmez olur (mevsim çipleri vb.).
+        labelStyle: TextStyle(
           fontWeight: FontWeight.w600,
-          color: AppColors.ink,
+          color: WidgetStateColor.resolveWith(
+            (states) => states.contains(WidgetState.selected)
+                ? Colors.white
+                : AppColors.ink,
+          ),
         ),
+        checkmarkColor: Colors.white,
         secondaryLabelStyle: const TextStyle(
           fontWeight: FontWeight.w600,
           color: Colors.white,

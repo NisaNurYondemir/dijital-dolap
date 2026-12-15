@@ -11,7 +11,8 @@ from models.clothing import Clothing
 from models.occasion import OccasionGroup
 from models.outfit import Outfit, WearHistory, wear_items
 from models.user import User
-from schemas.wear import WearCreate, WearOut, WearUpdate
+from outfit_scoring import score_outfit
+from schemas.wear import WearCreate, WearDetailOut, WearOut, WearUpdate
 
 router = APIRouter(prefix="/wear", tags=["wear"])
 
@@ -270,6 +271,44 @@ def wear_stats(
             for row in per_item
         ],
     }
+
+
+@router.get("/{entry_id}/detail", response_model=WearDetailOut)
+def get_wear_detail(
+    entry_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Geçmişteki bir kombinin ayrıntısı: parçalar (silinenler işaretli),
+    giyildiği haliyle uyum puanları ve modelin yorumları."""
+    entry = get_owned_wear(entry_id, db, current_user)
+    clothes = list(entry.clothes)
+    occasion_type = (
+        entry.occasion_group.occasion_type if entry.occasion_group else None
+    )
+    if occasion_type is None and entry.outfit is not None and entry.outfit.groups:
+        occasion_type = entry.outfit.groups[0].occasion_type
+
+    detail = WearDetailOut(
+        entry=WearOut.model_validate(entry),
+        outfit_name=entry.outfit.name if entry.outfit is not None else None,
+        occasion_type=occasion_type,
+        removed_ids=[c.id for c in clothes if c.deleted_at is not None],
+    )
+    # Puan, giyildiği andaki parçaların tamamıyla hesaplanır (silinen
+    # parça veritabanında yumuşak silindiği için hâlâ okunabilir).
+    if len(clothes) >= 2:
+        try:
+            result = score_outfit(clothes, occasion_type)
+        except Exception:  # puanlama ayrıntıyı engellemesin
+            result = None
+        if result is not None:
+            detail.score = result.score
+            detail.color_score = result.color_score
+            detail.pattern_score = result.pattern_score
+            detail.occasion_score = result.occasion_score
+            detail.reasons = list(result.reasons)
+    return detail
 
 
 @router.get("/{entry_id}", response_model=WearOut)

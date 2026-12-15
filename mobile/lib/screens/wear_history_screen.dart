@@ -7,6 +7,7 @@ import 'package:dijital_dolap/theme/app_theme.dart';
 import 'package:dijital_dolap/utils/error_text.dart';
 import 'package:dijital_dolap/widgets/clothing_thumb.dart';
 import 'package:dijital_dolap/widgets/wear_feedback_sheet.dart';
+import 'package:dijital_dolap/screens/wear_detail_screen.dart';
 
 const _months = [
   'Ocak',
@@ -110,31 +111,28 @@ class _WearHistoryScreenState extends State<WearHistoryScreen> {
       body: provider.loading && entries.isEmpty
           ? const Center(child: CircularProgressIndicator())
           : provider.error != null && entries.isEmpty
-              ? _ErrorState(
-                  message: friendlyError(provider.error),
-                  onRetry: provider.load,
-                )
-              : entries.isEmpty
-                  ? const _EmptyHistory()
-                  : RefreshIndicator(
-                      onRefresh: provider.load,
-                      child: ListView(
-                        physics: const AlwaysScrollableScrollPhysics(),
-                        padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
-                        children: [
-                          _SummaryCard(provider: provider),
-                          const SizedBox(height: 18),
-                          ..._buildGroups(context, entries),
-                        ],
-                      ),
-                    ),
+          ? _ErrorState(
+              message: friendlyError(provider.error),
+              onRetry: provider.load,
+            )
+          : entries.isEmpty
+          ? const _EmptyHistory()
+          : RefreshIndicator(
+              onRefresh: provider.load,
+              child: ListView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
+                children: [
+                  _SummaryCard(provider: provider),
+                  const SizedBox(height: 18),
+                  ..._buildGroups(context, entries),
+                ],
+              ),
+            ),
     );
   }
 
-  List<Widget> _buildGroups(
-    BuildContext context,
-    List<WearEntry> entries,
-  ) {
+  List<Widget> _buildGroups(BuildContext context, List<WearEntry> entries) {
     final groups = <String, List<WearEntry>>{};
     for (final entry in entries) {
       final date = entry.wornAt?.toLocal();
@@ -268,103 +266,159 @@ class _WearCard extends StatelessWidget {
     final occasionLabel = group?.label ?? entry.occasion;
     final occasionColor = group?.color ?? AppColors.thread;
 
-    return Container(
-      padding: const EdgeInsets.fromLTRB(12, 10, 8, 12),
-      decoration: BoxDecoration(
-        color: Colors.white,
+    return Material(
+      color: Colors.white,
+      borderRadius: BorderRadius.circular(18),
+      child: InkWell(
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: AppColors.line),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
+        // Kombine dokununca parçalar, uyum puanları ve model yorumları açılır.
+        onTap: () => Navigator.of(context).push(
+          MaterialPageRoute(builder: (_) => WearDetailScreen(entry: entry)),
+        ),
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(12, 10, 8, 12),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(color: AppColors.line),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Expanded(
-                child: Text(
-                  _formatDateTime(entry.wornAt),
-                  style: Theme.of(context).textTheme.bodySmall,
-                ),
-              ),
-              if (occasionLabel != null)
-                Container(
-                  margin: const EdgeInsets.only(right: 4),
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
-                  decoration: BoxDecoration(
-                    color: occasionColor.withValues(alpha: 0.16),
-                    borderRadius: BorderRadius.circular(20),
-                  ),
-                  child: Text(
-                    occasionLabel,
-                    style: const TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w700,
-                      color: AppColors.ink,
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      _formatDateTime(entry.wornAt),
+                      style: Theme.of(context).textTheme.bodySmall,
                     ),
                   ),
-                ),
-              IconButton(
-                visualDensity: VisualDensity.compact,
-                tooltip: 'Düzenle / puanla',
-                onPressed: onEdit,
-                icon: const Icon(Icons.edit_outlined,
-                    size: 20, color: AppColors.slate),
+                  if (occasionLabel != null)
+                    Container(
+                      margin: const EdgeInsets.only(right: 4),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 9,
+                        vertical: 3,
+                      ),
+                      decoration: BoxDecoration(
+                        color: occasionColor.withValues(alpha: 0.16),
+                        borderRadius: BorderRadius.circular(20),
+                      ),
+                      child: Text(
+                        occasionLabel,
+                        style: const TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.ink,
+                        ),
+                      ),
+                    ),
+                  IconButton(
+                    visualDensity: VisualDensity.compact,
+                    tooltip: 'Düzenle / puanla',
+                    onPressed: onEdit,
+                    icon: const Icon(
+                      Icons.edit_outlined,
+                      size: 20,
+                      color: AppColors.slate,
+                    ),
+                  ),
+                  IconButton(
+                    visualDensity: VisualDensity.compact,
+                    tooltip: 'Sil',
+                    onPressed: onDelete,
+                    icon: const Icon(
+                      Icons.delete_outline,
+                      size: 20,
+                      color: AppColors.slate,
+                    ),
+                  ),
+                ],
               ),
-              IconButton(
-                visualDensity: VisualDensity.compact,
-                tooltip: 'Sil',
-                onPressed: onDelete,
-                icon: const Icon(Icons.delete_outline,
-                    size: 20, color: AppColors.slate),
-              ),
-            ],
-          ),
-          const SizedBox(height: 6),
-          SizedBox(
-            height: 76,
-            child: ListView.separated(
-              scrollDirection: Axis.horizontal,
-              itemCount: entry.clothes.length,
-              separatorBuilder: (_, _) => const SizedBox(width: 8),
-              itemBuilder: (_, i) => ClothingThumb(
-                item: entry.clothes[i],
-                width: 64,
+              const SizedBox(height: 6),
+              SizedBox(
                 height: 76,
-              ),
-            ),
-          ),
-          if (entry.note != null && entry.note!.isNotEmpty) ...[
-            const SizedBox(height: 8),
-            Text(entry.note!, style: Theme.of(context).textTheme.bodySmall),
-          ],
-          const SizedBox(height: 4),
-          Row(
-            children: [
-              for (var i = 1; i <= 5; i++)
-                GestureDetector(
-                  onTap: () => onRate(i),
-                  child: Padding(
-                    padding: const EdgeInsets.only(right: 4),
-                    child: Icon(
-                      i <= (entry.rating ?? 0)
-                          ? Icons.star_rounded
-                          : Icons.star_border_rounded,
-                      size: 24,
-                      color: i <= (entry.rating ?? 0)
-                          ? AppColors.thread
-                          : AppColors.slate,
-                    ),
-                  ),
+                child: ListView.separated(
+                  scrollDirection: Axis.horizontal,
+                  itemCount: entry.clothes.length,
+                  separatorBuilder: (_, _) => const SizedBox(width: 8),
+                  itemBuilder: (_, i) {
+                    final item = entry.clothes[i];
+                    final thumb = ClothingThumb(
+                      item: item,
+                      width: 64,
+                      height: 76,
+                    );
+                    if (!item.isRemoved) return thumb;
+                    // Dolaptan silinmiş parça: soluk + "kaldırıldı" etiketi.
+                    return Stack(
+                      children: [
+                        Opacity(opacity: 0.45, child: thumb),
+                        Positioned(
+                          left: 0,
+                          right: 0,
+                          bottom: 0,
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(vertical: 2),
+                            decoration: const BoxDecoration(
+                              color: Color(0xCC4A3426),
+                              borderRadius: BorderRadius.vertical(
+                                bottom: Radius.circular(12),
+                              ),
+                            ),
+                            child: const Text(
+                              'kaldırıldı',
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                fontSize: 10,
+                                color: Colors.white,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    );
+                  },
                 ),
-              const Spacer(),
-              Text(
-                '${entry.clothes.length} parça',
-                style: Theme.of(context).textTheme.bodySmall,
+              ),
+              if (entry.note != null && entry.note!.isNotEmpty) ...[
+                const SizedBox(height: 8),
+                Text(entry.note!, style: Theme.of(context).textTheme.bodySmall),
+              ],
+              const SizedBox(height: 4),
+              Row(
+                children: [
+                  for (var i = 1; i <= 5; i++)
+                    GestureDetector(
+                      onTap: () => onRate(i),
+                      child: Padding(
+                        padding: const EdgeInsets.only(right: 4),
+                        child: Icon(
+                          i <= (entry.rating ?? 0)
+                              ? Icons.star_rounded
+                              : Icons.star_border_rounded,
+                          size: 24,
+                          color: i <= (entry.rating ?? 0)
+                              ? AppColors.thread
+                              : AppColors.slate,
+                        ),
+                      ),
+                    ),
+                  const Spacer(),
+                  Text(
+                    '${entry.clothes.length} parça · ayrıntı',
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                  const Icon(
+                    Icons.chevron_right,
+                    size: 18,
+                    color: AppColors.slate,
+                  ),
+                ],
               ),
             ],
           ),
-        ],
+        ),
       ),
     );
   }
@@ -385,9 +439,7 @@ class _EmptyHistory extends StatelessWidget {
             const SizedBox(height: 16),
             Text(
               'Henüz giyim kaydın yok',
-              style: Theme.of(context)
-                  .textTheme
-                  .titleMedium
+              style: Theme.of(context).textTheme.titleMedium
                   ?.copyWith(fontSize: 18),
             ),
             const SizedBox(height: 8),
@@ -418,8 +470,11 @@ class _ErrorState extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(Icons.cloud_off_outlined,
-                size: 44, color: AppColors.slate),
+            const Icon(
+              Icons.cloud_off_outlined,
+              size: 44,
+              color: AppColors.slate,
+            ),
             const SizedBox(height: 12),
             Text(
               message,

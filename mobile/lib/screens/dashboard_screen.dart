@@ -7,6 +7,7 @@ import 'package:dijital_dolap/models/style_profile.dart';
 import 'package:dijital_dolap/providers/dashboard_provider.dart';
 import 'package:dijital_dolap/providers/style_profile_provider.dart';
 import 'package:dijital_dolap/theme/app_theme.dart';
+import 'package:dijital_dolap/widgets/item_outfits_sheet.dart';
 
 /// Dolap özeti: sayaçlar, mevsim/kategori dağılımı, en çok giyilenler,
 /// hiç giyilmeyenler ve kısa Türkçe içgörüler.
@@ -38,23 +39,23 @@ class _DashboardScreenState extends State<DashboardScreen> {
       body: p.loading
           ? const Center(child: CircularProgressIndicator())
           : p.error != null
-              ? Center(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(p.error!),
-                      const SizedBox(height: 8),
-                      OutlinedButton.icon(
-                        onPressed: () => p.load(),
-                        icon: const Icon(Icons.refresh_outlined),
-                        label: const Text('Tekrar dene'),
-                      ),
-                    ],
+          ? Center(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(p.error!),
+                  const SizedBox(height: 8),
+                  OutlinedButton.icon(
+                    onPressed: () => p.load(),
+                    icon: const Icon(Icons.refresh_outlined),
+                    label: const Text('Tekrar dene'),
                   ),
-                )
-              : d == null
-                  ? const SizedBox.shrink()
-                  : _DashboardView(d, style),
+                ],
+              ),
+            )
+          : d == null
+          ? const SizedBox.shrink()
+          : _DashboardView(d, style),
     );
   }
 }
@@ -92,8 +93,11 @@ class _DashboardView extends StatelessWidget {
                 children: [
                   Row(
                     children: [
-                      Icon(Icons.tips_and_updates_outlined,
-                          size: 18, color: AppColors.thread),
+                      Icon(
+                        Icons.tips_and_updates_outlined,
+                        size: 18,
+                        color: AppColors.thread,
+                      ),
                       const SizedBox(width: 6),
                       const Text(
                         'Dolabın hakkında',
@@ -132,10 +136,7 @@ class _DashboardView extends StatelessWidget {
             const SizedBox(height: 18),
           ],
           // ── Tarz profili ────────────────────────────────────────────────
-          if (style != null) ...[
-            _StyleCard(style),
-            const SizedBox(height: 18),
-          ],
+          if (style != null) ...[_StyleCard(style), const SizedBox(height: 18)],
           // ── Sayaçlar ──────────────────────────────────────────────────────
           Row(
             children: [
@@ -158,8 +159,7 @@ class _DashboardView extends StatelessWidget {
           if (d.occasionUsage.isNotEmpty) ...[
             _SectionTitle('Nereye giyiyorsun?'),
             const SizedBox(height: 10),
-            ...d.occasionUsage
-                .map((o) => _OccasionRow(o, d.totals.wearTotal)),
+            ...d.occasionUsage.map((o) => _OccasionRow(o, d.totals.wearTotal)),
             const SizedBox(height: 18),
           ],
           // ── En çok giyilenler ────────────────────────────────────────────
@@ -215,15 +215,17 @@ class _Counter extends StatelessWidget {
         ),
         child: Column(
           children: [
-            Text('$value',
-                style: Theme.of(context)
-                    .textTheme
-                    .titleLarge
-                    ?.copyWith(fontSize: 20)),
+            Text(
+              '$value',
+              style: Theme.of(context).textTheme.titleLarge
+                  ?.copyWith(fontSize: 20),
+            ),
             const SizedBox(height: 2),
-            Text(label,
-                style: Theme.of(context).textTheme.bodySmall,
-                overflow: TextOverflow.ellipsis),
+            Text(
+              label,
+              style: Theme.of(context).textTheme.bodySmall,
+              overflow: TextOverflow.ellipsis,
+            ),
           ],
         ),
       ),
@@ -269,8 +271,10 @@ class _SeasonBars extends StatelessWidget {
                 const SizedBox(width: 8),
                 SizedBox(
                   width: 24,
-                  child: Text('${s.count}',
-                      style: Theme.of(context).textTheme.bodySmall),
+                  child: Text(
+                    '${s.count}',
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
                 ),
               ],
             ),
@@ -283,17 +287,13 @@ class _SeasonBars extends StatelessWidget {
 }
 
 BoxDecoration _cardDecoration() => BoxDecoration(
-      color: Colors.white,
-      borderRadius: BorderRadius.circular(16),
-      border: Border.all(color: AppColors.line.withValues(alpha: 0.7)),
-      boxShadow: const [
-        BoxShadow(
-          color: AppColors.shadow,
-          blurRadius: 10,
-          offset: Offset(0, 4),
-        ),
-      ],
-    );
+  color: Colors.white,
+  borderRadius: BorderRadius.circular(16),
+  border: Border.all(color: AppColors.line.withValues(alpha: 0.7)),
+  boxShadow: const [
+    BoxShadow(color: AppColors.shadow, blurRadius: 10, offset: Offset(0, 4)),
+  ],
+);
 
 class _OccasionRow extends StatelessWidget {
   const _OccasionRow(this.usage, this.totalWears);
@@ -302,8 +302,9 @@ class _OccasionRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ratio =
-        totalWears > 0 ? (usage.wears / totalWears).clamp(0.0, 1.0) : 0.0;
+    final ratio = totalWears > 0
+        ? (usage.wears / totalWears).clamp(0.0, 1.0)
+        : 0.0;
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
       child: Row(
@@ -318,9 +319,11 @@ class _OccasionRow extends StatelessWidget {
           const SizedBox(width: 8),
           SizedBox(
             width: 90,
-            child: Text(usage.name,
-                style: Theme.of(context).textTheme.bodyMedium,
-                overflow: TextOverflow.ellipsis),
+            child: Text(
+              usage.name,
+              style: Theme.of(context).textTheme.bodyMedium,
+              overflow: TextOverflow.ellipsis,
+            ),
           ),
           const SizedBox(width: 8),
           Expanded(
@@ -361,23 +364,22 @@ class _TopWornTile extends StatelessWidget {
       decoration: _cardDecoration(),
       child: Row(
         children: [
-          SizedBox(
-            width: 52,
-            height: 52,
-            child: _ItemImage(item.imagePath),
-          ),
+          SizedBox(width: 52, height: 52, child: _ItemImage(item.imagePath)),
           const SizedBox(width: 12),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(categoryLabel(item.category),
-                    style: Theme.of(context).textTheme.titleMedium),
-                if (item.colorName != null &&
-                    item.colorName!.isNotEmpty) ...[
+                Text(
+                  categoryLabel(item.category),
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+                if (item.colorName != null && item.colorName!.isNotEmpty) ...[
                   const SizedBox(height: 2),
-                  Text(item.colorName!,
-                      style: Theme.of(context).textTheme.bodySmall),
+                  Text(
+                    item.colorName!,
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
                 ],
               ],
             ),
@@ -385,11 +387,15 @@ class _TopWornTile extends StatelessWidget {
           Column(
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
-              Text('${item.wearCount} kez',
-                  style: Theme.of(context).textTheme.titleMedium),
+              Text(
+                '${item.wearCount} kez',
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
               if (item.avgRating != null)
-                Text('★ ${item.avgRating!.toStringAsFixed(1)}',
-                    style: Theme.of(context).textTheme.bodySmall),
+                Text(
+                  '★ ${item.avgRating!.toStringAsFixed(1)}',
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
             ],
           ),
         ],
@@ -422,8 +428,10 @@ class _ItemImage extends StatelessWidget {
         height: double.infinity,
         errorBuilder: (_, _, _) => Container(
           color: AppColors.chalk,
-          child: const Icon(Icons.broken_image_outlined,
-              color: AppColors.slate),
+          child: const Icon(
+            Icons.broken_image_outlined,
+            color: AppColors.slate,
+          ),
         ),
       ),
     );
@@ -436,42 +444,67 @@ class _NeverWornChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      margin: const EdgeInsets.only(bottom: 10),
-      padding: const EdgeInsets.all(10),
-      decoration: _cardDecoration(),
-      child: Row(
-        children: [
-          SizedBox(width: 44, height: 44, child: _ItemImage(item.imagePath)),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(categoryLabel(item.category),
-                    style: Theme.of(context).textTheme.titleMedium),
-                Text(
-                  item.daysInWardrobe != null
-                      ? 'Dolabında ${item.daysInWardrobe} gündür ama hiç giymedin'
-                      : 'Henüz hiç giyilmedi',
-                  style: Theme.of(context).textTheme.bodySmall,
-                  overflow: TextOverflow.ellipsis,
+    // Dokununca bu parçanın yer aldığı en iyi 3 kombin açılır.
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: () => showItemOutfitsSheet(
+        context,
+        clothingId: item.id,
+        title: [categoryLabel(item.category), ?item.colorName].join(' · '),
+      ),
+      child: Container(
+        margin: const EdgeInsets.only(bottom: 10),
+        padding: const EdgeInsets.all(10),
+        decoration: _cardDecoration(),
+        child: Row(
+          children: [
+            SizedBox(width: 44, height: 44, child: _ItemImage(item.imagePath)),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    categoryLabel(item.category),
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                  Text(
+                    item.daysInWardrobe != null
+                        ? 'Dolabında ${item.daysInWardrobe} gündür ama hiç giymedin'
+                        : 'Henüz hiç giyilmedi',
+                    style: Theme.of(context).textTheme.bodySmall,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ],
+              ),
+            ),
+            if (item.dirtyOrIroning)
+              Padding(
+                padding: const EdgeInsets.only(left: 8),
+                child: Icon(
+                  Icons.local_laundry_service_outlined,
+                  size: 18,
+                  color: Colors.orange.shade700,
                 ),
-              ],
+              ),
+            const Padding(
+              padding: EdgeInsets.only(left: 6),
+              child: Text(
+                'Kombin gör',
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.oak,
+                ),
+              ),
             ),
-          ),
-          if (item.dirtyOrIroning)
-            Padding(
-              padding: const EdgeInsets.only(left: 8),
-              child: Icon(Icons.local_laundry_service_outlined,
-                  size: 18, color: Colors.orange.shade700),
-            ),
-        ],
+            const Icon(Icons.chevron_right, size: 18, color: AppColors.oak),
+          ],
+        ),
       ),
     );
   }
 }
-
 
 /// Tarz profili karti: giyim gecmisinden ogrenilen tercihler.
 class _StyleCard extends StatelessWidget {
@@ -485,10 +518,7 @@ class _StyleCard extends StatelessWidget {
     if (style == null) return const SizedBox.shrink();
     final chips = <_Pill>[
       for (final c in style.topCategories.take(3))
-        _Pill(
-          categoryLabel(c.name),
-          '%${(c.share * 100).round()}',
-        ),
+        _Pill(categoryLabel(c.name), '%${(c.share * 100).round()}'),
     ];
 
     return Container(
@@ -510,8 +540,11 @@ class _StyleCard extends StatelessWidget {
         children: [
           Row(
             children: [
-              const Icon(Icons.auto_awesome_outlined,
-                  size: 18, color: AppColors.thread),
+              const Icon(
+                Icons.auto_awesome_outlined,
+                size: 18,
+                color: AppColors.thread,
+              ),
               const SizedBox(width: 6),
               Expanded(
                 child: Text(

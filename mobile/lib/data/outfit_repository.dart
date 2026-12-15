@@ -16,6 +16,15 @@ class OutfitRepository {
     return res.map((e) => Outfit.fromJson(e as Map<String, dynamic>)).toList();
   }
 
+  /// Bir parçanın yer aldığı en yüksek puanlı kombinler (kaydedilmez).
+  Future<List<Outfit>> withItem(int clothingId, {int limit = 3}) async {
+    final res = await _api.get('/outfits/with-item/$clothingId?limit=$limit');
+    if (res is! List) return [];
+    return res
+        .map((e) => Outfit.fromSuggestion(e as Map<String, dynamic>))
+        .toList();
+  }
+
   Future<List<Outfit>> getSuggestions({
     int? occasionId,
     double? latitude,

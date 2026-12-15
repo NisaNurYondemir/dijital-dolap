@@ -86,3 +86,47 @@ class WearEntry {
     }
   }
 }
+
+
+/// Geçmişteki bir kombinin ayrıntısı: parçalar (silinenler işaretli),
+/// uyum puanları ve modelin yorumları (GET /wear/{id}/detail).
+class WearDetail {
+  final WearEntry entry;
+  final String? outfitName;
+  final double? score;
+  final double? colorScore;
+  final double? patternScore;
+  final double? occasionScore;
+  final List<String> reasons;
+  final Set<int> removedIds;
+
+  const WearDetail({
+    required this.entry,
+    this.outfitName,
+    this.score,
+    this.colorScore,
+    this.patternScore,
+    this.occasionScore,
+    this.reasons = const [],
+    this.removedIds = const {},
+  });
+
+  factory WearDetail.fromJson(Map<String, dynamic> json) {
+    double? d(String k) => (json[k] as num?)?.toDouble();
+    return WearDetail(
+      entry: WearEntry.fromJson(json['entry'] as Map<String, dynamic>),
+      outfitName: json['outfit_name'] as String?,
+      score: d('score'),
+      colorScore: d('color_score'),
+      patternScore: d('pattern_score'),
+      occasionScore: d('occasion_score'),
+      reasons: (json['reasons'] as List<dynamic>? ?? const [])
+          .map((e) => e.toString())
+          .toList(),
+      removedIds: {
+        for (final e in (json['removed_ids'] as List<dynamic>? ?? const []))
+          e as int,
+      },
+    );
+  }
+}

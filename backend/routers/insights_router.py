@@ -89,7 +89,8 @@ def wardrobe_dashboard(
         )
         .join(wear_items, wear_items.c.clothing_id == Clothing.id)
         .join(WearHistory, WearHistory.id == wear_items.c.wear_id)
-        .filter(Clothing.user_id == user_id)
+        # Dolaptan silinen (arşivlenen) parçalar özetlerde görünmez.
+        .filter(Clothing.user_id == user_id, Clothing.deleted_at.is_(None))
         .group_by(Clothing.id)
     )
     top_worn_rows = (

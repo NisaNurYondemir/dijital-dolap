@@ -812,6 +812,62 @@ def try_new_item(
     )
 
 
+class _AlwaysWearable:
+    """Parçayı kirli/ütüsüz olsa bile aday sayar (diğer özellikler aynen).
+
+    "Hiç giymediğin parçalar" için öneri ararken parça o an kirli diye
+    hiç kombin çıkmaması istenmez; kombin ileride giyilmek üzere kaydedilir.
+    """
+
+    is_wearable = True
+
+    def __init__(self, item):
+        self.__dict__["_item"] = item
+
+    def __getattr__(self, name):
+        return getattr(self.__dict__["_item"], name)
+
+
+@router.get("/with-item/{item_id}", response_model=list[OutfitSuggestion])
+def outfits_with_item(
+    item_id: int,
+    limit: int = Query(3, ge=1, le=10),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Bir parçanın yer aldığı en yüksek puanlı kombinler (dolap özetinde
+    "hiç giymediğin parçalar" için). Kombinler kaydedilmez; kullanıcı
+    beğendiğini POST /outfits/ ile Kombinlerim'e ekler."""
+    item = (
+        db.query(Clothing)
+        .filter(
+            Clothing.id == item_id,
+            Clothing.user_id == current_user.id,
+            Clothing.deleted_at.is_(None),
+        )
+        .first()
+    )
+    if not item:
+        raise HTTPException(404, "Kıyafet bulunamadı")
+    wardrobe = (
+        db.query(Clothing)
+        .filter(Clothing.user_id == current_user.id, Clothing.deleted_at.is_(None))
+        .all()
+    )
+    target = _AlwaysWearable(item)
+    result = try_item(
+        target,
+        [i for i in wardrobe if i.id != item.id],
+        limit=max(limit * 3, 9),
+        rng=random.Random(f"{current_user.id}-with-{item.id}"),
+    )
+    out = []
+    for s in sorted(result.suggestions, key=lambda x: x.score, reverse=True)[:limit]:
+        s.items = [i._item if isinstance(i, _AlwaysWearable) else i for i in s.items]
+        out.append(_suggestion_out(s))
+    return out
+
+
 @router.get("/{outfit_id}", response_model=OutfitOut)
 def get_outfit(
     outfit_id: int,
