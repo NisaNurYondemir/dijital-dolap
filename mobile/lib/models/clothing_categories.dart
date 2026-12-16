@@ -67,7 +67,38 @@ const Map<String, ({String main, String label})> kSubtypes = {
   // İç giyim
   'ic camasir': (main: 'ic', label: 'İç çamaşırı'),
   'corap': (main: 'ic', label: 'Çorap'),
+  'kulotlu corap': (main: 'ic', label: 'Külotlu çorap'),
 };
+
+/// Kategoriye göre otomatik işaretlenen özellikler (backend taxonomy.py
+/// category_defaults ile aynı). Kullanıcı formda değiştirebilir.
+const Set<String> kRainSensitiveDefault = {'sandalet', 'loafer', 'terlik', 'sort'};
+const Set<String> kIroningDefault = {'gomlek', 'etek'};
+const Map<String, String> kSeasonDefault = {
+  'tshirt': 'yaz', 'sort': 'yaz', 'sandalet': 'yaz',
+  'kazak': 'kis', 'hoodie': 'kis', 'mont': 'kis', 'bot': 'kis', 'sal': 'kis',
+  'cizme': 'kis', 'bere': 'kis', 'kaban': 'kis',
+  'ceket': 'sonbahar',
+};
+
+/// Kategori seçilince otomatik gelen bayraklar: sandalet/babet yağmura
+/// dayanıksız; gömlek/etek ütü ister (yeni parça ütülenmiş kabul edilir).
+({bool rainSensitive, bool needsIroning, bool isIroned}) categoryFlagDefaults(
+  String category,
+) {
+  final iron = kIroningDefault.contains(category);
+  return (
+    rainSensitive: kRainSensitiveDefault.contains(category),
+    needsIroning: iron,
+    isIroned: iron,
+  );
+}
+
+/// Kategorinin varsayılan mevsimleri (boş küme = tüm mevsimler).
+Set<String> categorySeasonDefault(String category) {
+  final s = kSeasonDefault[category];
+  return s == null ? <String>{} : {s};
+}
 
 /// Geriye dönük: alt tür anahtarı -> Türkçe etiket (kSubtypes'tan türetilir).
 final Map<String, String> kCategoryLabels = {
@@ -101,6 +132,38 @@ const Map<String, String> kSeasonLabels = {
   'ilkbahar': 'İlkbahar',
   'sonbahar': 'Sonbahar',
 };
+
+/// Dört mevsim (gösterim sırası). Bir parça birden fazla mevsim taşıyabilir;
+/// backend'e virgülle birleştirilerek gönderilir ("ilkbahar,sonbahar").
+const List<String> kSeasonOrder = ['ilkbahar', 'yaz', 'sonbahar', 'kis'];
+
+/// "kis,sonbahar" -> {'kis','sonbahar'}; "tum" ya da boş -> boş küme (tüm mevsimler).
+Set<String> parseSeasons(String? value) {
+  final parts = (value ?? '')
+      .split(',')
+      .map((s) => s.trim())
+      .where((s) => kSeasonOrder.contains(s))
+      .toSet();
+  if (parts.length == kSeasonOrder.length) return {};
+  return parts;
+}
+
+/// Küme -> backend değeri. Boş ya da dördü birden -> "tum".
+String joinSeasons(Set<String> seasons) {
+  final ordered = kSeasonOrder.where(seasons.contains).toList();
+  if (ordered.isEmpty || ordered.length == kSeasonOrder.length) return 'tum';
+  return ordered.join(',');
+}
+
+/// "ilkbahar,sonbahar" -> "İlkbahar, Sonbahar"
+String seasonLabel(String? value) {
+  final parts = parseSeasons(value);
+  if (parts.isEmpty) return kSeasonLabels['tum']!;
+  return kSeasonOrder
+      .where(parts.contains)
+      .map((s) => kSeasonLabels[s] ?? s)
+      .join(', ');
+}
 
 /// Backend desen anahtarı -> Türkçe etiket (pattern_rules.PATTERN_TYPES).
 const Map<String, String> kPatternLabels = {

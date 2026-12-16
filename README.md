@@ -4,7 +4,8 @@ Kişisel gardırobunuzu dijitalleştiren, fotoğraflardan kıyafet tanıyan ve k
 
 ## Özellikler
 
-- Kullanıcı kaydı ve JWT tabanlı giriş
+- Kullanıcı kaydı ve JWT tabanlı giriş; e-posta doğrulama ve şifremi unuttum
+  (mail ile 6 haneli kod), profil fotoğrafı ve kullanıcı adı değiştirme
 - Kıyafet ekleme, düzenleme ve silme
 - Fotoğraftan otomatik arka plan kaldırma (`rembg`)
 - CLIP ile **iki seviyeli kategori** tahmini: önce ana kategori (üst, dış, alt,
@@ -18,6 +19,20 @@ Kişisel gardırobunuzu dijitalleştiren, fotoğraflardan kıyafet tanıyan ve k
 - Kombin kaydetme, favoriler, puanlama
 - Giyim kaydı (wear log), stil profili ve istatistik ekranı
 - Çamaşır takibi: kirli sepeti ve kategori bazlı otomatik kirli işaretleme kuralları
+- Kendi kombinin için açıklamalı öneriler: uyumsuz ikililer, dolaptan "şu yerine
+  bu" değişimleri ve havaya göre eklemeler (`backend/outfit_improve.py`)
+- Kombini ileri tarihli bir etkinlik için ayırma: önerilerde sona alınır, giyerken
+  uyarı verilir, hafta planında o kombin önerilir (`backend/reservations.py`)
+- Mağazada dene: parçayı dolaba kaydetmeden dolapla kombinleri ve uyum puanı
+  (`backend/try_item.py`); alınmazsa hiçbir şey kaydedilmez
+- Boydan / kombin fotoğrafından parçaları ayrı ayrı ekleme: SegFormer kıyafet
+  ayrıştırma modeli (`backend/outfit_segmentation.py`, model
+  `mattmamba/segformer_b2_clothes`, ilk kullanımda ~110 MB indirilir; ATR veri
+  seti araştırma amaçlıdır, ticari sürümde değiştirilmeli)
+- Gönüllü veri paylaşımı: yalnızca açık onayla, kategori modelini iyileştirmek
+  için kıyafet fotoğrafı + seçilen tür saklanır; izin geri alınınca silinir
+  (`backend/contributions.py`, dışa aktarma `scripts/export_contributions.py`)
+- Sayfalar arası otomatik yenileme (veri değişince açık sekme kendini yeniler)
 
 ## Mimari
 
@@ -92,8 +107,23 @@ pip install -r requirements.txt
 DATABASE_URL=postgresql+psycopg2://dolap:dolap123@localhost:5432/dolap
 SECRET_KEY=<gizli-anahtar>
 ALGORITHM=HS256
-ACCESS_TOKEN_EXPIRE_MINUTES=60
+ACCESS_TOKEN_EXPIRE_MINUTES=0  # 0 = süresiz, kullanıcı çıkış yapana kadar oturum açık kalır
+
+# E-posta (kayıt doğrulama ve şifremi unuttum kodları)
+SMTP_HOST=smtp.gmail.com
+SMTP_PORT=587
+SMTP_USER=ornek@gmail.com
+SMTP_PASSWORD=<16 harflik Gmail uygulama şifresi>
+MAIL_FROM=Dijital Dolap <ornek@gmail.com>
+# REQUIRE_EMAIL_VERIFICATION=false   # kayıtta doğrulamayı kapatmak için
 ```
+
+**E-posta ayarı:** Gmail'de normal şifre çalışmaz; hesapta 2 Adımlı Doğrulama
+açıkken <https://myaccount.google.com/apppasswords> adresinden bir *uygulama
+şifresi* oluşturup `SMTP_PASSWORD`'a yazın. SMTP satırları boş bırakılırsa mail
+gönderilmez; doğrulama ve şifre sıfırlama kodları sunucunun konsol çıktısına
+yazılır (geliştirme için yeterli). Yeni kayıtlar 6 haneli kodla doğrulanmadan
+giriş yapamaz; migrasyondan önce açılmış hesaplar doğrulanmış sayılır.
 
 Migrasyonları uygulayıp sunucuyu başlatın:
 
@@ -137,15 +167,15 @@ Windows Güvenlik Duvarı 8000 numaralı porta gelen bağlantıyı sorarsa izin 
 
 | Router | Açıklama |
 |---|---|
-| `/auth` | Kayıt, giriş, token, şifre değiştirme |
-| `/clothes` | Kıyafet CRUD, görsel analizi (`/clothes/analyze`: ana kategori, alt tür, renk, desen) |
-| `/outfits` | Kombin önerisi, kaydetme, favoriler, kombin puanı |
+| `/auth` | Kayıt (e-posta kodu ile doğrulama), giriş, şifremi unuttum (kodla sıfırlama), şifre / kullanıcı adı değiştirme, profil fotoğrafı |
+| `/clothes` | Kıyafet CRUD, görsel analizi (`/clothes/analyze`: ana kategori, alt tür, renk, desen; `/clothes/analyze-outfit`: boydan fotoğraftan parçalar) |
+| `/outfits` | Kombin önerisi, kaydetme, favoriler, kombin puanı, `/improve` (alternatifler), `/try-item` (mağazada dene), `/reservation-check` |
 | `/wear` | Giyim kayıtları |
 | `/occasions` | Etkinlik grupları |
 | `/weather` | Anlık hava durumu ve şehir arama |
 | `/events` | Takvim etkinlikleri |
 | `/insights` | İstatistikler, stil profili, haftalık plan |
-| `/settings` | Çamaşır / otomatik kirli kuralları |
+| `/settings` | Çamaşır / otomatik kirli kuralları, `/settings/data-sharing` (gönüllü veri paylaşımı) |
 
 ## Testler
 
@@ -158,6 +188,28 @@ python eval_clip.py ../datasets/clothing-dataset-small --split test   # CLIP do�
 
 GitHub Actions her push'ta backend testlerini ve `flutter analyze`'ı çalıştırır
 (`.github/workflows/ci.yml`).
+
+### Değerlendirme araçları
+
+- **Renk doğruluğu** (`backend/eval_color.py`): veri setlerindeki renk
+  sütunları uygulama tarafından doldurulduğu için doğru cevap sayılmaz.
+  Görseller elle etiketlenir ve uygulamanın bulduğu renkle karşılaştırılır.
+
+  ```bash
+  python eval_color.py sablon <gorsel_klasoru> renk_etiketleri.csv   # şablon
+  # renk_etiketleri.csv içindeki "renk" sütununu doldurun
+  python eval_color.py olc renk_etiketleri.csv --csv renk_sonuc.csv
+  ```
+
+- **Kombin anketi** (`backend/scripts/kombin_anketi.py`): motorun en iyi
+  kombinleri ile aynı dolaptan rastgele kurulan kombinler karıştırılır,
+  katılımcılar hangisinin motordan geldiğini bilmeden 1-5 puan verir.
+
+  ```bash
+  python scripts/kombin_anketi.py hazirla --email <e-posta> --parola <parola>
+  # anket/anket.html'i paylaşın, puanları anket/anket_yanitlar.csv'ye girin
+  python scripts/kombin_anketi.py analiz
+  ```
 
 ## Kategori sistemi
 

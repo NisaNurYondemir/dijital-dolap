@@ -1,7 +1,16 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:dijital_dolap/data/app_refresh.dart';
 import 'package:dijital_dolap/providers/calendar_provider.dart';
+import 'package:dijital_dolap/providers/clothing_provider.dart';
+import 'package:dijital_dolap/providers/laundry_provider.dart';
 import 'package:dijital_dolap/providers/occasion_provider.dart';
+import 'package:dijital_dolap/providers/outfit_provider.dart';
+import 'package:dijital_dolap/providers/wear_provider.dart';
+import 'package:dijital_dolap/providers/weather_provider.dart';
+import 'package:dijital_dolap/providers/week_plan_provider.dart';
 import 'package:dijital_dolap/screens/calendar_screen.dart';
 import 'package:dijital_dolap/screens/home_tab_screen.dart';
 import 'package:dijital_dolap/screens/outfits_screen.dart';
@@ -17,8 +26,12 @@ class HomeScreen extends StatefulWidget {
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
-class _HomeScreenState extends State<HomeScreen> {
+class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   int _index = 0;
+
+  /// Her sekmenin en son hangi değişiklik sayacında yenilendiği.
+  final List<int> _seen = List<int>.filled(6, 0);
+  Timer? _refreshTimer;
 
   late final List<Widget> _pages = [
     HomeTabScreen(onOpenSuggestions: () => _goTo(2)),
@@ -32,15 +45,75 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void initState() {
     super.initState();
+    _seen.fillRange(0, _seen.length, AppRefresh.changes.value);
+    WidgetsBinding.instance.addObserver(this);
+    AppRefresh.changes.addListener(_onDataChanged);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       context.read<OccasionProvider>().load();
     });
   }
 
-  void _goTo(int i) {
-    setState(() {
-      _index = i.clamp(0, _pages.length - 1);
+  @override
+  void dispose() {
+    _refreshTimer?.cancel();
+    AppRefresh.changes.removeListener(_onDataChanged);
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    // Uygulamaya geri dönülünce (ör. başka cihazdan değişiklik) yenile.
+    if (state == AppLifecycleState.resumed) {
+      AppRefresh.bump();
+      AppRefresh.suggestions.value++;
+    }
+  }
+
+  /// Açık sekmedeyken veri değişti: o sekmenin listelerini sessizce yenile.
+  void _onDataChanged() {
+    _refreshTimer?.cancel();
+    _refreshTimer = Timer(const Duration(milliseconds: 400), () {
+      if (mounted) _refreshIfStale(_index, suggestions: false);
     });
+  }
+
+  void _refreshIfStale(int tab, {required bool suggestions}) {
+    final now = AppRefresh.changes.value;
+    if (_seen[tab] == now) return;
+    _seen[tab] = now;
+    switch (tab) {
+      case 0: // Ana sayfa
+        context.read<CalendarProvider>().loadAll();
+        context.read<ClothingProvider>().loadAll();
+        context.read<WearProvider>().load();
+      case 1: // Dolabım
+        context.read<ClothingProvider>().loadAll();
+        context.read<LaundryProvider>().load();
+      case 2: // Kombinler
+        context.read<OutfitProvider>().loadAll();
+      case 3: // Geçmiş
+        context.read<WearProvider>().load();
+      case 4: // Takvim
+        final city = context.read<WeatherProvider>().city;
+        context.read<CalendarProvider>().loadAll();
+        context.read<WeekPlanProvider>().load(
+              latitude: city?.latitude,
+              longitude: city?.longitude,
+            );
+      case 5: // Profil
+        context.read<ClothingProvider>().loadAll();
+    }
+    if (suggestions && (tab == 0 || tab == 2)) {
+      AppRefresh.suggestions.value++;
+    }
+  }
+
+  void _goTo(int i) {
+    final next = i.clamp(0, _pages.length - 1);
+    setState(() => _index = next);
+    // Sekmeye geçince, o sekme açılalı beri veri değiştiyse yenile.
+    _refreshIfStale(next, suggestions: true);
   }
 
   @override

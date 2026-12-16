@@ -1,8 +1,10 @@
+import 'dart:async' show TimeoutException;
 import 'dart:convert';
 import 'dart:io' show Platform;
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:dijital_dolap/data/app_refresh.dart';
 
 class ApiException implements Exception {
   final int statusCode;
@@ -113,12 +115,30 @@ class ApiClient {
 
   // ---------- HTTP metotları ----------
 
+  /// Normal isteklerde sunucunun cevap vermesi için beklenen en uzun süre.
+  static const requestTimeout = Duration(seconds: 20);
+
+  /// Fotoğraf analizi (arka plan kaldırma + CLIP) CPU'da, özellikle sunucu
+  /// yeni açıldığında modeller yüklenirken uzun sürebilir.
+  static const uploadTimeout = Duration(seconds: 120);
+
   /// Ağ hatalarını tek noktada yakalar: bağlantı yoksa ApiException(0).
-  Future<dynamic> _run(Future<dynamic> Function() body) async {
+  /// Sunucu belirtilen sürede cevap vermezse istek kesilir; aksi halde
+  /// adres yanlışken ekran dakikalarca yükleniyor durumda kalıyordu.
+  Future<dynamic> _run(
+    Future<dynamic> Function() body, {
+    Duration timeout = requestTimeout,
+  }) async {
     try {
-      return await body();
+      return await body().timeout(timeout);
     } on ApiException {
       rethrow;
+    } on TimeoutException {
+      throw ApiException(
+        0,
+        'Sunucu cevap vermedi. Sunucunun açık olduğundan ve adresin '
+        'doğru olduğundan emin olup tekrar dene.',
+      );
     } catch (_) {
       throw ApiException(
         0,
@@ -133,12 +153,19 @@ class ApiClient {
             headers: _headers(json: false),
           )));
 
+  /// Başarılı yazma isteğinden sonra sayfaların yenilenmesi için sinyal.
+  Future<dynamic> _notify(String method, String path, Future<dynamic> f) async {
+    final result = await f;
+    AppRefresh.afterRequest(method, path);
+    return result;
+  }
+
   Future<dynamic> post(String path, {Map<String, dynamic>? body}) =>
-      _run(() async => _handle(await http.post(
+      _notify('POST', path, _run(() async => _handle(await http.post(
             Uri.parse('$baseUrl$path'),
             headers: _headers(),
             body: body == null ? null : jsonEncode(body),
-          )));
+          ))));
 
   /// Form-data (login endpoint'i OAuth2PasswordRequestForm istiyor)
   Future<dynamic> postForm(String path, Map<String, String> fields) =>
@@ -152,33 +179,33 @@ class ApiClient {
           )));
 
   Future<dynamic> patch(String path, Map<String, dynamic> body) =>
-      _run(() async => _handle(await http.patch(
+      _notify('PATCH', path, _run(() async => _handle(await http.patch(
             Uri.parse('$baseUrl$path'),
             headers: _headers(),
             body: jsonEncode(body),
-          )));
+          ))));
 
   Future<dynamic> put(String path, {Map<String, dynamic>? body}) =>
-      _run(() async => _handle(await http.put(
+      _notify('PUT', path, _run(() async => _handle(await http.put(
             Uri.parse('$baseUrl$path'),
             headers: _headers(),
             body: body == null ? null : jsonEncode(body),
-          )));
+          ))));
 
   Future<dynamic> delete(String path) =>
-      _run(() async => _handle(await http.delete(
+      _notify('DELETE', path, _run(() async => _handle(await http.delete(
             Uri.parse('$baseUrl$path'),
             headers: _headers(json: false),
-          )));
+          ))));
 
-    /// Multipart dosya yükleme (fotoğraf için)
+  /// Multipart dosya yükleme (fotoğraf için)
   Future<dynamic> uploadFile(
     String path,
     String fieldName,
     List<int> fileBytes,
     String filename,
   ) =>
-      _run(() async {
+      _notify('POST', path, _run(() async {
         final uri = Uri.parse('$baseUrl$path');
         final request = http.MultipartRequest('POST', uri);
 
@@ -195,7 +222,7 @@ class ApiClient {
         final streamed = await request.send();
         final res = await http.Response.fromStream(streamed);
         return _handle(res);
-      });
+      }, timeout: uploadTimeout));
 
   // ---------- Response handler ----------
 

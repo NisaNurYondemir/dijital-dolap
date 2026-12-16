@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:dijital_dolap/data/api_client.dart';
 import 'package:dijital_dolap/providers/auth_provider.dart';
+import 'package:dijital_dolap/screens/forgot_password_screen.dart';
+import 'package:dijital_dolap/screens/verify_email_screen.dart';
 import 'package:dijital_dolap/theme/app_theme.dart';
 
 class LoginScreen extends StatefulWidget {
@@ -72,10 +74,35 @@ class _LoginScreenState extends State<LoginScreen> {
         ? await auth.register(_email.text.trim(), _username.text.trim(), _password.text)
         : await auth.login(_email.text.trim(), _password.text);
 
-    if (!ok && mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(auth.error ?? 'Bir hata oluştu')),
-      );
+    if (ok || !mounted) return;
+    final pending = auth.pendingVerificationEmail;
+    if (pending != null) {
+      // Kayıt sonrası ya da doğrulanmamış hesapla girişte: kod ekranı.
+      if (_isRegister) {
+        setState(() => _isRegister = false);
+      } else if (auth.error != null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(auth.error!)),
+        );
+      }
+      await Navigator.of(context).push(MaterialPageRoute(
+        builder: (_) => VerifyEmailScreen(email: pending),
+      ));
+      return;
+    }
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(auth.error ?? 'Bir hata oluştu')),
+    );
+  }
+
+  Future<void> _forgotPassword() async {
+    final email = await Navigator.of(context).push<String>(MaterialPageRoute(
+      builder: (_) => ForgotPasswordScreen(initialEmail: _email.text.trim()),
+    ));
+    if (email != null && mounted) {
+      _email.text = email;
+      _password.clear();
+      FocusScope.of(context).requestFocus(_passwordFocus);
     }
   }
 
@@ -163,14 +190,10 @@ class _LoginScreenState extends State<LoginScreen> {
                       ),
                       child: Column(
                         children: [
-                          Container(
-                            padding: const EdgeInsets.all(14),
-                            decoration: BoxDecoration(
-                              color: Colors.white.withValues(alpha: 0.16),
-                              shape: BoxShape.circle,
-                            ),
-                            child: const Icon(Icons.checkroom,
-                                size: 44, color: Colors.white),
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(22),
+                            child: Image.asset('assets/logo/logo.png',
+                                width: 88, height: 88),
                           ),
                           const SizedBox(height: 12),
                           const Text(
@@ -254,7 +277,16 @@ class _LoginScreenState extends State<LoginScreen> {
                       validator: _validatePassword,
                       onFieldSubmitted: (_) => _submit(),
                     ),
-                    const SizedBox(height: 20),
+                    if (!_isRegister)
+                      Align(
+                        alignment: Alignment.centerRight,
+                        child: TextButton(
+                          onPressed: loading ? null : _forgotPassword,
+                          child: const Text('Şifremi unuttum'),
+                        ),
+                      )
+                    else
+                      const SizedBox(height: 20),
                     SizedBox(
                       height: 52,
                       child: FilledButton(

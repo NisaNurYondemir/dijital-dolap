@@ -115,3 +115,41 @@ def test_formal_plan_with_nothing_suitable_is_empty():
     plan = build_week_plan([_event("Düğün", "dugun", 2)], wardrobe, NOW)[0]
     assert plan.item_ids == []
     assert "eksik" in plan.message
+
+
+def test_interview_title_uses_work_rules_and_winter_season():
+    # Aralık'ta "İş görüşmesi": amaç grubu bağlı değil, tahmin yok.
+    december = datetime(2026, 12, 13, 9, 0, tzinfo=timezone.utc)
+    wardrobe = [
+        _item(20, "gomlek", light=95),
+        _item(21, "pantolon", light=10),
+        _item(22, "terlik", light=10),
+        SimpleNamespace(id=23, category="sandalet", is_wearable=True, season="yaz",
+                        hue=0, saturation=0, lightness=15),
+        _item(24, "ayakkabi", light=10),
+    ]
+    event = SimpleNamespace(id=5, title="İş görüşmesi", kind="genel",
+                            event_date=december + timedelta(days=3))
+    plan = build_week_plan([event], wardrobe, december)[0]
+    assert 22 not in plan.item_ids and 23 not in plan.item_ids
+    assert 24 in plan.item_ids
+
+
+def test_reserved_outfit_is_used_for_its_event():
+    wardrobe = _formal_wardrobe()
+    reserved = [wardrobe[0], wardrobe[1]]
+    plan = build_week_plan(
+        [_event("Düğün", "dugun", 2, eid=9)], wardrobe, NOW,
+        reserved={9: reserved},
+    )[0]
+    assert plan.item_ids == [10, 11]
+    assert "ayırdığın kombin" in plan.message
+
+
+def test_occasion_type_from_linked_group():
+    from week import occasion_type_of
+    event = SimpleNamespace(title="Cuma", kind="genel",
+                            occasion_group=SimpleNamespace(occasion_type="sport"))
+    assert occasion_type_of(event) == "sport"
+    assert occasion_type_of(SimpleNamespace(title="Proje sunumu", kind="genel")) == "work"
+    assert occasion_type_of(SimpleNamespace(title="Kahve", kind="genel")) is None

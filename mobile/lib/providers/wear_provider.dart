@@ -34,7 +34,38 @@ class WearProvider extends ChangeNotifier {
     }
   }
 
+  /// Devam eden aynı istekler: çift dokunuşta ikinci kayıt gönderilmez.
+  final Map<String, Future<WearEntry?>> _inflight = {};
+
   Future<WearEntry?> log({
+    int? outfitId,
+    List<int>? clothingIds,
+    int? rating,
+    String? occasion,
+    int? occasionGroupId,
+    String? note,
+  }) {
+    final key = 'o$outfitId|${([...?clothingIds]..sort()).join(',')}';
+    final running = _inflight[key];
+    if (running != null) return running;
+    final future = _log(
+      outfitId: outfitId,
+      clothingIds: clothingIds,
+      rating: rating,
+      occasion: occasion,
+      occasionGroupId: occasionGroupId,
+      note: note,
+    ).whenComplete(() {
+      // Blok gövde şart: `=> _inflight.remove(key)` kaldırılan Future'ı
+      // (yani bu future'ın kendisini) döndürür; whenComplete de onun
+      // bitmesini bekleyince kayıt sonsuza kadar "yükleniyor" kalıyordu.
+      _inflight.remove(key);
+    });
+    _inflight[key] = future;
+    return future;
+  }
+
+  Future<WearEntry?> _log({
     int? outfitId,
     List<int>? clothingIds,
     int? rating,
@@ -51,6 +82,8 @@ class WearProvider extends ChangeNotifier {
         occasionGroupId: occasionGroupId,
         note: note,
       );
+      // Sunucu aynı gün aynı parçaları tekrar kaydetmez, mevcut kaydı döner.
+      _entries.removeWhere((e) => e.id == entry.id);
       _entries.insert(0, entry);
       _error = null;
       notifyListeners();

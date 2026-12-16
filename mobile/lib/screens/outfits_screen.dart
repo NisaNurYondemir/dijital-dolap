@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:dijital_dolap/data/app_refresh.dart';
+import 'package:dijital_dolap/widgets/reservation_guard.dart';
 import 'package:provider/provider.dart';
 import 'package:dijital_dolap/models/occasion_group.dart';
 import 'package:dijital_dolap/models/outfit.dart';
@@ -12,6 +14,7 @@ import 'package:dijital_dolap/screens/new_outfit_screen.dart';
 import 'package:dijital_dolap/screens/outfit_detail_screen.dart';
 import 'package:dijital_dolap/theme/app_theme.dart';
 import 'package:dijital_dolap/widgets/clothing_thumb.dart';
+import 'package:dijital_dolap/widgets/confirm_delete_dialog.dart';
 import 'package:dijital_dolap/widgets/occasion_picker_sheet.dart';
 import 'package:dijital_dolap/utils/error_text.dart';
 import 'package:dijital_dolap/widgets/wear_feedback_sheet.dart';
@@ -347,10 +350,12 @@ class _SuggestionsTab extends StatefulWidget {
 class _SuggestionsTabState extends State<_SuggestionsTab> {
   int? _selectedGroupId;
   CitySuggestion? _selectedCity;
+  int _day = 0; // 0 bugün, 1 yarın
 
   @override
   void initState() {
     super.initState();
+    AppRefresh.suggestions.addListener(_onSuggestionsStale);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final occasions = context.read<OccasionProvider>();
       if (occasions.groups.isEmpty) occasions.load();
@@ -359,6 +364,17 @@ class _SuggestionsTabState extends State<_SuggestionsTab> {
       setState(() => _selectedCity = context.read<WeatherProvider>().city);
       _reloadSuggestions();
     });
+  }
+
+  @override
+  void dispose() {
+    AppRefresh.suggestions.removeListener(_onSuggestionsStale);
+    super.dispose();
+  }
+
+  /// Dolap değiştikten sonra sekmeye dönülünce öneriler baştan hesaplanır.
+  void _onSuggestionsStale() {
+    if (mounted) _reloadSuggestions();
   }
 
   void _selectGroup(int? groupId) {
@@ -375,6 +391,7 @@ class _SuggestionsTabState extends State<_SuggestionsTab> {
       latitude: city?.latitude,
       longitude: city?.longitude,
       city: city?.name,
+      day: _day,
       offset: next
           ? provider.suggestionsOffset + provider.suggestions.length
           : 0,
@@ -422,6 +439,20 @@ class _SuggestionsTabState extends State<_SuggestionsTab> {
           onPick: _pickCity,
           onClear: _clearCity,
           onLocate: _useDeviceLocation,
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+          child: SegmentedButton<int>(
+            segments: const [
+              ButtonSegment(value: 0, label: Text('Bugün'), icon: Icon(Icons.today_outlined)),
+              ButtonSegment(value: 1, label: Text('Yarın'), icon: Icon(Icons.event_outlined)),
+            ],
+            selected: {_day},
+            onSelectionChanged: (v) {
+              setState(() => _day = v.first);
+              _reloadSuggestions();
+            },
+          ),
         ),
         if (groups.isNotEmpty)
           SizedBox(
@@ -545,6 +576,10 @@ class _SuggestionCard extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 10),
+          if (outfit.reservedEvent != null) ...[
+            ReservedBadge(event: outfit.reservedEvent!),
+            const SizedBox(height: 8),
+          ],
           // Uyum skoru
           if (outfit.scoreLabel.isNotEmpty)
             _OutfitScoreSummary(outfit: outfit),
@@ -555,6 +590,8 @@ class _SuggestionCard extends StatelessWidget {
               runSpacing: 6,
               children: [
                 for (final reason in outfit.reasons)
+                  if (outfit.reservedEvent == null ||
+                      !reason.startsWith('Bu kombin '))
                   Container(
                     padding:
                         const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
@@ -633,6 +670,8 @@ class _SuggestionCard extends StatelessWidget {
   Future<void> _worn(BuildContext context) async {
     final ids = outfit.clothes.map((c) => c.id).toList();
     final wear = context.read<WearProvider>();
+    if (!await confirmWearIfReserved(context, clothingIds: ids)) return;
+    if (!context.mounted) return;
     final entry = await wear.log(clothingIds: ids);
     if (!context.mounted) return;
     if (entry == null) {
@@ -652,12 +691,15 @@ class _SuggestionCard extends StatelessWidget {
   /// Beğendim: kombin favori olarak kaydedilir (tek hareketle).
   Future<void> _favorite(BuildContext context) async {
     final ids = outfit.clothes.map((c) => c.id).toList();
+    final provider = context.read<OutfitProvider>();
     try {
-      await context.read<OutfitProvider>().saveOutfit(ids, isFavorite: true);
+      await provider.saveOutfit(ids, isFavorite: true);
       if (!context.mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Favorilere eklendi!')),
       );
+      // Kaydedilen öneri listede kalmasın.
+      provider.dismissSuggestion(ids);
     } catch (e) {
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -669,15 +711,21 @@ class _SuggestionCard extends StatelessWidget {
 
   Future<void> _save(BuildContext context) async {
     final ids = outfit.clothes.map((c) => c.id).toList();
+    final provider = context.read<OutfitProvider>();
     try {
-      final created = await context.read<OutfitProvider>().saveOutfit(ids);
+      final created = await provider.saveOutfit(ids);
       if (!context.mounted) return;
       // Grup seçme ekranı hemen açılır; bildirim butonu web'de
       // güvenilir çalışmadığı için aksiyonsuz onay gösterilir.
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Kombin kaydedildi!')),
       );
-      await showOccasionPicker(context, created);
+      try {
+        if (context.mounted) await showOccasionPicker(context, created);
+      } finally {
+        // Kaydedilen öneri listeden hemen kalkar (Kombinlerim'e geçti).
+        provider.dismissSuggestion(ids);
+      }
     } catch (e) {
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -811,6 +859,10 @@ class _SavedOutfitCard extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 10),
+          if (outfit.reservedEvent != null) ...[
+            ReservedBadge(event: outfit.reservedEvent!),
+            const SizedBox(height: 8),
+          ],
           Row(
             children: [
               Expanded(
@@ -831,6 +883,11 @@ class _SavedOutfitCard extends StatelessWidget {
                 onPressed: () async {
                   if (outfit.id == null) return;
                   final wear = context.read<WearProvider>();
+                  if (!await confirmWearIfReserved(context,
+                      outfitId: outfit.id)) {
+                    return;
+                  }
+                  if (!context.mounted) return;
                   final entry = await wear.log(outfitId: outfit.id);
                   if (!context.mounted) return;
                   if (entry == null) {
@@ -851,8 +908,16 @@ class _SavedOutfitCard extends StatelessWidget {
               IconButton(
                 icon: const Icon(Icons.delete_outline),
                 color: AppColors.slate,
+                tooltip: 'Sil',
                 onPressed: () async {
-                  if (outfit.id != null) await p.deleteOutfit(outfit.id!);
+                  if (outfit.id == null) return;
+                  final ok = await confirmDelete(
+                    context,
+                    title: 'Kombin silinsin mi?',
+                    message: 'Bu kayıtlı kombin listeden kaldırılacak. '
+                        'Kıyafetlerin dolabında kalır.',
+                  );
+                  if (ok) await p.deleteOutfit(outfit.id!);
                 },
               ),
             ],

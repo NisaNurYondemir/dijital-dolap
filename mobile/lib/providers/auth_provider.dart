@@ -12,6 +12,11 @@ class AuthProvider extends ChangeNotifier {
   bool _loading = false;
   String? _error;
 
+  /// Giriş/kayıt sonrası e-posta doğrulaması bekleniyorsa o adres.
+  /// Giriş ekranı bunu görünce kod ekranını açar.
+  String? _pendingVerificationEmail;
+  String? get pendingVerificationEmail => _pendingVerificationEmail;
+
   AuthStatus get status => _status;
   Map<String, dynamic>? get user => _user;
   bool get loading => _loading;
@@ -24,9 +29,20 @@ class AuthProvider extends ChangeNotifier {
       try {
         _user = await _service.me();
         _status = AuthStatus.authenticated;
+      } on ApiException catch (e) {
+        if (e.statusCode == 401) {
+          // Token gerçekten geçersiz: oturumu kapat.
+          await ApiClient.instance.clearToken();
+          _status = AuthStatus.unauthenticated;
+        } else {
+          // Sunucuya ulaşılamadı (kapalı, Wi-Fi, IP değişti...): oturumu
+          // KAPATMA. Ekranlar bağlantı gelince veriyi yeniden yükler.
+          _status = AuthStatus.authenticated;
+          _retryMeLater();
+        }
       } catch (_) {
-        await ApiClient.instance.clearToken();
-        _status = AuthStatus.unauthenticated;
+        _status = AuthStatus.authenticated;
+        _retryMeLater();
       }
     } else {
       _status = AuthStatus.unauthenticated;
@@ -34,9 +50,25 @@ class AuthProvider extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Açılışta sunucuya ulaşılamadıysa kullanıcı bilgisini arada bir yeniden
+  /// dener (profil ekranı adı/fotoğrafı göstersin diye).
+  void _retryMeLater([int attempt = 0]) {
+    if (attempt >= 20) return;
+    Future.delayed(Duration(seconds: 15 + attempt * 15), () async {
+      if (_status != AuthStatus.authenticated || _user != null) return;
+      try {
+        _user = await _service.me();
+        notifyListeners();
+      } catch (_) {
+        _retryMeLater(attempt + 1);
+      }
+    });
+  }
+
   Future<bool> login(String email, String password) async {
     _loading = true;
     _error = null;
+    _pendingVerificationEmail = null;
     notifyListeners();
     try {
       await _service.login(email: email, password: password);
@@ -44,6 +76,8 @@ class AuthProvider extends ChangeNotifier {
       _status = AuthStatus.authenticated;
       return true;
     } on ApiException catch (e) {
+      // 403: şifre doğru ama e-posta doğrulanmamış (sunucu yeni kod yolladı).
+      if (e.statusCode == 403) _pendingVerificationEmail = email;
       _error = e.message;
       return false;
     } catch (e) {
@@ -59,13 +93,19 @@ class AuthProvider extends ChangeNotifier {
     _loading = true;
     _error = null;
     notifyListeners();
+    _pendingVerificationEmail = null;
     try {
-      await _service.register(
+      final res = await _service.register(
         email: email,
         username: username,
         password: password,
       );
-      // Kayıt başarılı → otomatik login
+      if (res['verification_required'] == true) {
+        // Kod e-postaya gitti; giriş, kod doğrulanınca yapılır.
+        _pendingVerificationEmail = email;
+        return false;
+      }
+      // Doğrulama kapalıysa → otomatik login
       return await login(email, password);
     } on ApiException catch (e) {
       _error = e.message;
@@ -108,4 +148,66 @@ class AuthProvider extends ChangeNotifier {
     notifyListeners();
   }
 }
+
+  /// Hata yoksa null, varsa Türkçe hata metni döndüren ortak sarmalayıcı.
+  Future<String?> _guard(Future<void> Function() body) async {
+    _loading = true;
+    notifyListeners();
+    try {
+      await body();
+      return null;
+    } on ApiException catch (e) {
+      return e.message;
+    } catch (e) {
+      return 'Bağlantı hatası: $e';
+    } finally {
+      _loading = false;
+      notifyListeners();
+    }
+  }
+
+  /// Kodu doğrular; başarılıysa oturum açılır ve ana sayfaya geçilir.
+  Future<String?> verifyEmail(String email, String code) => _guard(() async {
+        await _service.verifyEmail(email: email, code: code);
+        _user = await _service.me();
+        _pendingVerificationEmail = null;
+        _status = AuthStatus.authenticated;
+      });
+
+  Future<String?> resendVerification(String email) =>
+      _guard(() => _service.resendVerification(email));
+
+  Future<String?> forgotPassword(String email) =>
+      _guard(() => _service.forgotPassword(email));
+
+  Future<String?> resetPassword({
+    required String email,
+    required String code,
+    required String newPassword,
+  }) =>
+      _guard(() => _service.resetPassword(
+            email: email,
+            code: code,
+            newPassword: newPassword,
+          ));
+
+  Future<String?> changeUsername({
+    required String newUsername,
+    required String password,
+  }) =>
+      _guard(() async {
+        _user = await _service.changeUsername(
+          newUsername: newUsername,
+          password: password,
+        );
+      });
+
+  Future<String?> uploadAvatar(List<int> bytes, String filename) =>
+      _guard(() async {
+        _user = await _service.uploadAvatar(bytes, filename);
+      });
+
+  Future<String?> deleteAvatar() => _guard(() async {
+        _user = await _service.deleteAvatar();
+      });
 }

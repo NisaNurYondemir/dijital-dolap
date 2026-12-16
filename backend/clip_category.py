@@ -126,6 +126,11 @@ def _subtype_probs(feat: torch.Tensor) -> torch.Tensor:
         return logits.softmax(dim=-1)[0]
 
 
+def subtype_probabilities(feat: torch.Tensor) -> list[float]:
+    """Alt tür olasılıkları (CATEGORIES sırasıyla)."""
+    return [float(p) for p in _subtype_probs(feat).cpu().tolist()]
+
+
 def hierarchical_from_probs(probs, k: int = 3) -> dict:
     """Alt tür olasılık vektöründen (CATEGORIES sırasıyla) iki seviyeli tahmin."""
     return hierarchical_prediction(CATEGORIES, [float(p) for p in probs], k=k)

@@ -60,6 +60,7 @@ class OutfitProvider extends ChangeNotifier {
     double? longitude,
     String? city,
     int offset = 0,
+    int day = 0, // 0 bugün, 1 yarın
   }) async {
     final request = ++_suggestionsRequest;
     _suggestionsLoading = true;
@@ -72,6 +73,7 @@ class OutfitProvider extends ChangeNotifier {
         longitude: longitude,
         city: city,
         offset: offset,
+        day: day,
       );
       if (request != _suggestionsRequest) return;
       if (result.isEmpty && offset > 0) {
@@ -82,6 +84,7 @@ class OutfitProvider extends ChangeNotifier {
           latitude: latitude,
           longitude: longitude,
           city: city,
+          day: day,
         );
         if (request != _suggestionsRequest) return;
       } else {
@@ -99,12 +102,44 @@ class OutfitProvider extends ChangeNotifier {
     }
   }
 
+  final Map<String, Future<Outfit>> _savingOutfits = {};
+
+  /// Aynı parçalar için devam eden kayıt varsa onu bekler (çift dokunma).
   Future<Outfit> saveOutfit(
     List<int> clothingIds, {
     List<int> occasionIds = const [],
     bool isFavorite = false,
     String? name,
     String? description,
+    int? reservedEventId,
+  }) {
+    final key = ([...clothingIds]..sort()).join(',');
+    final running = _savingOutfits[key];
+    if (running != null) return running;
+    final future = _saveOutfit(
+      clothingIds,
+      occasionIds: occasionIds,
+      isFavorite: isFavorite,
+      name: name,
+      description: description,
+      reservedEventId: reservedEventId,
+    ).whenComplete(() {
+      // Blok gövde şart: `=> _savingOutfits.remove(key)` kaldırılan Future'ı
+      // (yani bu future'ın kendisini) döndürür; whenComplete de onun
+      // bitmesini bekleyince kayıt sonsuza kadar "yükleniyor" kalıyordu.
+      _savingOutfits.remove(key);
+    });
+    _savingOutfits[key] = future;
+    return future;
+  }
+
+  Future<Outfit> _saveOutfit(
+    List<int> clothingIds, {
+    List<int> occasionIds = const [],
+    bool isFavorite = false,
+    String? name,
+    String? description,
+    int? reservedEventId,
   }) async {
     final outfit = await _repo.create(
       clothingIds,
@@ -112,10 +147,24 @@ class OutfitProvider extends ChangeNotifier {
       isFavorite: isFavorite,
       name: name,
       description: description,
+      reservedEventId: reservedEventId,
     );
+    // Sunucu aynı parçalardan oluşan kombini tekrar açmaz, mevcudu döner.
+    _outfits.removeWhere((o) => o.id == outfit.id);
     _outfits.insert(0, outfit);
     notifyListeners();
     return outfit;
+  }
+
+  /// Kaydedilen öneriyi öneri listesinden hemen çıkarır (sayfa yenilenmeden).
+  void dismissSuggestion(List<int> clothingIds) {
+    final key = ([...clothingIds]..sort()).join(',');
+    final before = _suggestions.length;
+    _suggestions = [
+      for (final s in _suggestions)
+        if (([for (final c in s.clothes) c.id]..sort()).join(',') != key) s,
+    ];
+    if (_suggestions.length != before) notifyListeners();
   }
 
   /// Manuel kombin ekranında canlı uyum puanı için.
@@ -175,6 +224,23 @@ class OutfitProvider extends ChangeNotifier {
       _mutationError = e.toString();
       notifyListeners();
       return outfit;
+    }
+  }
+
+  /// Kombini etkinlik için ayırır (eventId null: ayırmayı kaldırır).
+  Future<Outfit?> setReservation(Outfit outfit, int? eventId) async {
+    if (outfit.id == null) return null;
+    try {
+      final updated = await _repo.setReservation(outfit.id!, eventId);
+      final i = _outfits.indexWhere((o) => o.id == outfit.id);
+      if (i != -1) _outfits[i] = updated;
+      _mutationError = null;
+      notifyListeners();
+      return updated;
+    } catch (e) {
+      _mutationError = e.toString();
+      notifyListeners();
+      return null;
     }
   }
 

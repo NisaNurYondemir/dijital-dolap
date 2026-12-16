@@ -4,7 +4,7 @@ from models.occasion import OccasionGroup
 
 # (ad, emoji, renk, etkinlik tipi)
 DEFAULT_OCCASIONS: list[tuple[str, str, str, str]] = [
-    ("Okul", "🎓", "#4C6FFF", "casual"),
+    ("Okul", "🎓", "#4C6FFF", "school"),
     ("İş", "💼", "#22305A", "work"),
     ("Arkadaş", "☕", "#F2B84B", "casual"),
     ("Romantik", "❤️", "#E85D75", "romantic"),

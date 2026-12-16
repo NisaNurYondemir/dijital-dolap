@@ -4,6 +4,7 @@ import re
 import shutil
 import time
 import uuid
+from datetime import datetime, timezone
 from io import BytesIO
 from pathlib import Path
 from typing import Optional
@@ -17,10 +18,13 @@ from auth import get_current_user, get_db
 from clip_category import image_features, predict_hierarchical
 from image_processing import process_clothing_image
 from models.clothing import Clothing
+from models.outfit import Outfit, outfit_items, wear_items
 from models.user import User
 from pattern import predict_pattern_from_features
 from schemas.clothing import ClothingCreate, ClothingOut, ClothingUpdate, WashRequest
-from taxonomy import resolve_main_category
+from seasons import season_matches
+from taxonomy import category_defaults, resolve_main_category
+import contributions
 logger = logging.getLogger(__name__)
 
 # Çalıştırma klasöründen bağımsız: backend/uploads
@@ -78,6 +82,21 @@ def _read_sidecar(filename: str) -> Optional[dict]:
         return None
 
 
+def _check_tmp_owner(temp_image: str, user: User) -> None:
+    match = _TMP_NAME.match(temp_image)
+    if not match or int(match.group(1)) != user.id:
+        raise HTTPException(400, "Geçersiz geçici görsel")
+
+
+def read_owned_sidecar(temp_image: str, user: User) -> dict:
+    """Kullanıcının geçici analiz notunu döner (mağazada dene için)."""
+    _check_tmp_owner(temp_image, user)
+    side = _read_sidecar(temp_image)
+    if side is None or not (TMP_DIR / temp_image).is_file():
+        raise HTTPException(410, "Geçici görselin süresi dolmuş, fotoğrafı yeniden çek")
+    return side
+
+
 def _claim_tmp_image(temp_image: str, user: User) -> str:
     """Kullanıcının geçici görselini kalıcı klasöre taşır, göreli yolunu döner."""
     match = _TMP_NAME.match(temp_image)
@@ -101,10 +120,22 @@ def get_owned_clothing(item_id: int, db: Session, user: User) -> Clothing:
     item = db.query(Clothing).filter(
         Clothing.id == item_id,
         Clothing.user_id == user.id,
+        Clothing.deleted_at.is_(None),
     ).first()
     if not item:
         raise HTTPException(404, "Kıyafet bulunamadı")
     return item
+
+
+@router.get("/color-name")
+def get_color_name(
+    hue: float = Query(..., ge=0, le=360),
+    saturation: float = Query(..., ge=0, le=100),
+    lightness: float = Query(..., ge=0, le=100),
+    current_user: User = Depends(get_current_user),
+):
+    """Damlalıkla seçilen rengin Türkçe adı (analizle aynı kurallar)."""
+    return {"color_name": color_name(hue, saturation, lightness)}
 
 
 @router.post("/analyze")
@@ -133,15 +164,22 @@ def analyze_clothing_image(
         logger.exception("Analiz hatası")
         raise HTTPException(422, "Görsel işlenemedi, geçerli bir görsel gönderin")
 
-    filename = f"{current_user.id}_{uuid.uuid4().hex}.png"
-    (TMP_DIR / filename).write_bytes(result.image_bytes)
+    return _store_analysis(
+        current_user, result.image_bytes, result.color, result.palette, hier, pattern
+    )
 
-    color = result.color
+
+def _store_analysis(user: User, png_bytes: bytes, color, palette_entries, hier: dict,
+                    pattern, extra: Optional[dict] = None) -> dict:
+    """Analiz sonucunu geçici klasöre yazar ve yanıt sözlüğünü döner."""
+    filename = f"{user.id}_{uuid.uuid4().hex}.png"
+    (TMP_DIR / filename).write_bytes(png_bytes)
+
     hue = color.hue if color else None
     saturation = color.saturation if color else None
     lightness = color.lightness if color else None
     category = hier["category"]
-    palette = [p.as_dict() for p in result.palette]
+    palette = [p.as_dict() for p in palette_entries]
 
     response = {
         "temp_image": filename,
@@ -159,6 +197,8 @@ def analyze_clothing_image(
             for c, p in hier["category_candidates"]
         ],
         "season": suggest_season(category),
+        # Otomatik bayraklar (sandalet yağmura dayanıksız, gömlek ütü ister...)
+        **category_defaults(category),
         "hue": hue,
         "saturation": saturation,
         "lightness": lightness,
@@ -172,12 +212,91 @@ def analyze_clothing_image(
             {"pattern": p, "probability": round(prob, 3)}
             for p, prob in pattern.candidates
         ],
+        **(extra or {}),
     }
     # Kullanıcı onayladığında palet/desen bilgisi kaybolmasın diye yanına not düşülür.
     _sidecar_path(filename).write_text(
         json.dumps(response, ensure_ascii=False), encoding="utf-8"
     )
     return response
+
+
+@router.post("/analyze-outfit")
+def analyze_outfit_photo(
+    file: UploadFile = File(...),
+    current_user: User = Depends(get_current_user),
+):
+    """Boydan/kombin fotoğrafındaki parçaları ayrı ayrı analiz eder.
+
+    Her parça /clothes/analyze yanıtıyla aynı biçimde döner (kendi geçici
+    görseliyle); kullanıcı istediklerini POST /clothes/ ile kaydeder,
+    istemediklerini DELETE /clothes/analyze/{temp_image} ile atar.
+    """
+    from outfit_segmentation import (
+        SegmentationUnavailable, restricted_prediction, split_outfit_photo,
+    )
+    from clip_category import CATEGORIES, subtype_probabilities
+    from image_processing import extract_dominant_color, extract_palette
+
+    _cleanup_tmp()
+    image_bytes = file.file.read(MAX_UPLOAD_BYTES + 1)
+    if len(image_bytes) > MAX_UPLOAD_BYTES:
+        raise HTTPException(413, "Dosya çok büyük (en fazla 10 MB)")
+    if _detect_format(image_bytes) not in ALLOWED_FORMATS:
+        raise HTTPException(415, "Desteklenmeyen dosya formatı. JPEG, PNG veya WEBP gönderin.")
+
+    try:
+        parts = split_outfit_photo(image_bytes)
+    except SegmentationUnavailable as exc:
+        logger.warning("Kombin ayrıştırma kullanılamıyor: %s", exc)
+        raise HTTPException(503, "Kombin fotoğrafı ayrıştırma şu an kullanılamıyor")
+    except Exception:
+        logger.exception("Kombin ayrıştırma hatası")
+        raise HTTPException(422, "Görsel işlenemedi, geçerli bir görsel gönderin")
+
+    items = []
+    for part in parts:
+        try:
+            palette = extract_palette(part.png_bytes)
+            if palette:
+                first = palette[0]
+                color = first
+            else:
+                try:
+                    color = extract_dominant_color(part.png_bytes)
+                except Exception:
+                    color = None
+            flat = _flatten_on_white(part.png_bytes)
+            features = image_features(flat)
+            hier = restricted_prediction(
+                CATEGORIES, subtype_probabilities(features), part.kind, k=3
+            )
+            pattern = predict_pattern_from_features(features, flat)
+        except Exception:
+            logger.exception("Parça analiz edilemedi: %s", part.kind)
+            continue
+        items.append(_store_analysis(
+            current_user, part.png_bytes, color, palette, hier, pattern,
+            extra={"part": part.kind, "part_label": part.label,
+                   "area_ratio": part.area_ratio},
+        ))
+    if not items:
+        raise HTTPException(422, "Fotoğrafta ayrı kıyafet bulunamadı; tek parça olarak eklemeyi dene")
+    return {"items": items}
+
+
+@router.delete("/analyze/{temp_image}", status_code=204)
+def discard_analysis(
+    temp_image: str,
+    current_user: User = Depends(get_current_user),
+):
+    """Kaydedilmeyecek analizi (ör. mağazada denenip alınmayan parça) siler.
+
+    Geçici görsel ve analiz notu hemen silinir; hiçbir kayıt açılmaz.
+    """
+    _check_tmp_owner(temp_image, current_user)
+    (TMP_DIR / temp_image).unlink(missing_ok=True)
+    _sidecar_path(temp_image).unlink(missing_ok=True)
 
 
 @router.post("/", response_model=ClothingOut, status_code=201)
@@ -187,6 +306,7 @@ def create_clothing(
     current_user: User = Depends(get_current_user),
 ):
     data = req.model_dump(exclude={"temp_image"})
+    side: dict = {}
     if req.temp_image:
         # Flutter eski sürümü palet/desen göndermezse analiz notundan tamamla.
         side = _read_sidecar(req.temp_image) or {}
@@ -206,6 +326,17 @@ def create_clothing(
         _delete_image_file(image_path)  # kayıt başarısızsa taşınan dosyayı geri temizle
         raise
     db.refresh(item)
+    # Yalnızca açıkça izin veren kullanıcının örneği saklanır.
+    if current_user.data_sharing and image_path:
+        try:
+            contributions.save_contribution(
+                current_user.id, item.id, UPLOAD_DIR / Path(image_path).name,
+                category=item.category, main_category=item.main_category,
+                clip_category=side.get("category"),
+                clip_confidence=side.get("category_confidence"),
+            )
+        except OSError:
+            logger.exception("Katkı örneği kaydedilemedi")
     return item
 
 
@@ -217,7 +348,8 @@ def predict_clothing_category(
 ):
     item = db.query(Clothing).filter(
         Clothing.id == item_id,
-        Clothing.user_id == current_user.id
+        Clothing.user_id == current_user.id,
+        Clothing.deleted_at.is_(None),
     ).first()
     if not item:
         raise HTTPException(404, "Kıyafet bulunamadı")
@@ -254,14 +386,12 @@ def list_clothes(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    q = db.query(Clothing).filter(Clothing.user_id == current_user.id)
+    q = db.query(Clothing).filter(Clothing.user_id == current_user.id, Clothing.deleted_at.is_(None))
 
     if category is not None:
         q = q.filter(Clothing.category == category)
     if main_category is not None:
         q = q.filter(Clothing.main_category == main_category)
-    if season is not None:
-        q = q.filter(Clothing.season == season)
     if is_dirty is not None:
         q = q.filter(Clothing.is_dirty == is_dirty)
     if needs_ironing is not None:
@@ -269,7 +399,11 @@ def list_clothes(
     if is_ironed is not None:
         q = q.filter(Clothing.is_ironed == is_ironed)
 
-    return q.all()
+    items = q.all()
+    if season is not None:
+        # Birden fazla mevsimli parçalar da eşleşsin ("kis,sonbahar" kışta da çıkar)
+        items = [i for i in items if season_matches(i.season, season)]
+    return items
 
 @router.get("/{item_id}", response_model=ClothingOut)
 def get_clothing(
@@ -295,9 +429,22 @@ def update_clothing(
             raise HTTPException(422, f"'{field}' alanı boş bırakılamaz")
         setattr(item, field, value)
 
+    # Renk elle (damlalıkla) değiştirildiyse paletin baskın rengi de güncellenir.
+    if {"hue", "saturation", "lightness"} & changes.keys() and "palette" not in changes \
+            and item.palette and item.hue is not None:
+        first = dict(item.palette[0])
+        first.update(hue=item.hue, saturation=item.saturation,
+                     lightness=item.lightness, name=item.color_name)
+        item.palette = [first, *item.palette[1:]]
+
     if "category" in changes or "main_category" in changes:
         item.main_category = resolve_main_category(
             item.category, changes.get("main_category", item.main_category)
+        )
+
+    if ("category" in changes or "main_category" in changes) and current_user.data_sharing:
+        contributions.update_label(
+            current_user.id, item.id, item.category, item.main_category
         )
 
     # Manuel temiz işaretleme = yıkandı sayılır: giyilme sayacı sıfırlanır
@@ -322,6 +469,7 @@ def wash_clothes(
     """
     query = db.query(Clothing).filter(
         Clothing.user_id == current_user.id,
+        Clothing.deleted_at.is_(None),
         Clothing.is_dirty.is_(True),
     )
     if not req.all_dirty:
@@ -349,11 +497,37 @@ def delete_clothing(    item_id: int,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
+    """Kıyafeti siler; yer aldığı kombinler de silinir.
+
+    Parça daha önce giyildiyse (giyim geçmişinde varsa) kayıt silinmez,
+    arşivlenir: dolapta, önerilerde ve kombinlerde görünmez ama geçmiş
+    kayıtlarında görseliyle birlikte görünmeye devam eder. Geçmiş kayıtları
+    kombine değil parçalara bağlı olduğu için kombin silinse de geçmiş kalır.
+    """
     item = get_owned_clothing(item_id, db, current_user)
     image_path = item.image_path
-    db.delete(item)
-    db.commit()
-    _delete_image_file(image_path)
+
+    outfits = (
+        db.query(Outfit)
+        .join(outfit_items, outfit_items.c.outfit_id == Outfit.id)
+        .filter(
+            Outfit.user_id == current_user.id,
+            outfit_items.c.clothing_id == item.id,
+        )
+        .all()
+    )
+    for outfit in outfits:
+        db.delete(outfit)
+
+    worn = db.query(wear_items).filter(wear_items.c.clothing_id == item.id).first()
+    if worn is not None:
+        item.deleted_at = datetime.now(timezone.utc)
+        db.commit()
+    else:
+        db.delete(item)
+        db.commit()
+        _delete_image_file(image_path)
+    contributions.delete_contribution(current_user.id, item_id)
 
 
 def _delete_image_file(image_path: Optional[str]) -> None:

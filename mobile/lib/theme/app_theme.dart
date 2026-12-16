@@ -1,43 +1,63 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'package:dijital_dolap/theme/wood_background.dart';
+
 class AppColors {
-  static const ink = Color(0xFF22305A); // ana renk (indigo mürekkep)
-  static const chalk = Color(0xFFF5F6F8); // arka plan
-  static const thread = Color(0xFFF2B84B); // vurgu (iplik sarısı)
-  static const slate = Color(0xFF5B6478); // ikincil metin
-  static const line = Color(0xFFE2E5EB); // ince çizgiler
+  // Ahşap / krem palet: koyu ceviz ana renk, krem zemin, bal-karamel vurgu.
+  static const ink = Color(0xFF4A3426); // ana renk (ceviz)
+  static const chalk = Color(0xFFF6EFE4); // arka plan (krem)
+  static const thread = Color(0xFFC8955A); // vurgu (karamel / açık kahve)
+  static const slate = Color(0xFF7D6A5B); // ikincil metin (sıcak gri-kahve)
+  static const line = Color(0xFFE7DAC7); // ince çizgiler
+  static const card = Color(0xFFFFFCF7); // kart ve yüzeyler (sıcak beyaz)
+  static const oak = Color(0xFFB8854F); // meşe tonu (kapak, logo)
 
   /// Kartlarda kullanılan yumuşak gölge.
-  static const shadow = Color(0x1422305A);
+  static const shadow = Color(0x184A3426);
 
-  /// Hava kartının gradient'i (sabah mavisi → mürekkep).
+  /// Hava/öne çıkan kartların gradient'i (karamel → ceviz).
   static const weatherGradient = LinearGradient(
     begin: Alignment.topLeft,
     end: Alignment.bottomRight,
-    colors: [Color(0xFF35508C), ink],
+    colors: [Color(0xFFA9784D), Color(0xFF5A3E2B)],
   );
 }
 
 class AppTheme {
   static ThemeData get light {
-    final scheme = ColorScheme.fromSeed(
-      seedColor: AppColors.ink,
-      brightness: Brightness.light,
-    ).copyWith(
-      primary: AppColors.ink,
-      onPrimary: Colors.white,
-      secondary: AppColors.thread,
-      onSecondary: AppColors.ink,
-      surface: Colors.white,
-      onSurface: AppColors.ink,
-    );
+    final scheme =
+        ColorScheme.fromSeed(
+          seedColor: AppColors.ink,
+          brightness: Brightness.light,
+        ).copyWith(
+          primary: AppColors.ink,
+          onPrimary: Colors.white,
+          secondary: AppColors.thread,
+          onSecondary: AppColors.ink,
+          surface: AppColors.card,
+          onSurface: AppColors.ink,
+        );
 
     return ThemeData(
       useMaterial3: true,
       colorScheme: scheme,
-      scaffoldBackgroundColor: AppColors.chalk,
+      // Sayfa zemini şeffaf: her sayfanın arkasına silik ahşap desenli krem
+      // zemin, sayfa geçişi tarafından çizilir (bkz. WoodPageTransitionsBuilder).
+      scaffoldBackgroundColor: Colors.transparent,
+      canvasColor: AppColors.chalk,
+      pageTransitionsTheme: const PageTransitionsTheme(
+        builders: {
+          TargetPlatform.android: WoodPageTransitionsBuilder(),
+          TargetPlatform.iOS: WoodPageTransitionsBuilder(),
+          TargetPlatform.linux: WoodPageTransitionsBuilder(),
+          TargetPlatform.macOS: WoodPageTransitionsBuilder(),
+          TargetPlatform.windows: WoodPageTransitionsBuilder(),
+          TargetPlatform.fuchsia: WoodPageTransitionsBuilder(),
+        },
+      ),
       appBarTheme: const AppBarTheme(
+        // Opak krem: kaydırılan içerik başlığın altında görünmesin.
         backgroundColor: AppColors.chalk,
         foregroundColor: AppColors.ink,
         elevation: 0,
@@ -64,11 +84,23 @@ class AppTheme {
           color: AppColors.ink,
           letterSpacing: -0.1,
         ),
-        bodyMedium: TextStyle(fontSize: 14, color: AppColors.slate, height: 1.35),
+        bodyMedium: TextStyle(
+          fontSize: 14,
+          color: AppColors.slate,
+          height: 1.35,
+        ),
         bodySmall: TextStyle(fontSize: 12, color: AppColors.slate, height: 1.3),
       ),
+      cardTheme: const CardThemeData(color: AppColors.card),
+      progressIndicatorTheme: const ProgressIndicatorThemeData(
+        color: AppColors.oak,
+      ),
+      bottomSheetTheme: const BottomSheetThemeData(
+        backgroundColor: AppColors.card,
+        surfaceTintColor: Colors.transparent,
+      ),
       navigationBarTheme: NavigationBarThemeData(
-        backgroundColor: Colors.white,
+        backgroundColor: AppColors.card,
         indicatorColor: AppColors.thread.withValues(alpha: 0.45),
         height: 70,
         elevation: 0,
@@ -85,14 +117,21 @@ class AppTheme {
         }),
       ),
       chipTheme: ChipThemeData(
-        backgroundColor: Colors.white,
+        backgroundColor: AppColors.card,
         selectedColor: AppColors.ink,
         side: const BorderSide(color: AppColors.line),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        labelStyle: const TextStyle(
+        // Seçili çipin zemini koyu ceviz: yazı beyaza dönmeli, yoksa
+        // koyu zeminde koyu yazı görünmez olur (mevsim çipleri vb.).
+        labelStyle: TextStyle(
           fontWeight: FontWeight.w600,
-          color: AppColors.ink,
+          color: WidgetStateColor.resolveWith(
+            (states) => states.contains(WidgetState.selected)
+                ? Colors.white
+                : AppColors.ink,
+          ),
         ),
+        checkmarkColor: Colors.white,
         secondaryLabelStyle: const TextStyle(
           fontWeight: FontWeight.w600,
           color: Colors.white,
@@ -113,8 +152,11 @@ class AppTheme {
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
-        fillColor: Colors.white,
-        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        fillColor: AppColors.card,
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 16,
+          vertical: 14,
+        ),
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(14),
           borderSide: const BorderSide(color: AppColors.line),
@@ -129,7 +171,7 @@ class AppTheme {
         ),
       ),
       dialogTheme: DialogThemeData(
-        backgroundColor: Colors.white,
+        backgroundColor: AppColors.card,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
         titleTextStyle: const TextStyle(
           color: AppColors.ink,

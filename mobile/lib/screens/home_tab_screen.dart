@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:dijital_dolap/data/app_refresh.dart';
 import 'package:provider/provider.dart';
 import 'package:dijital_dolap/data/api_client.dart';
 import 'package:dijital_dolap/data/outfit_repository.dart';
@@ -16,6 +17,7 @@ import 'package:dijital_dolap/screens/new_outfit_screen.dart';
 import 'package:dijital_dolap/screens/outfit_detail_screen.dart';
 import 'package:dijital_dolap/theme/app_theme.dart';
 import 'package:dijital_dolap/utils/error_text.dart';
+import 'package:dijital_dolap/widgets/planner_entry_card.dart';
 import 'package:dijital_dolap/widgets/clothing_thumb.dart';
 import 'package:dijital_dolap/widgets/event_outfits_sheet.dart';
 import 'package:dijital_dolap/widgets/mini_calendar.dart';
@@ -36,12 +38,15 @@ class _HomeTabScreenState extends State<HomeTabScreen> {
   DateTime _selectedDay = _dayOf(DateTime.now());
   List<Outfit>? _suggestions;
   String? _suggestionsError;
+  List<Outfit>? _tomorrow;
+  String? _tomorrowError;
 
   static DateTime _dayOf(DateTime d) => DateTime(d.year, d.month, d.day);
 
   @override
   void initState() {
     super.initState();
+    AppRefresh.suggestions.addListener(_loadSuggestions);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       context.read<CalendarProvider>().loadAll();
       context.read<ClothingProvider>().loadAll();
@@ -50,22 +55,47 @@ class _HomeTabScreenState extends State<HomeTabScreen> {
     });
   }
 
+  @override
+  void dispose() {
+    AppRefresh.suggestions.removeListener(_loadSuggestions);
+    super.dispose();
+  }
+
   Future<void> _loadSuggestions() async {
+    if (!mounted) return;
+    await Future.wait([_loadDay(0), _loadDay(1)]);
+  }
+
+  /// day 0: bugün (anlık hava), 1: yarın (günlük tahmin).
+  Future<void> _loadDay(int day) async {
     final city = context.read<WeatherProvider>().city;
     try {
       final res = await OutfitRepository().getSuggestions(
         latitude: city?.latitude,
         longitude: city?.longitude,
         city: city?.name,
+        day: day,
       );
       if (!mounted) return;
-      setState(() => _suggestions = res);
-    } on ApiException catch (e) {
-      if (!mounted) return;
-      setState(() => _suggestionsError = e.message);
+      setState(() {
+        if (day == 0) {
+          _suggestions = res;
+          _suggestionsError = null;
+        } else {
+          _tomorrow = res;
+          _tomorrowError = null;
+        }
+      });
     } catch (e) {
       if (!mounted) return;
-      setState(() => _suggestionsError = 'Bağlantı hatası: $e');
+      final msg = e is ApiException ? e.message : 'Bağlantı hatası: $e';
+      setState(() {
+        if (day == 0) {
+          _suggestionsError = msg;
+        } else {
+          _tomorrowError = msg;
+        }
+      });
     }
   }
 
@@ -112,9 +142,12 @@ class _HomeTabScreenState extends State<HomeTabScreen> {
               eventDates: calendar.events
                   .map((e) => _dayOf(e.eventDate))
                   .toSet(),
+              plannedDates: calendar.planned.days,
               initialDate: _selectedDay,
               onDaySelected: (d) => setState(() => _selectedDay = d),
             ),
+            const SizedBox(height: 10),
+            PlannerEntryCard(planned: calendar.planned, compact: true),
             if (selectedDayEvents.isNotEmpty) ...[
               const SizedBox(height: 10),
               for (final e in selectedDayEvents)
@@ -176,6 +209,15 @@ class _HomeTabScreenState extends State<HomeTabScreen> {
             _BestSuggestionCard(
               suggestions: _suggestions,
               error: _suggestionsError,
+            ),
+            const SizedBox(height: 20),
+
+            // ── Yarının önerisi (yarının hava tahminine göre) ──
+            const _SectionHeader(title: 'Yarın için öneri'),
+            const SizedBox(height: 8),
+            _BestSuggestionCard(
+              suggestions: _tomorrow,
+              error: _tomorrowError,
             ),
             const SizedBox(height: 20),
 

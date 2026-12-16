@@ -14,6 +14,7 @@ from typing import Optional
 
 from category_utils import normalize_category
 from color_engine import ItemProfile, evaluate_outfit
+from seasons import season_matches
 from occasion_rules import (
     ALLOWED, FORMALITY_CLASH_REASON, formality_fit, is_blocked,
     item_occasion_fit, occasion_label, outfit_occasion_fit,
@@ -63,6 +64,10 @@ SUIT_EXCLUDED_SHOES = {"terlik"}
 # Terlik/ev terliği dışarı çıkılan bir kombine ancak başka ayakkabı yoksa
 # girer. Yağmur/kar kuralları weather_rules.py'de.
 CASUAL_ONLY_SHOES = {"terlik"}
+# Külotlu çorap soğukta etek/elbise altına eklenir (sporda engelli).
+TIGHTS = normalize_category("kulotlu corap")
+TIGHTS_WITH = {"etek", "elbise"}
+COLD_EXCLUDED_SHOES = {"sandalet", "terlik"}
 
 
 def _shoe_pool(shoes: list, weather) -> list:
@@ -71,6 +76,13 @@ def _shoe_pool(shoes: list, weather) -> list:
     preferred = [
         s for s in shoes if normalize_category(s.category) not in CASUAL_ONLY_SHOES
     ]
+    if weather_rules.is_cold(weather):
+        # Soğukta sandalet ancak başka kapalı ayakkabı yoksa.
+        closed = [
+            s for s in preferred
+            if normalize_category(s.category) not in COLD_EXCLUDED_SHOES
+        ]
+        preferred = closed or preferred
     return preferred or shoes
 
 
@@ -200,7 +212,7 @@ def _is_candidate(
         return False
     if occasion_type and is_blocked(item.category, occasion_type):
         return False
-    return season is None or item.season in (season, "tum")
+    return season_matches(item.season, season)
 
 
 def _best_addition(
@@ -343,7 +355,11 @@ def _reasons(
 ) -> list[str]:
     reasons: list[str] = []
     if weather is not None:
-        reasons.append(f"Bugün hava: {weather.headline}")
+        # İleri gün tahmini başlığı zaten "Yarın: ..." diye başlar.
+        if weather.headline.startswith("Yarın"):
+            reasons.append(f"{weather.headline.replace(':', ' hava:', 1)}")
+        else:
+            reasons.append(f"Bugün hava: {weather.headline}")
         if weather.comfort_note:
             reasons.append(weather.comfort_note)
         tip = weather_rules.weather_tip(weather)
@@ -440,6 +456,7 @@ def suggest_outfits(
 
     groups: dict[str, list] = {g: [] for g in CATEGORY_GROUPS}
     layer_candidates: list = []     # soğukta eklenecek atkı/şal/bere
+    tights: list = []               # soğukta etek/elbise altına külotlu çorap
     for item in clothes:
         if not _is_candidate(item, season, occasion_type):
             continue
@@ -448,6 +465,8 @@ def suggest_outfits(
             groups[group].append(item)
         elif normalize(item.category) in weather_rules.LAYER_ACCESSORIES:
             layer_candidates.append(item)
+        elif normalize(item.category) == TIGHTS:
+            tights.append(item)
 
     # Islak havada "yağmura dayanıksız" işaretli parçalar (alternatif varsa)
     # elenir; dış giyimde havaya uygun olanlar öne alınır.
@@ -511,6 +530,14 @@ def suggest_outfits(
             ))
 
         outfit.extend(layers)
+        if (
+            tights
+            and weather_rules.is_cold(weather)
+            and any(normalize(i.category) in TIGHTS_WITH for i in base)
+        ):
+            outfit.append(_best_addition(
+                outfit, tights, profile_cache, occasion_type, weather
+            ))
 
         compat, color, pattern_score, pattern_reasons = evaluate_outfit(
             _profiles(outfit, profile_cache)

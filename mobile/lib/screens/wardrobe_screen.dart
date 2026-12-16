@@ -1,13 +1,13 @@
 import 'package:flutter/material.dart';
+import 'package:dijital_dolap/screens/try_in_store_screen.dart';
 import 'package:provider/provider.dart';
-import 'package:dijital_dolap/models/clothing_item.dart';
 import 'package:dijital_dolap/providers/clothing_provider.dart';
 import 'package:dijital_dolap/widgets/clothing_card.dart';
 import 'package:dijital_dolap/screens/add_clothing_screen.dart';
 import 'package:dijital_dolap/screens/dashboard_screen.dart';
 import 'package:dijital_dolap/screens/edit_clothing_screen.dart';
 import 'package:dijital_dolap/theme/app_theme.dart';
-import 'package:dijital_dolap/models/clothing_categories.dart';
+import 'package:dijital_dolap/widgets/category_filter.dart';
 import 'package:dijital_dolap/utils/error_text.dart';
 
 class WardrobeScreen extends StatefulWidget {
@@ -18,7 +18,7 @@ class WardrobeScreen extends StatefulWidget {
 }
 
 class _WardrobeScreenState extends State<WardrobeScreen> {
-  String? _selectedCategory;
+  CategoryFilterValue _filter = const CategoryFilterValue();
 
   @override
   void initState() {
@@ -29,31 +29,26 @@ class _WardrobeScreenState extends State<WardrobeScreen> {
     });
   }
 
-  List<String> _categories(List<ClothingItem> items) {
-    final present = items.map((i) => i.category).toSet();
-    final known = kCategoryLabels.keys.where(present.contains);
-    final others = present.difference(kCategoryLabels.keys.toSet()).toList()
-      ..sort();
-    return [...known, ...others];
-  }
-
   @override
   Widget build(BuildContext context) {
     final provider = context.watch<ClothingProvider>();
     final all = provider.items;
-    // Seçili kategoride parça kalmadıysa (düzenleme/silme sonrası) Tümü'ne dön
-    final selected =
-        _selectedCategory != null && all.any((i) => i.category == _selectedCategory)
-            ? _selectedCategory
-            : null;
-    final items = selected == null
-        ? all
-        : all.where((i) => i.category == selected).toList();
+    // Seçili kategoride parça kalmadıysa (düzenleme/silme sonrası) üst
+    // seviyeye dön.
+    final filter = _filter.normalize(all.map((i) => i.category));
+    final items = all.where((i) => filter.matches(i.category)).toList();
 
     return Scaffold(
       appBar: AppBar(
         title: const Text('Dolabım'),
         actions: [
+          IconButton(
+            tooltip: 'Mağazada dene',
+            icon: const Icon(Icons.storefront_outlined),
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute(builder: (_) => const TryInStoreScreen()),
+            ),
+          ),
           IconButton(
             tooltip: 'Dolap özeti',
             icon: const Icon(Icons.donut_small_outlined),
@@ -90,19 +85,11 @@ class _WardrobeScreenState extends State<WardrobeScreen> {
                     )
                   : Column(
                   children: [
-                    SizedBox(
-                      height: 48,
-                      child: ListView(
-                        scrollDirection: Axis.horizontal,
-                        padding: const EdgeInsets.symmetric(horizontal: 16),
-                        children: [
-                          _chip('Tümü', selected == null,
-                              () => setState(() => _selectedCategory = null)),
-                          for (final c in _categories(all))
-                            _chip(categoryLabel(c), selected == c,
-                                () => setState(() => _selectedCategory = c)),
-                        ],
-                      ),
+                    CategoryFilter(
+                      padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
+                      categories: [for (final i in all) i.category],
+                      value: filter,
+                      onChanged: (v) => setState(() => _filter = v),
                     ),
                     Padding(
                       padding: const EdgeInsets.fromLTRB(20, 8, 20, 4),
@@ -149,17 +136,6 @@ class _WardrobeScreenState extends State<WardrobeScreen> {
                     ),
                   ],
                 ),
-    );
-  }
-
-  Widget _chip(String label, bool selected, VoidCallback onTap) {
-    return Padding(
-      padding: const EdgeInsets.only(right: 8),
-      child: ChoiceChip(
-        label: Text(label),
-        selected: selected,
-        onSelected: (_) => onTap(),
-      ),
     );
   }
 }

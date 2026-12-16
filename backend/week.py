@@ -34,6 +34,50 @@ def _kind_of(event) -> str:
     return getattr(event, "kind", "genel")
 
 
+# Başlıktan etkinlik tipi: amaç grubu bağlanmamış "İş görüşmesi" gibi
+# olaylarda terlik/sandalet/eşofman önerilmesin.
+TITLE_KEYWORDS = {
+    "work": ("mülakat", "mulakat", "görüşme", "gorusme", "toplantı", "toplanti",
+             "sunum", "iş ", "is gorusmesi", "staj", "ofis", "konferans"),
+    "formal": ("düğün", "dugun", "nişan", "nisan", "nikah", "kına", "kina",
+               "mezuniyet", "gala", "tören", "toren"),
+    "sport": ("spor", "koşu", "kosu", "maç", "mac ", "yürüyüş", "yuruyus",
+              "fitness", "yoga", "antrenman"),
+    "romantic": ("randevu", "yıldönümü", "yildonumu", "akşam yemeği"),
+    "school": ("okul", "ders", "sınav", "sinav", "kampüs", "kampus",
+               "üniversite", "universite"),
+}
+
+
+def occasion_type_of(event) -> Optional[str]:
+    """Olayın öneri motoru etkinlik tipi.
+
+    Öncelik: bağlı amaç grubu > olay türü (düğün vb.) > başlıktaki kelimeler.
+    """
+    group = getattr(event, "occasion_group", None)
+    group_type = getattr(group, "occasion_type", None) if group is not None else None
+    if group_type:
+        return group_type
+    if _kind_of(event) in FORMAL_KINDS:
+        return "formal"
+    title = f" {getattr(event, 'title', '') or ''} ".lower()
+    for occasion_type, words in TITLE_KEYWORDS.items():
+        if any(w in title for w in words):
+            return occasion_type
+    return None
+
+
+def season_of_month(month: int) -> str:
+    """Tahmin yoksa aya göre mevsim (Kuzey yarımküre)."""
+    if month in (12, 1, 2):
+        return "kis"
+    if month in (3, 4, 5):
+        return "ilkbahar"
+    if month in (6, 7, 8):
+        return "yaz"
+    return "sonbahar"
+
+
 BODY_GROUPS = ("ust", "alt", "elbise")
 
 
@@ -56,6 +100,8 @@ def _pick_set(
     needs_outerwear: bool = False,
     used_ids: frozenset = frozenset(),
     day: Optional[DayForecast] = None,
+    occasion_type: Optional[str] = None,
+    season: Optional[str] = None,
 ):
     """Olay için asıl öneri motorundan bir kombin seçer.
 
@@ -64,15 +110,19 @@ def _pick_set(
     önceki olaylarda seçilen gövde parçaları mümkünse tekrar seçilmez.
     Sonuç sabittir (aynı dolap -> aynı plan); kombin yoksa boş liste.
     """
-    results = suggest_outfits(
-        clothes,
+    kwargs = dict(
         limit=5,
         include_shoes=True,
         include_outerwear=needs_outerwear,
-        occasion_type="formal" if formal else None,
+        occasion_type=occasion_type or ("formal" if formal else None),
         rng=random.Random(0),
         weather=_weather_of(day),
     )
+    results = suggest_outfits(clothes, season=season, **kwargs)
+    if not results and season is not None:
+        # Mevsim filtresi dolabı boşalttıysa mevsimsiz dene.
+        kwargs["rng"] = random.Random(0)
+        results = suggest_outfits(clothes, **kwargs)
     if not results:
         return []
     for suggestion in results:
@@ -91,6 +141,7 @@ def build_week_plan(
     now: datetime,
     forecast: Optional[dict[str, DayForecast]] = None,
     window_days: int = 7,
+    reserved: Optional[dict[int, list]] = None,
 ) -> list[EventPlan]:
     """Olayları tarihe göre sıralar, hava + içgörü mesajı ekler.
 
@@ -98,6 +149,7 @@ def build_week_plan(
     hava alanı None kalır (hesap bozulmaz, sadece hava bilgisi yok).
     """
     forecast = forecast or {}
+    reserved = reserved or {}
     plans: list[EventPlan] = []
     used_ids: set[int] = set()
 
@@ -111,19 +163,31 @@ def build_week_plan(
         formal = kind in FORMAL_KINDS
         day_key = event.event_date.date().isoformat()
         day = forecast.get(day_key)
-        items = _pick_set(
-            clothes,
-            formal,
-            needs_outerwear=bool(day and day.needs_outerwear),
-            used_ids=frozenset(used_ids),
-            day=day,
-        )
+        occasion_type = occasion_type_of(event)
+        formal = formal or occasion_type == "formal"
+        event_id = getattr(event, "id", 0)
+        if reserved.get(event_id):
+            # Kullanıcı bu etkinlik için kombin ayırdıysa o önerilir.
+            items = list(reserved[event_id])
+        else:
+            items = _pick_set(
+                clothes,
+                formal,
+                needs_outerwear=bool(day and day.needs_outerwear),
+                used_ids=frozenset(used_ids),
+                day=day,
+                occasion_type=occasion_type,
+                # Tahmin yoksa aya göre mevsim: Aralık'ta sandalet önerilmez.
+                season=None if day is not None else season_of_month(event.event_date.month),
+            )
         used_ids.update(
             item.id for item in items if group_of_item(item) in BODY_GROUPS
         )
 
         weather_headline = day.headline() if day is not None else None
-        if formal:
+        if reserved.get(event_id):
+            message = f"{event.title} {days} gün sonra: bu etkinlik için ayırdığın kombin hazır."
+        elif formal:
             if items:
                 message = (
                     f"{event.title} {days} gün sonra: dolabından "
@@ -138,7 +202,7 @@ def build_week_plan(
             message = f"{event.title} {days} gün sonra."
 
         plans.append(EventPlan(
-            event_id=getattr(event, "id", 0),
+            event_id=event_id,
             title=event.title,
             kind=kind,
             event_date=event.event_date,

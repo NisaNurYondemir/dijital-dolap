@@ -1,18 +1,24 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:dijital_dolap/widgets/category_filter.dart';
 import 'package:provider/provider.dart';
 import 'package:dijital_dolap/models/clothing_categories.dart';
 import 'package:dijital_dolap/models/clothing_item.dart';
 import 'package:dijital_dolap/models/occasion_group.dart';
+import 'package:dijital_dolap/data/outfit_repository.dart';
 import 'package:dijital_dolap/models/outfit.dart';
+import 'package:dijital_dolap/models/outfit_extras.dart';
 import 'package:dijital_dolap/models/outfit_score.dart';
+import 'package:dijital_dolap/providers/calendar_provider.dart';
 import 'package:dijital_dolap/providers/clothing_provider.dart';
 import 'package:dijital_dolap/providers/occasion_provider.dart';
 import 'package:dijital_dolap/providers/outfit_provider.dart';
+import 'package:dijital_dolap/providers/weather_provider.dart';
 import 'package:dijital_dolap/theme/app_theme.dart';
 import 'package:dijital_dolap/utils/error_text.dart';
 import 'package:dijital_dolap/widgets/clothing_thumb.dart';
+import 'package:dijital_dolap/widgets/reservation_guard.dart';
 
 /// Kullanıcının kendi kombinini seçerek oluşturduğu ekran.
 ///
@@ -30,8 +36,20 @@ class _NewOutfitScreenState extends State<NewOutfitScreen> {
   final _nameCtrl = TextEditingController();
   final _descCtrl = TextEditingController();
 
-  String? _category;
-  int? _occasionId;
+  CategoryFilterValue _filter = const CategoryFilterValue();
+
+  /// Seçilen amaç/ortamlar (seçim sırasıyla). Bir kombin aynı anda hem
+  /// günlük hem arkadaş buluşmasına uygun olabilir. Puan ilk seçilene göre.
+  final List<int> _occasionIds = <int>[];
+  int? get _occasionId => _occasionIds.isEmpty ? null : _occasionIds.first;
+
+  /// İleri tarihli etkinlik için ayırma (isteğe bağlı).
+  int? _reservedEventId;
+  String? _reservedEventTitle;
+
+  OutfitImprovement? _improvement;
+  bool _improveLoading = false;
+
   OutfitScore? _score;
   bool _scoreLoading = false;
   String? _scoreError;
@@ -59,14 +77,6 @@ class _NewOutfitScreenState extends State<NewOutfitScreen> {
     super.dispose();
   }
 
-  List<String> _categories(List<ClothingItem> items) {
-    final present = items.map((i) => i.category).toSet();
-    final known = kCategoryLabels.keys.where(present.contains);
-    final others = present.difference(kCategoryLabels.keys.toSet()).toList()
-      ..sort();
-    return [...known, ...others];
-  }
-
   void _toggle(ClothingItem item) {
     setState(() {
       if (!_selected.remove(item.id)) {
@@ -84,6 +94,8 @@ class _NewOutfitScreenState extends State<NewOutfitScreen> {
         _score = null;
         _scoreLoading = false;
         _scoreError = null;
+        _improvement = null;
+        _improveLoading = false;
       });
       return;
     }
@@ -107,6 +119,65 @@ class _NewOutfitScreenState extends State<NewOutfitScreen> {
       _scoreError = result == null
           ? friendlyError(provider.error ?? 'Uyum puanı alınamadı')
           : null;
+      _improveLoading = result != null;
+    });
+    if (result != null) await _loadImprovement(ids, token);
+  }
+
+  /// "Şu yerine bu" önerileri: uyumsuz ikililer ve dolaptan alternatifler.
+  Future<void> _loadImprovement(List<int> ids, int token) async {
+    final city = context.read<WeatherProvider>().city;
+    OutfitImprovement? result;
+    try {
+      result = await OutfitRepository().improve(
+        ids,
+        occasionId: _occasionId,
+        latitude: city?.latitude,
+        longitude: city?.longitude,
+        city: city?.name,
+      );
+    } catch (_) {
+      result = null; // öneri kartı isteğe bağlı; puan yine gösterilir
+    }
+    if (!mounted || token != _evalToken) return;
+    setState(() {
+      _improvement = result;
+      _improveLoading = false;
+    });
+  }
+
+  /// Öneriyi uygula: seçimi önerilen kombinle değiştir.
+  void _applyAlternative(OutfitAlternative alt) {
+    setState(() {
+      _selected
+        ..clear()
+        ..addAll(alt.clothingIds);
+    });
+    _scheduleEvaluation();
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('Denendi: ${alt.reason}')),
+    );
+  }
+
+  Future<void> _pickReservation() async {
+    final calendar = context.read<CalendarProvider>();
+    if (calendar.events.isEmpty) await calendar.loadAll();
+    if (!mounted) return;
+    final events = [
+      for (final e in calendar.events)
+        if (e.id != null) (id: e.id!, title: e.title, date: e.eventDate),
+    ];
+    final picked = await pickReservationEvent(
+      context,
+      events: events,
+      currentId: _reservedEventId,
+    );
+    if (picked == null || !mounted) return;
+    setState(() {
+      _reservedEventId = picked == 0 ? null : picked;
+      _reservedEventTitle = picked == 0
+          ? null
+          : events.firstWhere((e) => e.id == picked).title;
     });
   }
 
@@ -118,7 +189,8 @@ class _NewOutfitScreenState extends State<NewOutfitScreen> {
       final description = _descCtrl.text.trim();
       final created = await context.read<OutfitProvider>().saveOutfit(
             _selected.toList(),
-            occasionIds: _occasionId == null ? const [] : [_occasionId!],
+            occasionIds: List<int>.of(_occasionIds),
+            reservedEventId: _reservedEventId,
             name: name.isEmpty ? null : name,
             description: description.isEmpty ? null : description,
           );
@@ -139,15 +211,8 @@ class _NewOutfitScreenState extends State<NewOutfitScreen> {
     final clothing = context.watch<ClothingProvider>();
     final occasions = context.watch<OccasionProvider>();
     final all = clothing.items;
-    final categories = _categories(all);
-
-    final selectedCategory =
-        _category != null && all.any((i) => i.category == _category)
-            ? _category
-            : null;
-    final shown = selectedCategory == null
-        ? all
-        : all.where((i) => i.category == selectedCategory).toList();
+    final filter = _filter.normalize(all.map((i) => i.category));
+    final shown = all.where((i) => filter.matches(i.category)).toList();
 
     final byId = {for (final item in all) item.id: item};
     final selectedItems = [
@@ -209,6 +274,10 @@ class _NewOutfitScreenState extends State<NewOutfitScreen> {
                   padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
                   children: [
                     _scoreCard(theme),
+                    if (_selected.length >= 2) ...[
+                      const SizedBox(height: 12),
+                      _improvementCard(theme, byId),
+                    ],
                     const SizedBox(height: 16),
                     _selectedSection(theme, selectedItems),
                     const SizedBox(height: 16),
@@ -229,21 +298,10 @@ class _NewOutfitScreenState extends State<NewOutfitScreen> {
                       ],
                     ),
                     const SizedBox(height: 8),
-                    SizedBox(
-                      height: 44,
-                      child: ListView(
-                        scrollDirection: Axis.horizontal,
-                        children: [
-                          _categoryChip('Tümü', selectedCategory == null,
-                              () => setState(() => _category = null)),
-                          for (final category in categories)
-                            _categoryChip(
-                              categoryLabel(category),
-                              selectedCategory == category,
-                              () => setState(() => _category = category),
-                            ),
-                        ],
-                      ),
+                    CategoryFilter(
+                      categories: [for (final i in all) i.category],
+                      value: filter,
+                      onChanged: (v) => setState(() => _filter = v),
                     ),
                     const SizedBox(height: 10),
                     if (shown.isEmpty)
@@ -278,17 +336,6 @@ class _NewOutfitScreenState extends State<NewOutfitScreen> {
                       ),
                   ],
                 ),
-    );
-  }
-
-  Widget _categoryChip(String label, bool selected, VoidCallback onTap) {
-    return Padding(
-      padding: const EdgeInsets.only(right: 8),
-      child: ChoiceChip(
-        label: Text(label),
-        selected: selected,
-        onSelected: (_) => onTap(),
-      ),
     );
   }
 
@@ -467,6 +514,107 @@ class _NewOutfitScreenState extends State<NewOutfitScreen> {
     );
   }
 
+  Widget _improvementCard(ThemeData theme, Map<int, ClothingItem> byId) {
+    if (_improveLoading && _improvement == null) {
+      return _surface(
+        child: const Row(
+          children: [
+            SizedBox(
+              width: 18,
+              height: 18,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            ),
+            SizedBox(width: 12),
+            Expanded(child: Text('Dolabında daha iyi seçenek arıyorum…')),
+          ],
+        ),
+      );
+    }
+    final imp = _improvement;
+    if (imp == null || imp.isEmpty) return const SizedBox.shrink();
+    return _surface(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.tips_and_updates_outlined,
+                  size: 20, color: AppColors.slate),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text('Öneriler', style: theme.textTheme.titleMedium),
+              ),
+              if (imp.weather != null)
+                Text(imp.weather!, style: theme.textTheme.bodySmall),
+            ],
+          ),
+          for (final text in [...imp.weakPairs, ...imp.tips])
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(Icons.info_outline,
+                      size: 16, color: Colors.orange.shade800),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(text, style: theme.textTheme.bodySmall),
+                  ),
+                ],
+              ),
+            ),
+          if (imp.swaps.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            Text('Dolabından alternatifler',
+                style: theme.textTheme.titleSmall),
+            for (final alt in imp.swaps) _alternativeRow(theme, alt, 'Dene'),
+          ],
+          if (imp.additions.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            Text('Eklemeyi düşün', style: theme.textTheme.titleSmall),
+            for (final alt in imp.additions)
+              _alternativeRow(theme, alt, 'Ekle'),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _alternativeRow(
+      ThemeData theme, OutfitAlternative alt, String action) {
+    final gain = (alt.gain * 100).round();
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: Row(
+        children: [
+          ClothingThumb(item: alt.item, width: 44, height: 54),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(alt.reason, style: theme.textTheme.bodyMedium),
+                Text(
+                  gain > 0
+                      ? 'Uyum %${alt.percent} (+$gain)'
+                      : 'Uyum %${alt.percent}',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: Colors.green.shade800,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          TextButton(
+            onPressed: () => _applyAlternative(alt),
+            child: Text(action),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _selectedSection(ThemeData theme, List<ClothingItem> items) {
     return _surface(
       child: Column(
@@ -560,29 +708,48 @@ class _NewOutfitScreenState extends State<NewOutfitScreen> {
             ),
           ),
           const SizedBox(height: 6),
-          DropdownButtonFormField<int>(
-            key: ValueKey('occasion-${_occasionId ?? 0}-${groups.length}'),
-            initialValue: _occasionId ?? 0,
-            isExpanded: true,
-            decoration: const InputDecoration(
-              labelText: 'Etkinlik (isteğe bağlı)',
-              helperText: 'Seçersen puan etkinlik uyumunu da kapsar',
-            ),
-            items: [
-              const DropdownMenuItem<int>(
-                value: 0,
-                child: Text('Etkinlik yok'),
-              ),
+          Text('Amaç / ortam (birden fazla seçebilirsin)',
+              style: theme.textTheme.titleSmall),
+          const SizedBox(height: 4),
+          Text(
+            _occasionIds.isEmpty
+                ? 'Seçersen puan etkinlik uyumunu da kapsar.'
+                : 'Puan ilk seçtiğin ortama göre hesaplanır.',
+            style: theme.textTheme.bodySmall,
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
               for (final group in groups)
-                DropdownMenuItem<int>(
-                  value: group.id,
-                  child: Text(group.label),
+                FilterChip(
+                  label: Text(group.label),
+                  selected: _occasionIds.contains(group.id),
+                  onSelected: (on) {
+                    setState(() {
+                      on
+                          ? _occasionIds.add(group.id)
+                          : _occasionIds.remove(group.id);
+                    });
+                    _scheduleEvaluation();
+                  },
                 ),
             ],
-            onChanged: (value) {
-              setState(() => _occasionId = value == 0 ? null : value);
-              _scheduleEvaluation();
-            },
+          ),
+          const SizedBox(height: 8),
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: Icon(_reservedEventId == null
+                ? Icons.event_outlined
+                : Icons.event_available),
+            title: Text(_reservedEventId == null
+                ? 'Bir etkinlik için ayır (isteğe bağlı)'
+                : '$_reservedEventTitle için ayrıldı'),
+            subtitle: const Text(
+                'Ayrılan kombin önerilerde en sona alınır, giyerken uyarırım'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: _pickReservation,
           ),
         ],
       ),

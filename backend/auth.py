@@ -13,7 +13,9 @@ oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/auth/login")
 
 SECRET_KEY = os.getenv("SECRET_KEY")
 ALGORITHM  = os.getenv("ALGORITHM", "HS256")
-EXPIRE_MIN = int(os.getenv("ACCESS_TOKEN_EXPIRE_MINUTES", 60))
+# Oturum süresi (dakika). 0 ya da boş = süresiz: mobil uygulamada kullanıcı
+# çıkış yapana kadar oturum açık kalır. Süre isteniyorsa .env'de verilir.
+EXPIRE_MIN = int(os.getenv("ACCESS_TOKEN_EXPIRE_MINUTES") or 0)
 
 def get_db():
     db = SessionLocal()
@@ -30,7 +32,8 @@ def verify_password(plain: str, hashed: str) -> bool:
 
 def create_access_token(data: dict) -> str:
     to_encode = data.copy()
-    to_encode["exp"] = datetime.utcnow() + timedelta(minutes=EXPIRE_MIN)
+    if EXPIRE_MIN > 0:
+        to_encode["exp"] = datetime.utcnow() + timedelta(minutes=EXPIRE_MIN)
     return jwt.encode(to_encode, SECRET_KEY, algorithm=ALGORITHM)
 
 def get_current_user(token: str = Depends(oauth2_scheme), db: Session = Depends(get_db)) -> User:

@@ -37,7 +37,7 @@ def wardrobe_dashboard(
     """Kullanıcının dolap özeti + kısa Türkçe içgörüler."""
     user_id = current_user.id
     clothes = (
-        db.query(Clothing).filter(Clothing.user_id == user_id).all()
+        db.query(Clothing).filter(Clothing.user_id == user_id, Clothing.deleted_at.is_(None)).all()
     )
     items = len(clothes)
     dirty = sum(1 for c in clothes if c.is_dirty)
@@ -47,7 +47,9 @@ def wardrobe_dashboard(
     # Mevsim dağılımı
     season_counts: dict[str, int] = {}
     for c in clothes:
-        season_counts[c.season] = season_counts.get(c.season, 0) + 1
+        # Birden fazla mevsimli parça her mevsimde sayılır; "tum" ayrı kalır.
+        for s in (c.season or "tum").split(","):
+            season_counts[s] = season_counts.get(s, 0) + 1
 
     # Kategori dağılımı (+ giyilme sayıları)
     cat_rows = (
@@ -56,7 +58,7 @@ def wardrobe_dashboard(
             func.count(wear_items.c.wear_id).label("wears"),
         )
         .outerjoin(wear_items, wear_items.c.clothing_id == Clothing.id)
-        .filter(Clothing.user_id == user_id)
+        .filter(Clothing.user_id == user_id, Clothing.deleted_at.is_(None))
         .group_by(Clothing.category)
         .order_by(func.count(wear_items.c.wear_id).desc())
         .all()
@@ -87,7 +89,8 @@ def wardrobe_dashboard(
         )
         .join(wear_items, wear_items.c.clothing_id == Clothing.id)
         .join(WearHistory, WearHistory.id == wear_items.c.wear_id)
-        .filter(Clothing.user_id == user_id)
+        # Dolaptan silinen (arşivlenen) parçalar özetlerde görünmez.
+        .filter(Clothing.user_id == user_id, Clothing.deleted_at.is_(None))
         .group_by(Clothing.id)
     )
     top_worn_rows = (
@@ -218,7 +221,7 @@ def style_profile_endpoint(
 ):
     """Kullanicinin giyim gecmisinden ogrenilmis tarz profili."""
     user_id = current_user.id
-    clothes = db.query(Clothing).filter(Clothing.user_id == user_id).all()
+    clothes = db.query(Clothing).filter(Clothing.user_id == user_id, Clothing.deleted_at.is_(None)).all()
 
     items = [
         StyleItem(
@@ -323,7 +326,7 @@ def week_plan(
         .all()
     )
     clothes = (
-        db.query(Clothing).filter(Clothing.user_id == current_user.id).all()
+        db.query(Clothing).filter(Clothing.user_id == current_user.id, Clothing.deleted_at.is_(None)).all()
     )
 
     forecast_by_date: dict[str, object] = {}
@@ -335,7 +338,21 @@ def week_plan(
         except WeatherError:
             forecast_by_date = {}
 
-    plans = build_week_plan(events, clothes, now, forecast_by_date)
+    event_ids = [e.id for e in events]
+    reserved: dict[int, list] = {}
+    if event_ids:
+        for outfit in (
+            db.query(Outfit)
+            .options(selectinload(Outfit.clothes))
+            .filter(
+                Outfit.user_id == current_user.id,
+                Outfit.reserved_event_id.in_(event_ids),
+            )
+            .all()
+        ):
+            reserved.setdefault(outfit.reserved_event_id, list(outfit.clothes))
+
+    plans = build_week_plan(events, clothes, now, forecast_by_date, reserved=reserved)
     items_by_id = {c.id: c for c in clothes}
     return {
         "generated_at": now,

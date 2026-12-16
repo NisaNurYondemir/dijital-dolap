@@ -14,7 +14,7 @@ from typing import Iterable, Optional
 
 from category_utils import normalize_category
 from occasion_types import OCCASION_TYPE_LABELS, OCCASION_TYPES
-from taxonomy import ACCESSORY_SUBTYPES, SHOE_SUBTYPES
+from taxonomy import ACCESSORY_SUBTYPES, SHOE_SUBTYPES, main_of
 
 ALLOWED = 1.0
 SOFT = 0.45
@@ -37,7 +37,7 @@ OCCASION_BLOCKED: dict[str, set[str]] = {
         "ayakkabi", "loafer", "topuklu", "sandalet", "terlik", "cizme", "blazer", "takimelbise",
         "sal", "taki", "gomlek", "bluz", "jean", "kot", "pantolon",
         "elbise", "tulum", "kemer", "iccamasir", "iccamasiri",
-        "pijama", "gecelik", "mayo",
+        "pijama", "gecelik", "mayo", "etek", "kulotlucorap",
     },
     "work": {
         "esofman", "esofmanust", "sort", "tayt", "atlet", "iccamasir", "iccamasiri",
@@ -45,6 +45,12 @@ OCCASION_BLOCKED: dict[str, set[str]] = {
     },
     "casual": {
         "iccamasir", "iccamasiri", "pijama", "gecelik", "mayo",
+    },
+    # Okul: günlük gibi, ama spor kıyafetleri (eşofman, tayt) okula
+    # önerilmez. Sweatshirt/kapüşonlu okulda olağan, serbest kalır.
+    "school": {
+        "esofman", "esofmanust", "tayt", "atlet", "iccamasir", "iccamasiri",
+        "terlik", "pijama", "gecelik", "mayo",
     },
     "romantic": {
         "esofman", "esofmanust", "atlet", "iccamasir", "iccamasiri",
@@ -59,7 +65,7 @@ OCCASION_SOFT: dict[str, set[str]] = {
         "sneaker", "sandalet", "sapka", "bere",
     },
     "sport": {
-        "bot", "ceket", "kazak", "etek", "canta",
+        "bot", "ceket", "kazak", "canta",
     },
     "work": {
         "hoodie", "sweatshirt", "kapusonlu", "tshirt", "tisort",
@@ -67,6 +73,7 @@ OCCASION_SOFT: dict[str, set[str]] = {
         "bere",
     },
     "casual": set(),
+    "school": set(),
     "romantic": {
         "sweatshirt", "hoodie", "kapusonlu", "top", "sort",
         "tshirt", "tisort", "jean", "kot", "sneaker", "sapka", "bere",
@@ -90,12 +97,19 @@ def _is_shoe(item, name: str) -> bool:
     return name in SHOE_SUBTYPES or getattr(item, "main_category", None) == "ayakkabi"
 
 
+# Sporda alt giyim yalnızca bunlardan olur: etek, jean, pantolon (ve
+# sonradan eklenecek başka alt türler) spora önerilmez.
+SPORT_BOTTOMS = {"esofman", "tayt", "sort"}
+
+
 def item_occasion_fit(category: str, occasion_type: Optional[str]) -> float:
     """Bir parçanın etkinliğe uygunluk puanı: 1.0 / 0.45 / 0.0."""
     if not occasion_type:
         return ALLOWED
     name = normalize_category(category)
     if name in OCCASION_BLOCKED.get(occasion_type, set()):
+        return BLOCKED
+    if occasion_type == "sport" and main_of(category) == "alt" and name not in SPORT_BOTTOMS:
         return BLOCKED
     if name in OCCASION_SOFT.get(occasion_type, set()):
         return SOFT

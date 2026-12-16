@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:dijital_dolap/providers/calendar_provider.dart';
+import 'package:dijital_dolap/widgets/reservation_guard.dart';
 import 'package:provider/provider.dart';
 import 'package:dijital_dolap/data/outfit_repository.dart';
 import 'package:dijital_dolap/models/outfit.dart';
@@ -101,8 +103,46 @@ class _OutfitDetailScreenState extends State<OutfitDetailScreen> {
     setState(() => _outfit = updated);
   }
 
+  /// İleri tarihli bir takvim etkinliği için kombini ayırır / ayırmayı kaldırır.
+  Future<void> _reserve() async {
+    final calendar = context.read<CalendarProvider>();
+    if (calendar.events.isEmpty) await calendar.loadAll();
+    if (!mounted) return;
+    final picked = await pickReservationEvent(
+      context,
+      events: [
+        for (final e in calendar.events)
+          if (e.id != null) (id: e.id!, title: e.title, date: e.eventDate),
+      ],
+      currentId: _outfit.reservedEvent?.id,
+    );
+    if (picked == null || !mounted) return;
+    final provider = context.read<OutfitProvider>();
+    final updated =
+        await provider.setReservation(_outfit, picked == 0 ? null : picked);
+    if (!mounted) return;
+    if (updated == null) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text(friendlyError(provider.error ?? 'Kaydedilemedi')),
+      ));
+      return;
+    }
+    setState(() => _outfit = updated);
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content: Text(updated.reservedEvent != null
+          ? 'Kombin ${updated.reservedEvent!.message}'
+          : 'Ayırma kaldırıldı'),
+    ));
+  }
+
   Future<void> _worn() async {
     final wear = context.read<WearProvider>();
+    final allowed = await confirmWearIfReserved(
+      context,
+      outfitId: _saved ? _outfit.id : null,
+      clothingIds: _saved ? const [] : _outfit.clothes.map((c) => c.id).toList(),
+    );
+    if (!allowed || !mounted) return;
     final entry = _saved
         ? await wear.log(outfitId: _outfit.id)
         : await wear.log(
@@ -165,6 +205,14 @@ class _OutfitDetailScreenState extends State<OutfitDetailScreen> {
         actions: [
           if (_saved)
             IconButton(
+              tooltip: 'Etkinlik için ayır',
+              icon: Icon(_outfit.reservedEvent != null
+                  ? Icons.event_available
+                  : Icons.event_outlined),
+              onPressed: _reserve,
+            ),
+          if (_saved)
+            IconButton(
               tooltip: 'İsim / açıklama düzenle',
               icon: const Icon(Icons.edit_outlined),
               onPressed: _editDetails,
@@ -206,6 +254,10 @@ class _OutfitDetailScreenState extends State<OutfitDetailScreen> {
                   ),
                 ),
                 const SizedBox(height: 10),
+                if (_outfit.reservedEvent != null) ...[
+                  ReservedBadge(event: _outfit.reservedEvent!),
+                  const SizedBox(height: 8),
+                ],
                 if (_outfit.scoreLabel.isNotEmpty) ...[
                   Row(
                     children: [

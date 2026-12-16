@@ -66,3 +66,19 @@ class WearOut(BaseModel):
     location: Optional[str]
     created_at: Optional[datetime]
     clothes: list[ClothingOut]
+
+
+class WearDetailOut(BaseModel):
+    """Giyim kaydının ayrıntısı: giyilen parçalar, kombinin uyum puanları ve
+    modelin yorumları. Silinen parçalar `clothes` içinde `deleted_at` dolu
+    olarak döner ve `removed_ids` listesinde yer alır."""
+
+    entry: WearOut
+    outfit_name: Optional[str] = None
+    occasion_type: Optional[str] = None
+    score: Optional[float] = None
+    color_score: Optional[float] = None
+    pattern_score: Optional[float] = None
+    occasion_score: Optional[float] = None
+    reasons: list[str] = []
+    removed_ids: list[int] = []

@@ -29,6 +29,9 @@ class ClothingItem {
   final String? imagePath;         // "uploads/xxx.png"
   final DateTime createdAt;
 
+  /// Dolaptan silindiyse (geçmişte görünmeye devam eder) silinme zamanı.
+  final DateTime? deletedAt;
+
   const ClothingItem({
     required this.id,
     required this.userId,
@@ -52,6 +55,7 @@ class ClothingItem {
     this.wearCountSinceWash = 0,
     this.imagePath,
     required this.createdAt,
+    this.deletedAt,
   });
 
   /// Backend'den gelen JSON'u modele çevir
@@ -79,6 +83,9 @@ class ClothingItem {
       wearCountSinceWash: json['wear_count_since_wash'] as int? ?? 0,
       imagePath: json['image_path'] as String?,
       createdAt: DateTime.parse(json['created_at'] as String),
+      deletedAt: json['deleted_at'] != null
+          ? DateTime.tryParse(json['deleted_at'] as String)
+          : null,
     );
   }
 
@@ -106,6 +113,9 @@ class ClothingItem {
     if (stored != null && stored.isNotEmpty && stored != 'diger') return stored;
     return mainOf(category);
   }
+
+  /// Parça dolaptan kaldırılmış mı (yalnızca geçmiş kayıtlarında görünür).
+  bool get isRemoved => deletedAt != null;
 
   bool get isWearable => !isDirty && (!needsIroning || isIroned);
 }

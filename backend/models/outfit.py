@@ -68,8 +68,17 @@ class Outfit(Base):
     name        = Column(String(60), nullable=True)     # kullanıcı verirse
     description = Column(String(300), nullable=True)    # serbest açıklama
     created_at = Column(DateTime(timezone=True), server_default=func.now())
+    # İleri tarihli bir etkinlik için ayrılmış kombin (düğün, mülakat...).
+    # Etkinlik silinirse ayırma da kalkar.
+    reserved_event_id = Column(
+        Integer,
+        ForeignKey("calendar_events.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
 
     owner    = relationship("User",     back_populates="outfits")
+    reserved_event = relationship("CalendarEvent")
     clothes  = relationship("Clothing", secondary=outfit_items)
     groups   = relationship(
         "OccasionGroup",

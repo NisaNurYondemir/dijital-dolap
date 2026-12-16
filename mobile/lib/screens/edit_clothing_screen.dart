@@ -5,6 +5,7 @@ import 'package:dijital_dolap/models/clothing_categories.dart';
 import 'package:dijital_dolap/models/clothing_item.dart';
 import 'package:dijital_dolap/providers/clothing_provider.dart';
 import 'package:dijital_dolap/theme/app_theme.dart';
+import 'package:dijital_dolap/widgets/clothing_fields.dart';
 
 /// Var olan bir kıyafetin bilgilerini düzenler (fotoğraf değişmez).
 class EditClothingScreen extends StatefulWidget {
@@ -20,7 +21,8 @@ class _EditClothingScreenState extends State<EditClothingScreen> {
   late final TextEditingController _colorNameCtrl;
   late String _mainCategory;
   late String _category;
-  late String _season;
+  late Set<String> _seasons; // boş = tüm mevsimler
+  PickedColor? _pickedColor;
   String? _pattern;
   String? _patternScale;
   late bool _isDirty;
@@ -40,7 +42,7 @@ class _EditClothingScreenState extends State<EditClothingScreen> {
     _colorNameCtrl = TextEditingController(text: i.colorName ?? '');
     _category = i.category;
     _mainCategory = i.effectiveMainCategory;
-    _season = i.season;
+    _seasons = parseSeasons(i.season);
     _pattern = i.pattern;
     _patternScale = i.patternScale;
     _isDirty = i.isDirty;
@@ -78,7 +80,32 @@ class _EditClothingScreenState extends State<EditClothingScreen> {
       _mainCategory = main;
       if (subtypes.isNotEmpty && !subtypes.contains(_category)) {
         _category = subtypes.first;
+        _applyCategoryDefaults(_category);
       }
+    });
+  }
+
+  /// Tür değişince otomatik değerler (sandalet yağmura dayanıksız, gömlek
+  /// ütü ister, çizme kışlık). Yalnızca açılabilen bayraklar eklenir.
+  void _applyCategoryDefaults(String category) {
+    final f = categoryFlagDefaults(category);
+    if (f.rainSensitive) _rainSensitive = true;
+    if (f.needsIroning && !_needsIroning) {
+      _needsIroning = true;
+      _isIroned = true;
+    }
+    final season = categorySeasonDefault(category);
+    if (season.isNotEmpty && _seasons.isEmpty) _seasons = season;
+  }
+
+  Future<void> _pickColor() async {
+    final url = widget.item.imageUrlFor(ApiClient.baseUrl);
+    if (url == null) return;
+    final picked = await pickColorFromImage(context, NetworkImage(url));
+    if (picked == null || !mounted) return;
+    setState(() {
+      _pickedColor = picked;
+      if (picked.name != null) _colorNameCtrl.text = picked.name!;
     });
   }
 
@@ -99,8 +126,13 @@ class _EditClothingScreenState extends State<EditClothingScreen> {
       'category': _category,
       'main_category': _mainCategory,
       if (categoryChanged) 'category_source': 'manual',
-      'season': _season,
+      'season': joinSeasons(_seasons),
       'color_name': name.isEmpty ? null : name,
+      if (_pickedColor != null) ...{
+        'hue': _pickedColor!.hue,
+        'saturation': _pickedColor!.saturation,
+        'lightness': _pickedColor!.lightness,
+      },
       'pattern': _pattern,
       'pattern_scale': _patternScale,
       if (patternChanged) 'pattern_source': 'manual',
@@ -132,7 +164,11 @@ class _EditClothingScreenState extends State<EditClothingScreen> {
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('Kıyafet silinsin mi?'),
-        content: const Text('Bu işlem geri alınamaz.'),
+        content: const Text(
+          'Bu kıyafetin yer aldığı kayıtlı kombinler de silinecek. '
+          'Daha önce giydiysen giyim geçmişindeki kayıtların korunur. '
+          'Bu işlem geri alınamaz.',
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(false),
@@ -169,7 +205,7 @@ class _EditClothingScreenState extends State<EditClothingScreen> {
   Widget build(BuildContext context) {
     final item = widget.item;
     final url = item.imageUrlFor(ApiClient.baseUrl);
-    final color = item.color;
+    final color = _pickedColor?.color ?? item.color;
 
     return Scaffold(
       appBar: AppBar(title: const Text('Kıyafeti düzenle')),
@@ -236,47 +272,23 @@ class _EditClothingScreenState extends State<EditClothingScreen> {
             ),
             onChanged: _busy
                 ? null
-                : (v) => setState(() => _category = v ?? _category),
+                : (v) => setState(() {
+                      _category = v ?? _category;
+                      _applyCategoryDefaults(_category);
+                    }),
           ),
           const SizedBox(height: 20),
-          DropdownButtonFormField<String>(
-            key: ValueKey('season_$_season'),
-            initialValue: _season,
-            decoration: const InputDecoration(
-              labelText: 'Mevsim',
-              border: OutlineInputBorder(),
-              prefixIcon: Icon(Icons.wb_sunny_outlined),
-            ),
-            items: _menuItems(kSeasonLabels, _season, _season),
-            onChanged:
-                _busy ? null : (v) => setState(() => _season = v ?? _season),
+          SeasonChips(
+            selected: _seasons,
+            enabled: !_busy,
+            onChanged: (v) => setState(() => _seasons = v),
           ),
           const SizedBox(height: 20),
-          Row(
-            children: [
-              Container(
-                width: 56,
-                height: 56,
-                decoration: BoxDecoration(
-                  color: color ?? Colors.grey.shade300,
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: AppColors.line),
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: TextFormField(
-                  controller: _colorNameCtrl,
-                  enabled: !_busy,
-                  decoration: const InputDecoration(
-                    labelText: 'Renk adı',
-                    helperText: 'Renk önizlemesi fotoğraftan alınır',
-                    border: OutlineInputBorder(),
-                    prefixIcon: Icon(Icons.palette_outlined),
-                  ),
-                ),
-              ),
-            ],
+          ColorPickerRow(
+            color: color,
+            nameController: _colorNameCtrl,
+            enabled: !_busy,
+            onPick: url == null ? null : _pickColor,
           ),
           const SizedBox(height: 12),
           if (widget.item.palette.isNotEmpty) ...[

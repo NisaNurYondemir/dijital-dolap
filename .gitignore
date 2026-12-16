@@ -23,3 +23,17 @@ datasets/
 
 # Flutter web yerel canvaskit kopyası (SDK artefaktı; web hata ayıklama için)
 mobile/web/canvaskit/
+# Anket ve renk ölçümü çıktıları (kişisel görseller, katılımcı yanıtları)
+backend/anket/
+backend/renk_*.csv
+backend/katki_verisi/
+
+# Yerel derleme çıktıları, betikler ve imza anahtarları (repoda tutulmaz)
+.env.*
+!.env.example
+*.apk
+*.aab
+*.bat
+*.jks
+*.keystore
+mobile/android/key.properties
