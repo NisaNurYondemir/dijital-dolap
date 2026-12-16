@@ -79,8 +79,36 @@ Map<String, dynamic> _planJson(DateTime start) => {
       ],
     };
 
+/// Yeniden planlama cevabı: kilitli seçimler korunur, 3. gün "kirli
+/// kalacak parça" yüzünden güncellenmiş gelir.
+Map<String, dynamic> _replannedJson(
+  DateTime start,
+  List<Map<String, dynamic>> locked,
+) {
+  final json = _planJson(start);
+  final byKey = {for (final l in locked) l['key']: l['item_ids'] as List<int>};
+  final days = json['days'] as List;
+  for (var i = 0; i < days.length; i++) {
+    final slots = (days[i] as Map)['slots'] as List;
+    final slot = slots.first as Map<String, dynamic>;
+    final chosen = i == 2 ? [3, 2] : (byKey[slot['key']] ?? [1, 2]);
+    slot['chosen'] = {'item_ids': chosen, 'score': 0.9, 'reasons': []};
+    slot['alternatives'] = [
+      for (final ids in [
+        [1, 2],
+        [3, 2],
+      ])
+        if (ids.join(',') != chosen.join(','))
+          {'item_ids': ids, 'score': 0.8, 'reasons': []},
+    ];
+    slot['updated'] = i == 2;
+  }
+  return json;
+}
+
 class _FakeRepo extends PlannerRepository {
   List<PlanDayInput>? sentDays;
+  List<Map<String, dynamic>>? sentLocked;
 
   @override
   Future<WeekState> getWeek(DateTime start) async => WeekState.fromJson({
@@ -111,8 +139,13 @@ class _FakeRepo extends PlannerRepository {
     List<PlanDayInput> days, {
     double? latitude,
     double? longitude,
+    List<Map<String, dynamic>>? locked,
   }) async {
     sentDays = days;
+    if (locked != null) {
+      sentLocked = locked;
+      return WeeklyPlan.fromJson(_replannedJson(start, locked));
+    }
     return WeeklyPlan.fromJson(_planJson(start));
   }
 }
@@ -208,8 +241,28 @@ void main() {
     await tester.pump();
     await tester.tap(find.text('Planıma ekle'));
     await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    // Seçim değişince mevcut seçimler kilitlenip yeniden planlanır.
+    expect(repo.sentLocked, isNotNull);
+    expect(repo.sentLocked!.first['item_ids'], [4]);
+    expect(find.textContaining('Kirli kalacak parça yüzünden güncellendi'),
+        findsOneWidget);
     await tester.scrollUntilVisible(find.text('Alternatifleri gör (2)'), -300,
         scrollable: find.byType(Scrollable).first);
     expect(find.text('Alternatifleri gör (2)'), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('Güncellendi'), 300,
+        scrollable: find.byType(Scrollable).first);
+    expect(find.text('Güncellendi'), findsOneWidget);
+  });
+
+  test('Ayrılmış (sabit) yuva kilitlenmez ve yeniden ayrılmaz', () {
+    final json = _planJson(DateTime(2026, 12, 15));
+    final first = ((json['days'] as List).first as Map)['slots'] as List;
+    (first.first as Map)['fixed'] = true;
+    (first.first as Map)['reserved_outfit_id'] = 9;
+    final plan = WeeklyPlan.fromJson(json);
+    expect(plan.days.first.slots.first.fixed, isTrue);
+    expect(plan.lockedJson().length, 6);
+    expect((plan.reserveJson()['slots'] as List).length, 6);
   });
 }

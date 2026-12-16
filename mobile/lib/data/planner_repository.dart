@@ -15,6 +15,7 @@ class PlannerRepository {
     List<PlanDayInput> days, {
     double? latitude,
     double? longitude,
+    List<Map<String, dynamic>>? locked,
   }) async {
     final res = await _api.post(
       '/planner/week',
@@ -23,6 +24,7 @@ class PlannerRepository {
         'lat': ?latitude,
         'lon': ?longitude,
         'days': days.map((d) => d.toJson()).toList(),
+        'locked': ?locked,
       },
     );
     return WeeklyPlan.fromJson(res as Map<String, dynamic>);

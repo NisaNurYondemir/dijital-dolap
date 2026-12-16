@@ -176,6 +176,139 @@ def test_no_bonus_when_everything_recently_worn():
 
 
 # --------------------------------------------------------------------------
+# Spor / okul ayrımı, çamaşır bütçesi, ayrılmış ve kilitli yuvalar
+# --------------------------------------------------------------------------
+
+def _chosen_ids(result, day_index, slot_index=0):
+    slot = result.days[day_index].slots[slot_index]
+    return {i.id for i in slot.options[0].items} if slot.options else set()
+
+
+def _all_option_ids(slot):
+    return {i.id for o in slot.options for i in o.items}
+
+
+def _sport_wardrobe():
+    return _wardrobe() + [
+        _item(20, "tayt", "alt", light=10, color="siyah"),
+        _item(21, "esofmanust", "ust", light=30, color="gri"),
+        _item(22, "etek", "alt", hue=0, sat=40, light=40, color="kirmizi"),
+    ]
+
+
+def test_school_and_work_never_get_sportswear():
+    events = {
+        i: [PlanEvent("Okul", "school")] if i % 2 == 0 else [PlanEvent("İş", "work")]
+        for i in range(7)
+    }
+    result = build_weekly_plan(_week(events), _sport_wardrobe(), NOW)
+    for d in result.days:
+        for s in d.slots:
+            assert s.options
+            assert not _all_option_ids(s) & {6, 20, 21}, d.day
+
+
+def test_sport_never_gets_skirt_or_shirt():
+    events = {i: [PlanEvent("Spor", "sport")] for i in range(7)}
+    result = build_weekly_plan(_week(events), _sport_wardrobe(), NOW)
+    for d in result.days:
+        for s in d.slots:
+            for o in s.options:
+                cats = {i.category for i in o.items}
+                assert not cats & {"etek", "gomlek", "jean", "pantolon", "elbise"}
+
+
+def test_piece_that_gets_dirty_is_not_suggested_again():
+    clothes = _wardrobe()
+    budget = {c.id: 1 for c in clothes if group_of_item(c) in ("ust", "alt", "elbise")}
+    result = build_weekly_plan(_week(), clothes, NOW, wear_budget=budget)
+    seen: set[int] = set()
+    for i, d in enumerate(result.days):
+        slot = d.slots[0]
+        if slot.laundry_short:
+            # Temiz parça bitti: not düşülür, plan yine de bir kombin verir.
+            assert "çamaşır" in slot.note
+            assert slot.options
+            continue
+        ids = _chosen_ids(result, i)
+        body = {x for x in ids if x in budget}
+        assert not body & seen, (d.day, body & seen)
+        # Alternatifler de kirlenmiş parça içermez.
+        assert not _all_option_ids(slot) & seen & set(budget)
+        seen |= body
+
+
+def test_two_wear_piece_can_repeat_once():
+    clothes = _wardrobe()
+    budget = {c.id: 2 for c in clothes}
+    result = build_weekly_plan(_week(), clothes, NOW, wear_budget=budget)
+    counts: dict[int, int] = {}
+    for i, d in enumerate(result.days):
+        if d.slots[0].laundry_short:
+            continue
+        for x in _chosen_ids(result, i):
+            counts[x] = counts.get(x, 0) + 1
+    assert counts and max(counts.values()) <= 2
+
+
+def test_reserved_event_outfit_is_untouched_and_kept_clean():
+    clothes = _wardrobe()
+    by_id = {c.id: c for c in clothes}
+    reserved = [by_id[2], by_id[5], by_id[8]]   # gömlek + pantolon + bot
+    thursday = PlanEvent("Mülakat", "work", event_id=99,
+                         reserved_items=reserved, reserved_outfit_id=7)
+    budget = {2: 1, 5: 2}
+    holds = [(START + timedelta(days=3), frozenset({2, 5, 8}))]
+    result = build_weekly_plan(
+        _week({3: [thursday]}), clothes, NOW,
+        wear_budget=budget, holds=holds,
+    )
+    slot = result.days[3].slots[0]
+    assert slot.fixed and slot.reserved_outfit_id == 7
+    assert [i.id for i in slot.options[0].items] == [2, 5, 8]
+    assert len(slot.options) == 1          # alternatif yok, dokunulmaz
+    # Gömlek (1 giyiliş) perşembeye kadar hiç önerilmez; pantolon
+    # (2 giyiliş) en fazla bir kez giyilir ki perşembeye temiz kalsın.
+    before = [_all_option_ids(result.days[i].slots[0]) for i in range(3)]
+    assert all(2 not in ids for ids in before)
+    assert sum(5 in _chosen_ids(result, i) for i in range(3)) <= 1
+
+
+def test_swap_replans_only_affected_later_days():
+    clothes = _wardrobe()
+    budget = {c.id: 1 for c in clothes if group_of_item(c) in ("ust", "alt", "elbise")}
+    first = build_weekly_plan(_week(), clothes, NOW, wear_budget=budget)
+    locked = {
+        s.key: [i.id for i in s.options[0].items]
+        for d in first.days for s in d.slots if s.options
+    }
+    # Pazartesi, sonraki bir günde kullanılan üstle değiştirilir.
+    by_id = {c.id: c for c in clothes}
+    later_top = next(
+        (i, x) for i in range(1, 7)
+        if not first.days[i].slots[0].laundry_short
+        for x in _chosen_ids(first, i) if group_of_item(by_id[x]) == "ust"
+    )
+    day_index, top_id = later_top
+    monday = first.days[0].slots[0]
+    swapped = [i.id for i in monday.options[0].items if group_of_item(i) != "ust"] + [top_id]
+    locked[monday.key] = swapped
+    second = build_weekly_plan(
+        _week(), clothes, NOW, wear_budget=budget, locked=locked,
+    )
+    assert _chosen_ids(second, 0) == set(swapped)
+    assert not second.days[0].slots[0].updated
+    affected = second.days[day_index].slots[0]
+    assert affected.updated
+    assert top_id not in _chosen_ids(second, day_index)
+    # Etkilenmeyen günler aynen kalır.
+    for i, d in enumerate(second.days):
+        s = d.slots[0]
+        if not s.updated:
+            assert _chosen_ids(second, i) == set(locked[s.key]), d.day
+
+
+# --------------------------------------------------------------------------
 # Uç noktalar (bellek içi SQLite)
 # --------------------------------------------------------------------------
 
@@ -336,3 +469,80 @@ def test_start_out_of_range_rejected(api):
     client, _ = api
     far = date.today() + timedelta(days=30)
     assert client.post("/planner/week", json={"start": far.isoformat()}).status_code == 400
+
+
+def test_event_with_own_outfit_is_fixed_and_not_overwritten(api):
+    client, groups = api
+    start = date.today()
+    thursday = start + timedelta(days=3)
+    ev = client.post("/events/", json={
+        "title": "Mülakat", "kind": "genel",
+        "event_date": f"{thursday.isoformat()}T12:00:00Z",
+    }).json()
+    own = client.post("/outfits/", json={
+        "clothing_ids": [2, 5, 8], "reserved_event_id": ev["id"], "name": "Mülakat kombini",
+    })
+    assert own.status_code == 201, own.text
+    own_id = own.json()["id"]
+
+    week = client.get(f"/planner/week?start={start.isoformat()}").json()
+    days = [{"date": d["date"], "events": d["events"],
+             "single_outfit": d["single_outfit"]} for d in week["days"]]
+    plan = client.post("/planner/week", json={"start": start.isoformat(), "days": days}).json()
+    slot = plan["days"][3]["slots"][0]
+    assert slot["fixed"] is True and slot["reserved_outfit_id"] == own_id
+    assert slot["chosen"]["item_ids"] == [2, 5, 8] and slot["alternatives"] == []
+    # Gömlek (1 giyişte kirli) perşembeden önce hiçbir güne önerilmez.
+    for d in plan["days"][:3]:
+        for s in d["slots"]:
+            assert 2 not in s["chosen"]["item_ids"]
+            assert all(2 not in a["item_ids"] for a in s["alternatives"])
+
+    slots = [{"date": d["date"], "item_ids": s["chosen"]["item_ids"],
+              "events": s["events"], "single_outfit": True}
+             for d in plan["days"] for s in d["slots"]]
+    res = client.post("/planner/week/reserve", json={"start": start.isoformat(), "slots": slots})
+    assert res.status_code == 200, res.text
+    assert len(res.json()["reserved"]) == 6     # mülakat yuvası atlandı
+    outfits = client.get("/outfits/").json()
+    mine = [o for o in outfits if o["id"] == own_id]
+    assert mine and sorted(c["id"] for c in mine[0]["clothes"]) == [2, 5, 8]
+    client.delete(f"/planner/week?start={start.isoformat()}")
+    assert [o["id"] for o in client.get("/outfits/").json()] == [own_id]
+
+
+def test_school_group_and_titles_keep_sportswear_out(api):
+    client, groups = api
+    start = date.today()
+    days = [
+        {"date": (start + timedelta(days=i)).isoformat(), "events": [
+            {"title": "Okul", "occasion_group_id": groups["school"]}
+            if i % 2 == 0 else {"title": "İş toplantısı"},
+        ]}
+        for i in range(7)
+    ]
+    plan = client.post("/planner/week", json={"start": start.isoformat(), "days": days}).json()
+    for d in plan["days"]:
+        s = d["slots"][0]
+        assert 6 not in s["chosen"]["item_ids"]          # eşofman altı
+        assert all(6 not in a["item_ids"] for a in s["alternatives"])
+    assert plan["days"][1]["slots"][0]["events"][0]["occasion_type"] == "work"
+
+
+def test_locked_choices_are_kept(api):
+    client, _ = api
+    start = date.today()
+    plan = client.post("/planner/week", json={"start": start.isoformat()}).json()
+    locked = [{"key": s["key"], "item_ids": s["chosen"]["item_ids"]}
+              for d in plan["days"] for s in d["slots"] if s["chosen"]]
+    monday = plan["days"][0]["slots"][0]
+    if monday["alternatives"]:
+        locked[0]["item_ids"] = monday["alternatives"][0]["item_ids"]
+    again = client.post("/planner/week", json={
+        "start": start.isoformat(), "locked": locked,
+    }).json()
+    assert again["days"][0]["slots"][0]["chosen"]["item_ids"] == locked[0]["item_ids"]
+    for d, lk in zip(again["days"], locked):
+        s = d["slots"][0]
+        if not s["updated"]:
+            assert s["chosen"]["item_ids"] == lk["item_ids"]

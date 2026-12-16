@@ -13,6 +13,7 @@ oluşturduğu kombinlerin açıklaması PLAN_MARKER ile başlar; etkinliği
 olmayan günler için kind="haftalik_plan" olaylar açılır.
 """
 import json
+from types import SimpleNamespace
 from datetime import date, datetime, time, timedelta, timezone
 from typing import Optional
 
@@ -26,7 +27,10 @@ from models.clothing import Clothing
 from models.occasion import OccasionGroup
 from models.outfit import Outfit, WearHistory
 from models.user import User
+from laundry import rule_for
+from occasion_types import infer_occasion_type
 from reservations import MONTHS_TR, build_reservations
+from week import occasion_type_of
 from schemas.clothing import ClothingOut
 from weekly_planner import (
     LONG_UNWORN_DAYS,
@@ -63,11 +67,19 @@ class PlanDayIn(BaseModel):
     events: list[PlanEventIn] = Field(default_factory=list, max_length=4)
 
 
+class LockedSlotIn(BaseModel):
+    key: str = Field(min_length=1, max_length=20)
+    item_ids: list[int] = Field(min_length=1, max_length=20)
+
+
 class PlanRequest(BaseModel):
     start: date
     lat: Optional[float] = Field(None, ge=-90, le=90)
     lon: Optional[float] = Field(None, ge=-180, le=180)
     days: list[PlanDayIn] = Field(default_factory=list, max_length=WEEK_DAYS)
+    # Alternatif seçildikten sonra: mevcut seçimler korunur, yalnızca
+    # kirli kalacak parçaya dayanan yuvalar yeniden planlanır.
+    locked: list[LockedSlotIn] = Field(default_factory=list, max_length=WEEK_DAYS * 4)
 
 
 class ReserveSlotIn(BaseModel):
@@ -124,17 +136,69 @@ def _groups_by_id(db: Session, user: User) -> dict[int, OccasionGroup]:
     }
 
 
-def _plan_event(e: PlanEventIn, groups: dict[int, OccasionGroup]) -> PlanEvent:
+def _group_type(group: OccasionGroup) -> Optional[str]:
+    """Grubun tipi; eski "Okul" grupları (casual kalmış) okul sayılır."""
+    t = group.occasion_type
+    if t in (None, "casual") and infer_occasion_type(group.name) == "school":
+        return "school"
+    return t
+
+
+def _plan_event(
+    e: PlanEventIn,
+    groups: dict[int, OccasionGroup],
+    reserved: Optional[dict[int, Outfit]] = None,
+) -> PlanEvent:
     group = groups.get(e.occasion_group_id) if e.occasion_group_id else None
     if e.occasion_group_id is not None and group is None:
         raise HTTPException(404, "Amaç grubu bulunamadı")
-    occasion_type = e.occasion_type or (group.occasion_type if group else None)
+    occasion_type = e.occasion_type or (_group_type(group) if group else None)
+    if not occasion_type:
+        # Grubu olmayan "İş toplantısı", "Okul" gibi olaylar başlıktan.
+        occasion_type = occasion_type_of(SimpleNamespace(title=e.title, kind="genel"))
+    outfit = (reserved or {}).get(e.event_id) if e.event_id else None
     return PlanEvent(
         title=e.title.strip(),
         occasion_type=occasion_type or "casual",
         occasion_group_id=group.id if group else None,
         event_id=e.event_id,
+        reserved_items=list(outfit.clothes) if outfit is not None else None,
+        reserved_outfit_id=outfit.id if outfit is not None else None,
     )
+
+
+def _own_reserved(db: Session, user: User, event_ids) -> dict[int, Outfit]:
+    """Kullanıcının etkinliklere kendisinin ayırdığı (planlayıcı dışı) kombinler."""
+    ids = [i for i in event_ids if i]
+    if not ids:
+        return {}
+    rows = (
+        db.query(Outfit)
+        .options(selectinload(Outfit.clothes))
+        .filter(
+            Outfit.user_id == user.id,
+            Outfit.reserved_event_id.in_(ids),
+            ~Outfit.description.like(f"{PLAN_MARKER}%") | Outfit.description.is_(None),
+        )
+        .order_by(Outfit.id.asc())
+        .all()
+    )
+    out: dict[int, Outfit] = {}
+    for o in rows:
+        out.setdefault(o.reserved_event_id, o)
+    return out
+
+
+def _wear_budget(clothes, user: User) -> dict[int, Optional[int]]:
+    """Parça -> kirli sepetine düşmeden önce kalan giyiliş (None = sınırsız)."""
+    budget: dict[int, Optional[int]] = {}
+    for c in clothes:
+        rule = rule_for(c.category or "", user.laundry_rules)
+        if not rule.enabled or rule.wear_limit is None:
+            budget[c.id] = None
+            continue
+        budget[c.id] = max(1, rule.wear_limit - (c.wear_count_since_wash or 0))
+    return budget
 
 
 def _note_for(events: list[PlanEventIn], single: bool) -> str:
@@ -303,13 +367,17 @@ def plan_week(
     if any(not (req.start <= d < end) for d in given):
         raise HTTPException(400, "Gün planın haftası dışında")
 
+    own_reserved = _own_reserved(
+        db, current_user,
+        {e.event_id for d in req.days for e in d.events if e.event_id},
+    )
     day_reqs = []
     for offset in range(WEEK_DAYS):
         day = req.start + timedelta(days=offset)
         d = given.get(day)
         day_reqs.append(DayRequest(
             day=day,
-            events=[_plan_event(e, groups) for e in (d.events if d else [])],
+            events=[_plan_event(e, groups, own_reserved) for e in (d.events if d else [])],
             single_outfit=d.single_outfit if d else True,
         ))
 
@@ -333,17 +401,26 @@ def plan_week(
     global_history = signals(None)[0]
     style = _style_weights(db, current_user, clothes)
 
-    # Haftanın dışındaki etkinliklere ayrılmış kombinler bu plana girmesin.
-    other_reserved = [
-        r.body_ids for r in build_reservations(
-            db.query(Outfit)
-            .options(selectinload(Outfit.clothes), selectinload(Outfit.reserved_event))
-            .filter(Outfit.user_id == current_user.id,
-                    Outfit.reserved_event_id.isnot(None))
-            .all()
+    # Etkinliklere ayrılmış kombinler: o güne kadar temiz kalsınlar ve
+    # aynısı başka güne önerilmesin. Bu haftanın eski planı (yeniden
+    # planlanıyor) sayılmaz.
+    reserved_outfits = [
+        o for o in db.query(Outfit)
+        .options(selectinload(Outfit.clothes), selectinload(Outfit.reserved_event))
+        .filter(Outfit.user_id == current_user.id,
+                Outfit.reserved_event_id.isnot(None))
+        .all()
+        if not (
+            (o.description or "").startswith(PLAN_MARKER)
+            and o.reserved_event is not None
+            and req.start <= _local_day(o.reserved_event.event_date) < end
         )
-        if not (req.start <= _local_day(r.event_date) < end)
     ]
+    reservations = build_reservations(
+        reserved_outfits, today=req.start - timedelta(days=1),
+    )
+    holds = [(_local_day(r.event_date), r.all_ids) for r in reservations]
+    other_reserved = [r.body_ids for r in reservations]
 
     result = build_weekly_plan(
         day_reqs, clothes, datetime.now(timezone.utc),
@@ -354,6 +431,9 @@ def plan_week(
         global_history=global_history,
         seed=f"{current_user.id}-{req.start.isoformat()}",
         avoid_body_sets=other_reserved,
+        wear_budget=_wear_budget(clothes, current_user),
+        holds=holds,
+        locked={s.key: s.item_ids for s in req.locked},
     )
 
     used_ids: set[int] = set()
@@ -374,6 +454,9 @@ def plan_week(
                     for e in s.events
                 ],
                 "note": s.note,
+                "fixed": s.fixed,
+                "reserved_outfit_id": s.reserved_outfit_id,
+                "updated": s.updated,
                 "chosen": _option_out(s.options[0]) if s.options else None,
                 "alternatives": [_option_out(o) for o in s.options[1:]],
             })
@@ -481,9 +564,14 @@ def reserve_week(
 
     _clear_week(db, current_user, req.start)
     label = _label_range(req.start)
+    # Kendi kombini ayrılmış etkinliklere dokunulmaz (planlayıcı onları
+    # sabit gösterir); o yuvalar için yeni kombin kaydedilmez.
+    already = _own_reserved(db, current_user, own_event_ids)
 
     created = []
     for s in sorted(req.slots, key=lambda s: s.date):
+        if any(e.event_id in already for e in s.events if e.event_id):
+            continue
         existing = [own_events[e.event_id] for e in s.events if e.event_id]
         new_events = [e for e in s.events if not e.event_id]
         if existing:

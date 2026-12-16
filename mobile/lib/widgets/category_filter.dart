@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:dijital_dolap/models/clothing_categories.dart';
-import 'package:dijital_dolap/theme/app_theme.dart';
 
 /// İki seviyeli kategori seçimi (ana kategori -> alt tür).
 ///
@@ -29,8 +28,8 @@ class CategoryFilterValue {
 
 /// Ana kategori çipleri (Tümü, Üst giyim, Ayakkabı...) ve seçilen ana
 /// kategorinin altındaki alt tür çipleri. Yalnızca dolapta bulunan
-/// kategoriler ve yanlarında parça sayıları gösterilir; uzun yatay
-/// kaydırma gerekmez.
+/// kategoriler ve yanlarında parça sayıları gösterilir. Her seviye tek
+/// satırdır ve yatay kaydırılır; böylece filtre ekranı kaplamaz.
 class CategoryFilter extends StatelessWidget {
   const CategoryFilter({
     super.key,
@@ -74,43 +73,45 @@ class CategoryFilter extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Wrap(
-            spacing: 8,
-            runSpacing: 6,
-            children: [
-              ChoiceChip(
-                label: const Text('Tümü'),
-                selected: main == null,
-                onSelected: (_) => onChanged(const CategoryFilterValue()),
-              ),
-              for (final m in mains)
-                ChoiceChip(
-                  label: Text(mainCategoryLabel(m)),
-                  selected: main == m,
-                  onSelected: (_) => onChanged(CategoryFilterValue(main: m)),
-                ),
-            ],
-          ),
-          if (subs.length > 1) ...[
-            const SizedBox(height: 8),
-            Container(
-              padding: const EdgeInsets.all(8),
-              decoration: BoxDecoration(
-                color: AppColors.line.withValues(alpha: 0.35),
-                borderRadius: BorderRadius.circular(14),
-              ),
-              child: Wrap(
-                spacing: 6,
-                runSpacing: 6,
-                children: [
-                  _sub('Tümü (${mainCounts[main]})', value.sub == null,
-                      () => onChanged(CategoryFilterValue(main: main))),
-                  for (final s in subs)
-                    _sub('${categoryLabel(s)} (${counts[s]})', value.sub == s,
-                        () => onChanged(CategoryFilterValue(main: main, sub: s))),
-                ],
-              ),
+          _row([
+            ChoiceChip(
+              label: const Text('Tümü'),
+              selected: main == null,
+              onSelected: (_) => onChanged(const CategoryFilterValue()),
             ),
+            for (final m in mains)
+              ChoiceChip(
+                label: Text(mainCategoryLabel(m)),
+                selected: main == m,
+                onSelected: (_) => onChanged(CategoryFilterValue(main: m)),
+              ),
+          ], spacing: 8),
+          if (subs.length > 1) ...[
+            const SizedBox(height: 4),
+            _row([
+              _sub('Tümü (${mainCounts[main]})', value.sub == null,
+                  () => onChanged(CategoryFilterValue(main: main))),
+              for (final s in subs)
+                _sub('${categoryLabel(s)} (${counts[s]})', value.sub == s,
+                    () => onChanged(CategoryFilterValue(main: main, sub: s))),
+            ], spacing: 6),
+          ],
+        ],
+      ),
+    );
+  }
+
+  /// Tek satır, yatay kaydırılabilir çip dizisi: ne kadar çip olursa
+  /// olsun dikeyde tek satır yer kaplar.
+  Widget _row(List<Widget> chips, {required double spacing}) {
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      clipBehavior: Clip.none,
+      child: Row(
+        children: [
+          for (var i = 0; i < chips.length; i++) ...[
+            if (i > 0) SizedBox(width: spacing),
+            chips[i],
           ],
         ],
       ),

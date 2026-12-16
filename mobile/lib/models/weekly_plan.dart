@@ -78,6 +78,14 @@ class PlanSlot {
   PlanOption? chosen;
   final List<PlanOption> alternatives;
 
+  /// Takvimde bu etkinliğe kendi ayırdığın kombin: planlayıcı dokunmaz.
+  final bool fixed;
+  final int? reservedOutfitId;
+
+  /// Başka günde yaptığın değişiklik yüzünden (parça kirli kalacağı için)
+  /// bu yuvanın kombini yeniden seçildi.
+  final bool updated;
+
   PlanSlot({
     required this.key,
     required this.title,
@@ -86,6 +94,9 @@ class PlanSlot {
     this.note,
     this.chosen,
     required this.alternatives,
+    this.fixed = false,
+    this.reservedOutfitId,
+    this.updated = false,
   });
 
   factory PlanSlot.fromJson(Map<String, dynamic> json) => PlanSlot(
@@ -102,6 +113,9 @@ class PlanSlot {
     alternatives: (json['alternatives'] as List? ?? [])
         .map((e) => PlanOption.fromJson(e as Map<String, dynamic>))
         .toList(),
+    fixed: json['fixed'] as bool? ?? false,
+    reservedOutfitId: json['reserved_outfit_id'] as int?,
+    updated: json['updated'] as bool? ?? false,
   );
 
   /// Bir alternatifi seçer; önceki seçim alternatiflere geri döner.
@@ -183,6 +197,32 @@ class WeeklyPlan {
     required this.items,
   });
 
+  /// Yeniden planlanan hafta; +1 öneri ve parça bilgileri öncekinden korunur
+  /// (öneri kartı seçim yaptıkça değişmesin).
+  WeeklyPlan replannedWith(WeeklyPlan fresh) => WeeklyPlan(
+    start: fresh.start,
+    label: fresh.label,
+    hasForecast: fresh.hasForecast,
+    days: fresh.days,
+    bonus: bonus,
+    items: {...items, ...fresh.items},
+  );
+
+  /// Mevcut seçimler: yeniden planlarken korunur.
+  List<Map<String, dynamic>> lockedJson() => [
+    for (final d in days)
+      for (final s in d.slots)
+        if (!s.fixed && s.chosen != null && s.chosen!.itemIds.isNotEmpty)
+          {'key': s.key, 'item_ids': s.chosen!.itemIds},
+  ];
+
+  /// Son yeniden planlamada değişen yuvalar ("Per · Okul").
+  List<String> updatedLabels() => [
+    for (final d in days)
+      for (final s in d.slots)
+        if (s.updated) '${d.weekday} · ${s.title}',
+  ];
+
   factory WeeklyPlan.fromJson(Map<String, dynamic> json) => WeeklyPlan(
     start: DateTime.parse(json['start'] as String),
     label: json['label']?.toString() ?? '',
@@ -211,7 +251,7 @@ class WeeklyPlan {
     'slots': [
       for (final d in days)
         for (final s in d.slots)
-          if (s.chosen != null && s.chosen!.itemIds.isNotEmpty)
+          if (!s.fixed && s.chosen != null && s.chosen!.itemIds.isNotEmpty)
             {
               'date': isoDate(d.date),
               'item_ids': s.chosen!.itemIds,

@@ -19,6 +19,18 @@ LONG_UNWORN_DAYS gündür giyilmemiş, haftanın mevsimine uyan bir parça)
 planın en uygun gününe yerleştirilerek ayrıca önerilir. Böyle bir parça
 yoksa +1 öneri yapılmaz.
 
+Çamaşır: her parçanın "kirli olmadan önce kaç giyilişi kaldı" bütçesi
+(wear_budget) gün gün düşülür; bütçesi biten parça haftanın kalanında
+önerilmez. Etkinliğe ayrılmış kombinlerin parçaları (holds) etkinlik
+gününe kadar bir giyiliş ayrılmış sayılır, böylece o güne temiz kalır.
+Takvimde kendi kombini ayrılmış etkinliğin yuvası sabittir: planlayıcı
+o kombine dokunmaz.
+
+Alternatif seçilince uygulama mevcut seçimleri (locked) geri gönderir:
+seçimler korunur; yalnızca çamaşır bütçesini aşan (ör. değiştirilen
+günün parçası yüzünden kirli kalacak) yuvalar yeniden planlanır ve
+"updated" olarak işaretlenir.
+
 Veritabanından bağımsızdır; router DB'den girdileri hazırlar.
 """
 import random
@@ -65,6 +77,10 @@ TYPE_PRIORITY = ("formal", "work", "romantic", "sport", "casual")
 
 DAILY_TITLE = "Günlük"
 
+LAUNDRY_SHORT_NOTE = (
+    "Temiz kıyafet yetmiyor; bu günden önce çamaşır yıkaman gerekebilir"
+)
+
 
 @dataclass
 class PlanEvent:
@@ -72,6 +88,10 @@ class PlanEvent:
     occasion_type: Optional[str] = None
     occasion_group_id: Optional[int] = None
     event_id: Optional[int] = None      # takvimde zaten varsa
+    # Takvimde bu etkinliğe kullanıcı tarafından ayrılmış kombin (varsa):
+    # planlayıcı bu kombine dokunmaz, yuvayı sabit gösterir.
+    reserved_items: Optional[list] = None
+    reserved_outfit_id: Optional[int] = None
 
 
 @dataclass
@@ -90,6 +110,10 @@ class SlotPlan:
     combined: bool                  # birden fazla etkinliğe tek kombin
     options: list[Suggestion]       # [0] seçilen, devamı alternatifler
     note: Optional[str] = None      # "tüm etkinliklere uyan kombin çıkmadı" vb.
+    fixed: bool = False             # etkinliğe ayrılmış kombin; değişmez
+    reserved_outfit_id: Optional[int] = None
+    updated: bool = False           # kilitli seçim çamaşır yüzünden değişti
+    laundry_short: bool = False     # temiz parça yetmedi; kirlenecek parça kullanıldı
 
     @property
     def title(self) -> str:
@@ -210,6 +234,48 @@ def _with_reasons(s: Suggestion, reasons: list[str], score: Optional[float] = No
 
 
 SignalsFn = Callable[[Optional[int]], tuple[Optional[dict], Optional[dict], Optional[str]]]
+
+
+# --------------------------------------------------------------------------
+# Çamaşır bütçesi
+# --------------------------------------------------------------------------
+
+# (etkinlik günü, o güne ayrılmış kombinin parça id'leri)
+Hold = tuple[date, frozenset]
+
+
+class LaundryTracker:
+    """Hafta boyunca parçaların kalan temiz giyilişlerini izler.
+
+    budget[id] = kirli olmadan önce kalan giyiliş (yoksa sınırsız).
+    Bir parça, ``day`` gününden SONRAKİ ayırmalar için gereken giyilişler
+    düşüldükten sonra hâlâ bütçesi varsa o gün kullanılabilir.
+    """
+
+    def __init__(self, budget: Optional[dict[int, Optional[int]]], holds: Sequence[Hold] = ()):
+        self.remaining = {k: v for k, v in (budget or {}).items() if v is not None}
+        self.holds = list(holds)
+
+    def copy(self) -> "LaundryTracker":
+        other = LaundryTracker(None, self.holds)
+        other.remaining = dict(self.remaining)
+        return other
+
+    def _held(self, item_id: int, day: date) -> int:
+        return sum(1 for d, ids in self.holds if d > day and item_id in ids)
+
+    def usable(self, item_id: int, day: date) -> bool:
+        left = self.remaining.get(item_id)
+        return left is None or left - self._held(item_id, day) > 0
+
+    def all_usable(self, item_ids, day: date) -> bool:
+        return all(self.usable(i, day) for i in item_ids)
+
+    def wear(self, item_ids) -> None:
+        """Bir gün giyilen parçalar (aynı gün iki kez sayılmaz)."""
+        for i in set(item_ids):
+            if i in self.remaining:
+                self.remaining[i] -= 1
 
 
 # --------------------------------------------------------------------------
@@ -346,6 +412,18 @@ def _slots_of(req: DayRequest) -> list[tuple[list[PlanEvent], bool]]:
     return [([e], False) for e in req.events]
 
 
+def _fixed_of(events: list[PlanEvent]) -> Optional[PlanEvent]:
+    return next((e for e in events if e.reserved_items), None)
+
+
+def _reserved_option(event: PlanEvent) -> Suggestion:
+    return Suggestion(
+        items=list(event.reserved_items or []),
+        score=1.0,
+        reasons=[f"{event.title} için ayırdığın kombin"],
+    )
+
+
 def build_weekly_plan(
     days: Sequence[DayRequest],
     clothes: Sequence,
@@ -357,6 +435,9 @@ def build_weekly_plan(
     global_history: Optional[dict[int, ItemHistory]] = None,
     seed: str = "plan",
     avoid_body_sets: Sequence[frozenset] = (),
+    wear_budget: Optional[dict[int, Optional[int]]] = None,
+    holds: Sequence[Hold] = (),
+    locked: Optional[dict[str, Sequence[int]]] = None,
 ) -> WeekPlanResult:
     """Haftalık planı kurar.
 
@@ -364,9 +445,15 @@ def build_weekly_plan(
     kullanıcının o amaca özgü geçmiş sinyalleri. None ise sinyalsiz.
     avoid_body_sets: başka etkinliklere ayrılmış kombinlerin gövde
     parçaları; bunlarla eşleşen adaylar sona alınır.
+    wear_budget: parça id -> kirli olmadan önce kalan giyiliş (None/yok =
+    sınırsız). holds: etkinliğe ayrılmış kombinler (gün, parça id'leri).
+    locked: yuva anahtarı -> kullanıcının seçtiği parça id'leri.
     """
     forecast = forecast or {}
+    locked = locked or {}
+    by_id = {c.id: c for c in clothes}
     wearable = [c for c in clothes if getattr(c, "is_wearable", True)]
+    laundry = LaundryTracker(wear_budget, holds)
     used_counts: dict[int, int] = {}
     day_plans: list[DayPlan] = []
 
@@ -374,44 +461,85 @@ def build_weekly_plan(
         day_fc = forecast.get(req.day.isoformat())
         weather = weather_for_day(day_fc, thermal_bias)
         season = season_for_day(day_fc, req.day)
+        pool = [c for c in wearable if laundry.usable(c.id, req.day)]
         slots: list[SlotPlan] = []
         used_today: set[int] = set()
+        worn_today: set[int] = set()
         for index, (events, combined) in enumerate(_slots_of(req)):
+            key = f"{req.day.isoformat()}#{index}"
             types = [e.occasion_type for e in events] or ["casual"]
-            main = primary_type(types)
-            group_id = next(
-                (e.occasion_group_id for e in events
-                 if e.occasion_group_id is not None and e.occasion_type == main),
-                next((e.occasion_group_id for e in events
-                      if e.occasion_group_id is not None), None),
-            )
-            history, pairs, occasion_name = (
-                signals(group_id) if signals else (None, None, None)
-            )
-            options, note = _slot_candidates(
-                wearable, types, weather, season, history, pairs,
-                occasion_name, style,
-                rng_seed=f"{seed}-{req.day.isoformat()}-{index}", now=now,
-                combined_label=" ve ".join(e.title for e in events) if combined else None,
-            )
-            if avoid_body_sets:
-                free = [o for o in options
-                        if not any(b and b <= _body_ids(o.items) for b in avoid_body_sets)]
-                options = free + [o for o in options if o not in free]
-            options = _pick(options, used_counts, used_today)
+            fixed = _fixed_of(events)
+            note = None
+            updated = False
+            short = False
+            if fixed is not None:
+                options = [_reserved_option(fixed)]
+                if any(not getattr(i, "is_wearable", True) for i in options[0].items):
+                    note = "Ayırdığın kombinde şu an kirli/ütüsüz parça var"
+            else:
+                main = primary_type(types)
+                group_id = next(
+                    (e.occasion_group_id for e in events
+                     if e.occasion_group_id is not None and e.occasion_type == main),
+                    next((e.occasion_group_id for e in events
+                          if e.occasion_group_id is not None), None),
+                )
+                history, pairs, occasion_name = (
+                    signals(group_id) if signals else (None, None, None)
+                )
+                def candidates(from_pool):
+                    return _slot_candidates(
+                        from_pool, types, weather, season, history, pairs,
+                        occasion_name, style,
+                        rng_seed=f"{seed}-{req.day.isoformat()}-{index}", now=now,
+                        combined_label=" ve ".join(e.title for e in events) if combined else None,
+                    )
+
+                options, note = candidates(pool)
+                if not options and len(pool) < len(wearable):
+                    # Temiz kalacak parça yetmedi: kirli sepetine düşecek
+                    # parçalarla öner, ama çamaşır gerektiğini söyle.
+                    options, _ = candidates(wearable)
+                    short = bool(options)
+                    if short:
+                        note = LAUNDRY_SHORT_NOTE
+                if avoid_body_sets:
+                    free = [o for o in options
+                            if not any(b and b <= _body_ids(o.items) for b in avoid_body_sets)]
+                    options = free + [o for o in options if o not in free]
+                keep = _locked_option(
+                    locked.get(key), by_id, options,
+                    None if short else laundry, req.day,
+                )
+                if keep is not None:
+                    ids = {i.id for i in keep.items}
+                    rest = [o for o in options if {i.id for i in o.items} != ids]
+                    options = [keep] + rest[:ALTERNATIVE_COUNT]
+                else:
+                    options = _pick(options, used_counts, used_today)
+                    updated = key in locked and not (
+                        options and {i.id for i in options[0].items}
+                        == set(locked[key])
+                    )
             if options:
                 for item_id in _body_ids(options[0].items):
                     used_counts[item_id] = used_counts.get(item_id, 0) + 1
                 used_today |= _body_ids(options[0].items)
+                worn_today |= {i.id for i in options[0].items}
             slots.append(SlotPlan(
-                key=f"{req.day.isoformat()}#{index}",
+                key=key,
                 day=req.day,
                 events=events,
                 occasion_types=[t for t in types if t],
                 combined=combined,
                 options=options,
                 note=note,
+                fixed=fixed is not None,
+                reserved_outfit_id=fixed.reserved_outfit_id if fixed else None,
+                updated=updated,
+                laundry_short=short,
             ))
+        laundry.wear(worn_today)
         day_plans.append(DayPlan(
             day=req.day,
             weather_headline=day_fc.headline() if day_fc else None,
@@ -423,8 +551,59 @@ def build_weekly_plan(
         day_plans, wearable, now, forecast,
         history=global_history, style=style, thermal_bias=thermal_bias,
         season=season_all,
+        laundry=LaundryTracker(wear_budget, holds),
     )
     return WeekPlanResult(days=day_plans, bonus=bonus, season=season_all)
+
+
+def _locked_option(
+    ids: Optional[Sequence[int]],
+    by_id: dict,
+    options: list[Suggestion],
+    laundry: Optional[LaundryTracker],
+    day: date,
+) -> Optional[Suggestion]:
+    """Kullanıcının seçimi hâlâ giyilebiliyorsa onu döndürür."""
+    if not ids:
+        return None
+    items = [by_id.get(i) for i in dict.fromkeys(ids)]
+    if any(i is None or not getattr(i, "is_wearable", True) for i in items):
+        return None
+    if laundry is not None and not laundry.all_usable((i.id for i in items), day):
+        return None
+    wanted = {i.id for i in items}
+    for o in options:
+        if {i.id for i in o.items} == wanted:
+            return o
+    return Suggestion(items=items, score=0.0, reasons=["Senin seçimin"])
+
+
+def plan_is_clean(
+    day_plans: Sequence[DayPlan],
+    laundry: LaundryTracker,
+    replace: Optional[tuple[str, Sequence]] = None,
+) -> bool:
+    """Planın seçili kombinleri çamaşır bütçesine uyuyor mu?
+
+    replace=(yuva anahtarı, parçalar): o yuvanın seçimi yerine bunlar
+    giyilseydi. Sabit (ayrılmış) yuvalar kontrol edilmez.
+    """
+    tracker = laundry.copy()
+    for d in day_plans:
+        worn: set[int] = set()
+        for s in d.slots:
+            if replace is not None and s.key == replace[0]:
+                items = list(replace[1])
+            elif s.options:
+                items = s.options[0].items
+            else:
+                continue
+            ids = {i.id for i in items}
+            if not (s.fixed or s.laundry_short) and not tracker.all_usable(ids, d.day):
+                return False
+            worn |= ids
+        tracker.wear(worn)
+    return True
 
 
 # --------------------------------------------------------------------------
@@ -490,6 +669,7 @@ def build_bonus(
     style=None,
     thermal_bias: Optional[float] = None,
     season: Optional[str] = None,
+    laundry: Optional[LaundryTracker] = None,
 ) -> Optional[BonusPlan]:
     slots = [s for d in day_plans for s in d.slots]
     if not slots:
@@ -505,6 +685,8 @@ def build_bonus(
         item = cand[0]
         pool, with_outer = _pool_for(item, clothes)
         for slot in slots:
+            if slot.fixed:
+                continue
             main = primary_type(slot.occasion_types or ["casual"])
             if is_blocked(item.category, main):
                 continue
@@ -513,7 +695,7 @@ def build_bonus(
             results = suggest_outfits(
                 pool,
                 season=season_for_day(day_fc, slot.day),
-                limit=1,
+                limit=1 if laundry is None else 5,
                 include_shoes=True,
                 include_outerwear=with_outer or bool(weather and weather.needs_outerwear),
                 rng=random.Random(f"bonus-{item.id}-{slot.key}"),
@@ -523,6 +705,9 @@ def build_bonus(
                 style=style,
             )
             results = [r for r in results if any(i is item for i in r.items)]
+            if laundry is not None:
+                results = [r for r in results
+                           if plan_is_clean(day_plans, laundry, (slot.key, r.items))]
             if not results:
                 continue
             top = results[0]

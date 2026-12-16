@@ -46,6 +46,12 @@ OCCASION_BLOCKED: dict[str, set[str]] = {
     "casual": {
         "iccamasir", "iccamasiri", "pijama", "gecelik", "mayo",
     },
+    # Okul: günlük gibi, ama spor kıyafetleri (eşofman, tayt) okula
+    # önerilmez. Sweatshirt/kapüşonlu okulda olağan, serbest kalır.
+    "school": {
+        "esofman", "esofmanust", "tayt", "atlet", "iccamasir", "iccamasiri",
+        "terlik", "pijama", "gecelik", "mayo",
+    },
     "romantic": {
         "esofman", "esofmanust", "atlet", "iccamasir", "iccamasiri",
         "terlik", "pijama", "gecelik", "mayo",
@@ -67,6 +73,7 @@ OCCASION_SOFT: dict[str, set[str]] = {
         "bere",
     },
     "casual": set(),
+    "school": set(),
     "romantic": {
         "sweatshirt", "hoodie", "kapusonlu", "top", "sort",
         "tshirt", "tisort", "jean", "kot", "sneaker", "sapka", "bere",

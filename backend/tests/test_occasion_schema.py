@@ -31,7 +31,7 @@ def test_occasion_type_is_inferred_from_name():
     assert OccasionGroupCreate(name="Düğün").occasion_type == "formal"
     assert OccasionGroupCreate(name="Spor").occasion_type == "sport"
     assert OccasionGroupCreate(name="İş").occasion_type == "work"
-    assert OccasionGroupCreate(name="Okul").occasion_type == "casual"
+    assert OccasionGroupCreate(name="Okul").occasion_type == "school"
     assert OccasionGroupCreate(name="Tatil").occasion_type == "casual"
 
 

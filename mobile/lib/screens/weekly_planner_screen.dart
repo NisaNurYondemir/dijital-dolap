@@ -64,6 +64,7 @@ class _WeeklyPlannerScreenState extends State<WeeklyPlannerScreen> {
   WeekState? _state;
   WeeklyPlan? _plan;
   bool _busy = false;
+  bool _replanning = false;
   String? _error;
 
   static DateTime _today() {
@@ -231,7 +232,7 @@ class _WeeklyPlannerScreenState extends State<WeeklyPlannerScreen> {
         _Stage.result => _bottomButton(
           icon: Icons.bookmark_added_outlined,
           label: _busy ? 'Ayrılıyor…' : 'Haftayı ayır',
-          onPressed: _busy ? null : _reserve,
+          onPressed: _busy || _replanning ? null : _reserve,
         ),
         _ => null,
       },
@@ -313,10 +314,16 @@ class _WeeklyPlannerScreenState extends State<WeeklyPlannerScreen> {
               : 'Senin tarzına göre hazırlandı (şehir seçersen hava da hesaba katılır)',
         ),
         const SizedBox(height: 12),
+        if (_replanning)
+          const Padding(
+            padding: EdgeInsets.only(bottom: 12),
+            child: LinearProgressIndicator(),
+          ),
         for (final day in plan.days)
           _DayPlanCard(
             day: day,
             items: plan.items,
+            busy: _replanning,
             onShowAlternatives: (slot) => _showAlternatives(slot, plan),
           ),
         if (plan.bonus != null)
@@ -340,9 +347,46 @@ class _WeeklyPlannerScreenState extends State<WeeklyPlannerScreen> {
     final slot = plan.slot(bonus.slotKey);
     if (slot == null) return;
     setState(() => slot.choose(bonus.option));
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('${bonus.slotTitle} kombini güncellendi')),
-    );
+    _replanAfterChoice(changedText: '${bonus.slotTitle} kombini güncellendi');
+  }
+
+  /// Bir yuvada seçim değişince: seçimler korunur, seçilen parça başka
+  /// bir günde kirli kalacaksa o günler yeniden planlanır.
+  Future<void> _replanAfterChoice({String? changedText}) async {
+    final plan = _plan;
+    if (plan == null) return;
+    final city = context.read<WeatherProvider>().city;
+    setState(() => _replanning = true);
+    try {
+      final fresh = await _repo.plan(
+        _start,
+        _days,
+        latitude: city?.latitude,
+        longitude: city?.longitude,
+        locked: plan.lockedJson(),
+      );
+      if (!mounted) return;
+      final merged = plan.replannedWith(fresh);
+      final changed = merged.updatedLabels();
+      setState(() {
+        _plan = merged;
+        _replanning = false;
+      });
+      final parts = [
+        ?changedText,
+        if (changed.isNotEmpty)
+          'Kirli kalacak parça yüzünden güncellendi: ${changed.join(', ')}',
+      ];
+      if (parts.isNotEmpty) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(parts.join('\n'))));
+      }
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _replanning = false);
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(friendlyError(e.toString()))));
+    }
   }
 
   Future<void> _showAlternatives(PlanSlot slot, WeeklyPlan plan) async {
@@ -392,7 +436,10 @@ class _WeeklyPlannerScreenState extends State<WeeklyPlannerScreen> {
         ),
       ),
     );
-    if (picked != null && mounted) setState(() => slot.choose(picked));
+    if (picked != null && mounted) {
+      setState(() => slot.choose(picked));
+      await _replanAfterChoice();
+    }
   }
 
   // ---- Ayrılmış hafta --------------------------------------------------
@@ -718,11 +765,13 @@ class _DayPlanCard extends StatelessWidget {
     required this.day,
     required this.items,
     required this.onShowAlternatives,
+    this.busy = false,
   });
 
   final PlanDay day;
   final Map<int, ClothingItem> items;
   final ValueChanged<PlanSlot> onShowAlternatives;
+  final bool busy;
 
   @override
   Widget build(BuildContext context) {
@@ -770,6 +819,13 @@ class _DayPlanCard extends StatelessWidget {
                       style: const TextStyle(fontWeight: FontWeight.w700),
                     ),
                   ),
+                  if (slot.fixed)
+                    const _SlotTag(
+                      icon: Icons.lock_outline,
+                      text: 'Ayırdığın kombin',
+                    )
+                  else if (slot.updated)
+                    const _SlotTag(icon: Icons.autorenew, text: 'Güncellendi'),
                 ],
               ),
               if (slot.note != null)
@@ -791,21 +847,55 @@ class _DayPlanCard extends StatelessWidget {
                 )
               else
                 _OptionView(option: slot.chosen!, items: items),
-              Align(
-                alignment: Alignment.centerRight,
-                child: TextButton.icon(
-                  onPressed: slot.alternatives.isEmpty
-                      ? null
-                      : () => onShowAlternatives(slot),
-                  icon: const Icon(Icons.swap_horiz, size: 18),
-                  label: Text(
-                    'Alternatifleri gör (${slot.alternatives.length})',
+              if (!slot.fixed)
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: TextButton.icon(
+                    onPressed: slot.alternatives.isEmpty || busy
+                        ? null
+                        : () => onShowAlternatives(slot),
+                    icon: const Icon(Icons.swap_horiz, size: 18),
+                    label: Text(
+                      'Alternatifleri gör (${slot.alternatives.length})',
+                    ),
                   ),
                 ),
-              ),
             ],
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _SlotTag extends StatelessWidget {
+  const _SlotTag({required this.icon, required this.text});
+
+  final IconData icon;
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(
+        color: AppColors.thread.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 13, color: AppColors.thread),
+          const SizedBox(width: 4),
+          Text(
+            text,
+            style: TextStyle(
+              color: AppColors.thread,
+              fontSize: 11.5,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ],
       ),
     );
   }

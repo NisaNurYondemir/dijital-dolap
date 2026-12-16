@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 const occasionTypeLabels = <String, String>{
   'formal': 'Resmi / Özel gün',
   'work': 'İş / Ofis',
+  'school': 'Okul / Ders',
   'sport': 'Spor',
   'casual': 'Günlük',
   'romantic': 'Romantik',
@@ -40,6 +41,7 @@ String inferOccasionType(String name) {
     'staj': 'work',
     'mulakat': 'work',
     'kariyer': 'work',
+    'ders': 'school',
   };
   final exactType = exact[normalized];
   if (exactType != null) return exactType;
@@ -55,6 +57,8 @@ String inferOccasionType(String name) {
   if (sport.any(normalized.contains)) return 'sport';
   const romantic = ['romantik', 'randevu', 'date', 'sevgili'];
   if (romantic.any(normalized.contains)) return 'romantic';
+  const school = ['okul', 'universite', 'kampus', 'lise', 'sinav'];
+  if (school.any(normalized.contains)) return 'school';
   return 'casual';
 }
 

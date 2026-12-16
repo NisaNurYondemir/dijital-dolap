@@ -44,6 +44,8 @@ TITLE_KEYWORDS = {
     "sport": ("spor", "koşu", "kosu", "maç", "mac ", "yürüyüş", "yuruyus",
               "fitness", "yoga", "antrenman"),
     "romantic": ("randevu", "yıldönümü", "yildonumu", "akşam yemeği"),
+    "school": ("okul", "ders", "sınav", "sinav", "kampüs", "kampus",
+               "üniversite", "universite"),
 }
 
 

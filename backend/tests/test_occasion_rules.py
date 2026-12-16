@@ -99,3 +99,28 @@ def test_sport_penalty_uses_main_category_for_unknown_shoes():
     shoe = SimpleNamespace(category="kosu ayakkabisi", main_category="ayakkabi")
     fit = outfit_occasion_fit([item("tshirt"), item("esofman"), shoe], "sport")
     assert 0 < fit < 1
+
+
+def test_school_and_work_block_sportswear():
+    for occasion in ("school", "work"):
+        for cat in ("tayt", "esofman", "esofmanust"):
+            assert item_occasion_fit(cat, occasion) == BLOCKED, (cat, occasion)
+    # Okulda sweatshirt/kapüşonlu olağan; günlükte tayt serbest.
+    assert item_occasion_fit("sweatshirt", "school") == ALLOWED
+    assert item_occasion_fit("hoodie", "school") == ALLOWED
+    assert item_occasion_fit("tayt", "casual") == ALLOWED
+
+
+def test_sport_blocks_skirt_and_shirt():
+    for cat in ("etek", "gomlek", "bluz", "jean", "pantolon", "elbise"):
+        assert item_occasion_fit(cat, "sport") == BLOCKED, cat
+    for cat in ("tayt", "esofman", "esofmanust", "sort"):
+        assert item_occasion_fit(cat, "sport") == ALLOWED, cat
+
+
+def test_school_occasion_inferred_from_name():
+    from occasion_types import infer_occasion_type
+    assert infer_occasion_type("Okul") == "school"
+    assert infer_occasion_type("Üniversite") == "school"
+    assert infer_occasion_type("Ders") == "school"
+    assert infer_occasion_type("Arkadaş") == "casual"

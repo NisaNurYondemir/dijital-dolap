@@ -67,7 +67,8 @@ def send_email(to: str, subject: str, text: str, html: str | None = None) -> boo
     host = os.getenv("SMTP_HOST", "")
     port = int(os.getenv("SMTP_PORT", "587"))
     user = os.getenv("SMTP_USER", "")
-    password = os.getenv("SMTP_PASSWORD", "")
+    # Google uygulama şifresini "abcd efgh ijkl mnop" diye boşluklu gösterir; boşlukları at.
+    password = os.getenv("SMTP_PASSWORD", "").replace(" ", "").strip()
     msg = build_message(to, subject, text, html)
     try:
         context = ssl.create_default_context()

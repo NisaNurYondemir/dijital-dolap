@@ -11,6 +11,7 @@ from category_utils import normalize_category
 OCCASION_TYPES: tuple[str, ...] = (
     "formal",
     "work",
+    "school",
     "sport",
     "casual",
     "romantic",
@@ -21,6 +22,7 @@ DEFAULT_OCCASION_TYPE = "casual"
 OCCASION_TYPE_LABELS: dict[str, str] = {
     "formal": "Resmi / Özel gün",
     "work": "İş / Ofis",
+    "school": "Okul / Ders",
     "sport": "Spor",
     "casual": "Günlük",
     "romantic": "Romantik",
@@ -46,6 +48,10 @@ _NAME_HINTS: tuple[tuple[str, tuple[str, ...]], ...] = (
         "romantic",
         ("romantik", "randevu", "date", "sevgili"),
     ),
+    (
+        "school",
+        ("okul", "universite", "kampus", "lise", "sinav"),
+    ),
 )
 
 # "iş" gibi kısa kelimeler başka adların içinde geçebilir; bunları
@@ -57,6 +63,7 @@ _EXACT_NAME_HINTS: dict[str, str] = {
     "staj": "work",
     "mulakat": "work",
     "kariyer": "work",
+    "ders": "school",
 }
 
 
