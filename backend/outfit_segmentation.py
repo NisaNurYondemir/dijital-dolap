@@ -42,7 +42,9 @@ PART_RULES: dict[str, tuple[str, set[str], Optional[set[str]]]] = {
     "ayakkabi": ("Ayakkabı", {"ayakkabi"}, None),
     "sapka": ("Şapka", {"aksesuar"}, {"sapka", "bere"}),
     "canta": ("Çanta", {"aksesuar"}, {"canta"}),
-    "sal": ("Atkı / şal", {"aksesuar"}, {"sal"}),
+    # Model şal ile atkıyı tek "scarf" bölgesi olarak görür; hangisi olduğuna
+    # bölgenin kırpılmış görüntüsü üzerinden CLIP karar verir.
+    "sal": ("Şal / atkı", {"aksesuar"}, {"sal", "atki"}),
     "kemer": ("Kemer", {"aksesuar"}, {"kemer"}),
 }
 

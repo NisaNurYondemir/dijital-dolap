@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:dijital_dolap/widgets/data_sharing.dart';
+import 'package:dijital_dolap/widgets/tesettur_tile.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
@@ -468,6 +469,8 @@ class ProfileScreen extends StatelessWidget {
                     ),
                   ),
                 ),
+                const Divider(height: 1, color: AppColors.line),
+                const TesetturTile(),
                 const Divider(height: 1, color: AppColors.line),
                 const DataSharingTile(),
               ],

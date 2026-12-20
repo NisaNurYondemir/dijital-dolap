@@ -76,7 +76,17 @@ SUBTYPES: dict[str, tuple[str, str, list[str]]] = {
     # Aksesuar
     "sapka": ("aksesuar", "Şapka", ["hat", "cap"]),
     "bere": ("aksesuar", "Bere", ["beanie"]),
-    "sal": ("aksesuar", "Şal/atkı", ["scarf", "shawl", "folded scarf", "knitted winter scarf", "silk scarf"]),
+    # Şal (tesettür örtüsü, pashmina) ile atkı (kışlık boyun atkısı) ayrı
+    # tutulur: tesettür ayarı açık kullanıcıya her kombinde şal önerilir,
+    # atkı ise yalnızca soğukta katman olarak eklenir.
+    "sal": ("aksesuar", "Şal", [
+        "hijab", "headscarf", "shawl", "pashmina shawl", "silk headscarf",
+        "hijab draped over the shoulders",
+    ]),
+    "atki": ("aksesuar", "Atkı", [
+        "knitted winter scarf", "wool scarf", "scarf wrapped around the neck",
+        "folded scarf",
+    ]),
     "kemer": ("aksesuar", "Kemer", ["belt"]),
     "canta": ("aksesuar", "Çanta", ["bag", "handbag"]),
     # İç giyim
@@ -120,7 +130,6 @@ LEGACY_MAIN: dict[str, str] = {
     "kapusonlu": "ust",
     "kot": "alt",
     "dress": "tek",
-    "atki": "aksesuar",
     "taki": "aksesuar",
     "gozluk": "aksesuar",
     "iccamasiri": "ic",
@@ -172,7 +181,7 @@ def is_valid_main(main: Optional[str]) -> bool:
 # Aksesuar alt türleri (normalize edilmiş) + eski kural adları.
 ACCESSORY_SUBTYPES: set[str] = {
     normalize_category(k) for k in subtypes_of("aksesuar")
-} | {"atki", "taki", "gozluk"}
+} | {"taki", "gozluk"}
 
 # Ayakkabı alt türleri (normalize edilmiş).
 SHOE_SUBTYPES: set[str] = {normalize_category(k) for k in subtypes_of("ayakkabi")}

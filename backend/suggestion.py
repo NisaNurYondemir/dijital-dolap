@@ -53,6 +53,12 @@ for _key in SUBTYPES:
 # giyilmez: altına gömlek benzeri bir üst eklenir, üstüne ikinci bir
 # ceket (blazer/ceket/hırka/yelek) eklenmez, terlikle önerilmez.
 SUIT = normalize_category("takim elbise")
+
+# Tesettür ayarı açıkken her kombine bir şal eklenir. Şal örtü olduğu için
+# mevsim ve etkinlik kurallarından muaftır (spor için de şal gerekir);
+# atkı ise eskisi gibi yalnızca soğukta katman olarak eklenir.
+SHAWL = "sal"
+NO_SHAWL_REASON = "Dolabına şal eklersen her kombine uyumlu bir şal önerilir"
 SUIT_SHIRTS = {
     "gomlek", "bluz", "polo", "tshirt", "tisort", "uzunkollu", "kazak",
     "body", "top",
@@ -433,6 +439,11 @@ def _reasons(
     return unique[:3]
 
 
+def without_shawls(items) -> list:
+    """Etkinlik uygunluğu hesabı için şalsız parça listesi (tesettür)."""
+    return [i for i in items if normalize(getattr(i, "category", "")) != SHAWL]
+
+
 def suggest_outfits(
     clothes,
     season: Optional[str] = None,
@@ -448,6 +459,7 @@ def suggest_outfits(
     weather: Optional[WeatherContext] = None,
     style: Optional[StyleWeights] = None,
     offset: int = 0,
+    tesettur: bool = False,
 ) -> list[Suggestion]:
     rng = rng or random.Random()
     now = now or datetime.now(timezone.utc)
@@ -457,7 +469,12 @@ def suggest_outfits(
     groups: dict[str, list] = {g: [] for g in CATEGORY_GROUPS}
     layer_candidates: list = []     # soğukta eklenecek atkı/şal/bere
     tights: list = []               # soğukta etek/elbise altına külotlu çorap
+    shawls: list = []               # tesettür: her kombine eklenecek şallar
     for item in clothes:
+        if tesettur and normalize(item.category) == SHAWL:
+            if item.is_wearable:
+                shawls.append(item)
+            continue
         if not _is_candidate(item, season, occasion_type):
             continue
         group = group_of_item(item)
@@ -529,6 +546,11 @@ def suggest_outfits(
                 outfit, shoe_pool, profile_cache, occasion_type, weather
             ))
 
+        shawl = None
+        if shawls:
+            # Etkinlik filtresi verilmez: şal her etkinlikte giyilir.
+            shawl = _best_addition(outfit, shawls, profile_cache, None, weather)
+            outfit.append(shawl)
         outfit.extend(layers)
         if (
             tights
@@ -553,7 +575,9 @@ def suggest_outfits(
         if formality < 1.0:
             compat *= formality
             pattern_reasons = [FORMALITY_CLASH_REASON, *pattern_reasons]
-        occasion_fit = outfit_occasion_fit(outfit, occasion_type)
+        occasion_fit = outfit_occasion_fit(
+            [i for i in outfit if i is not shawl], occasion_type
+        )
         if occasion_fit <= 0:
             continue
         item_histories = [
@@ -638,6 +662,8 @@ def suggest_outfits(
                 ),
             )
         )
+        if tesettur and not shawls:
+            suggestions[-1].reasons = [NO_SHAWL_REASON, *suggestions[-1].reasons][:3]
 
     suggestions.sort(key=lambda s: s.score, reverse=True)
     # offset: "Başka öneriler" sayfası. Çeşitlilik seçimi tüm pencere

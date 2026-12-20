@@ -28,6 +28,10 @@ class User(Base):
     data_sharing = Column(Boolean, nullable=False, default=False, server_default=false())
     data_sharing_updated_at = Column(DateTime(timezone=True), nullable=True)
 
+    # Tesettür ayarı: açıksa öneri motoru her kombine dolaptaki şallardan
+    # renk uyumu en iyi olanı ekler (bkz. suggestion.suggest_outfits).
+    tesettur = Column(Boolean, nullable=False, default=False, server_default=false())
+
   
     # class içine:
     clothes  = relationship("Clothing", back_populates="owner")

@@ -12,6 +12,7 @@ from datetime import datetime, timezone
 import contributions
 from schemas.settings import (
     DataSharingOut, DataSharingUpdate, LaundrySettingsOut, LaundrySettingsUpdate,
+    TesetturSettings,
 )
 
 router = APIRouter(prefix="/settings", tags=["settings"])
@@ -85,3 +86,22 @@ def update_data_sharing(
     db.commit()
     db.refresh(current_user)
     return _sharing_out(current_user, deleted)
+
+
+@router.get("/tesettur", response_model=TesetturSettings)
+def get_tesettur(current_user: User = Depends(get_current_user)):
+    """Tesettür ayarı (varsayılan kapalı)."""
+    return TesetturSettings(enabled=bool(current_user.tesettur))
+
+
+@router.put("/tesettur", response_model=TesetturSettings)
+def update_tesettur(
+    req: TesetturSettings,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Açılınca kombin önerilerine (günlük ve haftalık) şal eklenir."""
+    current_user.tesettur = req.enabled
+    db.commit()
+    db.refresh(current_user)
+    return TesetturSettings(enabled=bool(current_user.tesettur))

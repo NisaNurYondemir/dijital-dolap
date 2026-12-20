@@ -434,6 +434,7 @@ def plan_week(
         wear_budget=_wear_budget(clothes, current_user),
         holds=holds,
         locked={s.key: s.item_ids for s in req.locked},
+        tesettur=bool(current_user.tesettur),
     )
 
     used_ids: set[int] = set()

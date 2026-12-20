@@ -61,7 +61,8 @@ const Map<String, ({String main, String label})> kSubtypes = {
   // Aksesuar
   'sapka': (main: 'aksesuar', label: 'Şapka'),
   'bere': (main: 'aksesuar', label: 'Bere'),
-  'sal': (main: 'aksesuar', label: 'Şal/atkı'),
+  'sal': (main: 'aksesuar', label: 'Şal'),
+  'atki': (main: 'aksesuar', label: 'Atkı'),
   'kemer': (main: 'aksesuar', label: 'Kemer'),
   'canta': (main: 'aksesuar', label: 'Çanta'),
   // İç giyim
@@ -76,7 +77,7 @@ const Set<String> kRainSensitiveDefault = {'sandalet', 'loafer', 'terlik', 'sort
 const Set<String> kIroningDefault = {'gomlek', 'etek'};
 const Map<String, String> kSeasonDefault = {
   'tshirt': 'yaz', 'sort': 'yaz', 'sandalet': 'yaz',
-  'kazak': 'kis', 'hoodie': 'kis', 'mont': 'kis', 'bot': 'kis', 'sal': 'kis',
+  'kazak': 'kis', 'hoodie': 'kis', 'mont': 'kis', 'bot': 'kis', 'atki': 'kis',
   'cizme': 'kis', 'bere': 'kis', 'kaban': 'kis',
   'ceket': 'sonbahar',
 };

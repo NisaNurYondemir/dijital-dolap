@@ -36,4 +36,16 @@ class SettingsRepository {
     final res = await _api.put('/settings/data-sharing', body: {'enabled': enabled});
     return DataSharingStatus.fromJson(res as Map<String, dynamic>);
   }
+
+  /// Tesettür ayarı: açıksa öneriler her kombine bir şal ekler.
+  Future<bool> getTesettur() async {
+    final res = await _api.get('/settings/tesettur') as Map<String, dynamic>;
+    return res['enabled'] as bool? ?? false;
+  }
+
+  Future<bool> setTesettur(bool enabled) async {
+    final res = await _api.put('/settings/tesettur', body: {'enabled': enabled})
+        as Map<String, dynamic>;
+    return res['enabled'] as bool? ?? false;
+  }
 }

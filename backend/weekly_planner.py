@@ -47,6 +47,7 @@ from suggestion import (
     WeatherContext,
     group_of_item,
     suggest_outfits,
+    without_shawls,
 )
 from taxonomy import label_of
 from try_item import _pool_for
@@ -294,6 +295,7 @@ def _slot_candidates(
     rng_seed: str,
     now: datetime,
     combined_label: Optional[str] = None,
+    tesettur: bool = False,
 ) -> tuple[list[Suggestion], Optional[str]]:
     """Bir yuva (gün/etkinlik) için puana göre sıralı kombin adayları.
 
@@ -320,6 +322,7 @@ def _slot_candidates(
             now=now,
             weather=weather,
             style=style,
+            tesettur=tesettur,
         )
 
     def run_with_fallback(pool, occasion_type):
@@ -334,14 +337,16 @@ def _slot_candidates(
         pool = [
             c for c in clothes
             if not any(is_blocked(c.category, t) for t in real_types)
+            or (tesettur and without_shawls([c]) == [])
         ]
         results = run_with_fallback(pool, main)
         rescored = []
         for s in results:
-            fits = [outfit_occasion_fit(s.items, t) for t in real_types]
+            body = without_shawls(s.items) if tesettur else s.items
+            fits = [outfit_occasion_fit(body, t) for t in real_types]
             if min(fits) <= 0:
                 continue
-            main_fit = max(outfit_occasion_fit(s.items, main), 1e-6)
+            main_fit = max(outfit_occasion_fit(body, main), 1e-6)
             factor = min(1.0, min(fits) / main_fit)
             labels = combined_label or " ve ".join(occasion_label(t) for t in real_types)
             rescored.append(_with_reasons(
@@ -438,6 +443,7 @@ def build_weekly_plan(
     wear_budget: Optional[dict[int, Optional[int]]] = None,
     holds: Sequence[Hold] = (),
     locked: Optional[dict[str, Sequence[int]]] = None,
+    tesettur: bool = False,
 ) -> WeekPlanResult:
     """Haftalık planı kurar.
 
@@ -493,6 +499,7 @@ def build_weekly_plan(
                         occasion_name, style,
                         rng_seed=f"{seed}-{req.day.isoformat()}-{index}", now=now,
                         combined_label=" ve ".join(e.title for e in events) if combined else None,
+                        tesettur=tesettur,
                     )
 
                 options, note = candidates(pool)
@@ -552,6 +559,7 @@ def build_weekly_plan(
         history=global_history, style=style, thermal_bias=thermal_bias,
         season=season_all,
         laundry=LaundryTracker(wear_budget, holds),
+        tesettur=tesettur,
     )
     return WeekPlanResult(days=day_plans, bonus=bonus, season=season_all)
 
@@ -670,6 +678,7 @@ def build_bonus(
     thermal_bias: Optional[float] = None,
     season: Optional[str] = None,
     laundry: Optional[LaundryTracker] = None,
+    tesettur: bool = False,
 ) -> Optional[BonusPlan]:
     slots = [s for d in day_plans for s in d.slots]
     if not slots:
@@ -703,6 +712,7 @@ def build_bonus(
                 now=now,
                 weather=weather,
                 style=style,
+                tesettur=tesettur,
             )
             results = [r for r in results if any(i is item for i in r.items)]
             if laundry is not None:

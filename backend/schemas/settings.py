@@ -26,6 +26,12 @@ class LaundrySettingsUpdate(BaseModel):
     rules: Dict[str, LaundryRule]
 
 
+class TesetturSettings(BaseModel):
+    """Tesettür ayarı: açıksa her kombine şal önerilir."""
+
+    enabled: bool
+
+
 class DataSharingUpdate(BaseModel):
     enabled: bool
 

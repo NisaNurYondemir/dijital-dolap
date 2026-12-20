@@ -571,6 +571,7 @@ def suggest(
             occasion_type=occasion.occasion_type if occasion else None,
             weather=weather_ctx,
             style=style,
+            tesettur=bool(current_user.tesettur),
         )
 
     results = _run(clothes, effective_season)
