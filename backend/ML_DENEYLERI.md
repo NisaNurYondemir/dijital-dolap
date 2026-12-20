@@ -678,3 +678,28 @@ tahminleri açılır listeden düzeltip `duzeltmeler.csv` indirir;
 Rapor ayrıca omuzdan sarkan şalın SegFormer'da "üst giyim" bölgesine
 karışıp karışmadığını gösterir. Zero-shot yetmezse düzeltilmiş kırpıntılar
 `train_linear_probe.py` ile küçük bir sınıflandırıcıya verilir.
+
+### Gerçek fotoğraflarla ölçüm (2026-12-20)
+
+291 kombin + 362 tek parça fotoğrafı tarandı (1.344 parça); kullanıcı
+inceleme sayfasında düzeltti. 168 parça "yanlış bölge", 53 parça "birden
+fazla parça" (tişört + ceket gibi) çıktı; bunlar hesaba katılmadı.
+
+| | Zero-shot | Zero-shot + prob (5 katlı, fotoğraf bazlı CV) |
+|---|---|---|
+| Genel (bölgeye kısıtlı) | %74,4 | **%78,9** |
+| Şal | 41/49 | 41/49 |
+| Atkı | 22/31 | 20/31 |
+| Sneaker | 40/96 | 78/96 |
+| Pantolon | 68/103 | 95/103 |
+| Blazer | 6/29 | 16/29 |
+
+- Şalların 44/49'u SegFormer'da ayrı "scarf" bölgesi olarak kesildi; 5'i
+  üst giyime karıştı. Şal/atkı ikili ayrımı %84; prompt eklemeleri
+  (ekose, püsküllü) ölçülebilir fark yaratmadı (80 örnek).
+- En sık zero-shot hataları: sneaker → terlik (36), pantolon → tayt/eşofman,
+  blazer → kaban, trençkotun aşırı tahmini.
+- Prob `scripts/train_category_probe.py` ile eğitilir, `weights/category_probe.pt`
+  olarak kaydedilir; `clip_category` dosyayı bulursa zero-shot ile
+  log-olasılık toplamıyla birleştirir. Şal/atkı için prob henüz kazanç
+  getirmiyor; daha çok şal ve atkı örneği gerekli.
