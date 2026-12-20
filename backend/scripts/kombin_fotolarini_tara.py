@@ -6,7 +6,10 @@ klasöre ayrılır; başka bir şey gerekmez:
     <foto_klasoru>/tek/     tek parça fotoğrafları (kıyafet, ayakkabı, çanta...)
 Kombin fotoğrafları parçalara ayrılır; tek parça fotoğrafları bütün olarak
 sınıflandırılır (uygulamadaki "kıyafet ekle" akışı gibi). Alt klasör yoksa
-tüm fotoğraflar kombin sayılır.
+tüm fotoğraflar kombin sayılır. Belden yukarı (yarım) çekilmiş kombinler de
+kombin/ klasörüne girer; model görünen parçaları ayırır. Üst üste giyilen
+üst parçalar (tişört + ceket) tek bölge çıkabilir; incelemede bunlar
+"Birden fazla parça" diye işaretlenir ve doğruluk hesabına katılmaz.
 
 Akış:
 
@@ -86,7 +89,7 @@ def choices_for(kind: str) -> list[str]:
     if kind == "ust" and "sal" not in options:
         # Şal üst giyim bölgesine karışmışsa kullanıcı bunu işaretleyebilsin.
         options.append("sal")
-    return options + ["yanlis_bolge"]
+    return options + ["birlesik", "yanlis_bolge"]
 
 
 def scan(folder: Path, out: Path) -> list[dict]:  # pragma: no cover - model gerekir
@@ -154,6 +157,8 @@ def review_html(rows: list[dict]) -> str:
     from taxonomy import label_of
 
     def label(key: str) -> str:
+        if key == "birlesik":
+            return "Birden fazla parça (ör. tişört + ceket)"
         return "Yanlış bölge / parça değil" if key == "yanlis_bolge" else label_of(key)
 
     cards = []
@@ -221,7 +226,8 @@ document.getElementById('indir').addEventListener('click', () => {{
 
 def measure(rows: list[dict]) -> dict:
     """Düzeltilmiş satırlardan doğruluk ve şal/atkı karışıklık tablosu."""
-    scored = [r for r in rows if r["dogru"] != "yanlis_bolge"]
+    skipped = ("yanlis_bolge", "birlesik")
+    scored = [r for r in rows if r["dogru"] not in skipped]
     correct = sum(1 for r in scored if r["tahmin"] == r["dogru"])
     pairs = ("sal", "atki")
     confusion = {
@@ -234,7 +240,9 @@ def measure(rows: list[dict]) -> dict:
         "toplam": len(scored),
         "dogru": correct,
         "dogruluk": correct / len(scored) if scored else 0.0,
-        "yanlis_bolge": len(rows) - len(scored),
+        "yanlis_bolge": sum(1 for r in rows if r["dogru"] == "yanlis_bolge"),
+        # Üst üste giyilen parçalar tek bölge çıkmış (tişört + ceket gibi)
+        "birlesik": sum(1 for r in rows if r["dogru"] == "birlesik"),
         "sal_atki": confusion,
         # Şal üst giyim bölgesine karışmış (kullanıcı üst parçayı şal yaptı)
         "ustte_kalan_sal": sum(
@@ -251,6 +259,7 @@ def _print_report(stats: dict) -> None:
     print(f"  şal → şal {c[('sal', 'sal')]}, şal → atkı {c[('sal', 'atki')]}")
     print(f"  atkı → atkı {c[('atki', 'atki')]}, atkı → şal {c[('atki', 'sal')]}")
     print(f"Üst giyime karışmış şal: {stats['ustte_kalan_sal']}")
+    print(f"Birden fazla parça tek bölge çıkan: {stats['birlesik']}")
 
 
 def main(argv=None):  # pragma: no cover - komut satırı

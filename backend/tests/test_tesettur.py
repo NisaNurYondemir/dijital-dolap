@@ -117,7 +117,7 @@ def test_weekly_plan_adds_shawl_for_sport_day():
 
 
 def test_review_tool_choices_and_measure():
-    assert choices_for("sal") == ["sal", "atki", "yanlis_bolge"]
+    assert choices_for("sal") == ["sal", "atki", "birlesik", "yanlis_bolge"]
     assert len(choices_for("tek")) == len(taxonomy.SUBTYPES) + 1
     assert photo_kind(Path("tek/ayakkabi1.jpg")) == "tek"
     assert photo_kind(Path("Tek/elbise.png")) == "tek"
@@ -129,11 +129,13 @@ def test_review_tool_choices_and_measure():
         {"bolge": "sal", "tahmin": "atki", "dogru": "sal"},
         {"bolge": "ust", "tahmin": "bluz", "dogru": "sal"},
         {"bolge": "ust", "tahmin": "bluz", "dogru": "yanlis_bolge"},
+        {"bolge": "ust", "tahmin": "ceket", "dogru": "birlesik"},
     ]
     stats = measure(rows)
     assert stats["toplam"] == 3 and stats["dogru"] == 1
     assert stats["sal_atki"][("sal", "atki")] == 1
     assert stats["ustte_kalan_sal"] == 1
+    assert stats["birlesik"] == 1 and stats["yanlis_bolge"] == 1
     assert merged_shawl_warnings([
         {"bolge": "ust", "sal_olasiligi": "0.40"},
         {"bolge": "ust", "sal_olasiligi": "0.05"},
