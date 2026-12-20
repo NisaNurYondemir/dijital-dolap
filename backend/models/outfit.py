@@ -1,5 +1,6 @@
 from sqlalchemy import (
     Boolean,
+    and_,
     Column,
     DateTime,
     Float,
@@ -10,6 +11,7 @@ from sqlalchemy import (
     func,
 )
 from sqlalchemy.orm import relationship
+from sqlalchemy.sql import expression
 from database import Base
 
 # Outfits ↔ Clothes arası many-to-many köprü tablosu
@@ -55,6 +57,15 @@ wear_items = Table(
         Integer,
         ForeignKey("clothes.id", ondelete="CASCADE"),
         primary_key=True,
+    ),
+    # Önerilen/kaydedilen kombine kullanıcının giyerken kendi eklediği parça
+    # (ör. öneride olmayan bir atkı). Ayrıntıda "sonradan eklendi" görünür.
+    Column(
+        "is_extra",
+        Boolean,
+        nullable=False,
+        default=False,
+        server_default=expression.false(),
     ),
 )
 
@@ -119,8 +130,29 @@ class WearHistory(Base):
     weather_condition = Column(String, nullable=True)
     location          = Column(String, nullable=True)
 
+    # Kombinin giyilmiş, parçalar bir aradayken çekilmiş fotoğrafı
+    # (uploads/wear/...). İsteğe bağlı.
+    photo_path = Column(String, nullable=True)
+
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
     outfit  = relationship("Outfit")
     clothes = relationship("Clothing", secondary=wear_items)
+    # Sonradan eklenen parçalar (salt okunur; yazma `wear_items` üzerinden).
+    # omit_join=False şart: selectinload'ın kısayolu ek is_extra koşulunu
+    # atlayıp tüm parçaları "sonradan eklendi" sayıyordu.
+    extra_clothes = relationship(
+        "Clothing",
+        secondary=wear_items,
+        primaryjoin=lambda: and_(
+            WearHistory.id == wear_items.c.wear_id,
+            wear_items.c.is_extra.is_(True),
+        ),
+        viewonly=True,
+        omit_join=False,
+    )
     occasion_group = relationship("OccasionGroup")
+
+    @property
+    def extra_ids(self) -> list[int]:
+        return [item.id for item in self.extra_clothes]
