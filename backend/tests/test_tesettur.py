@@ -5,7 +5,11 @@ from types import SimpleNamespace
 
 import taxonomy
 from outfit_segmentation import restricted_prediction
-from scripts.kombin_fotolarini_tara import choices_for, measure, merged_shawl_warnings
+from pathlib import Path
+
+from scripts.kombin_fotolarini_tara import (
+    choices_for, measure, merged_shawl_warnings, photo_kind,
+)
 from scripts.sal_atki_ayir import shawl_or_scarf
 from suggestion import NO_SHAWL_REASON, WeatherContext, suggest_outfits, without_shawls
 
@@ -114,6 +118,11 @@ def test_weekly_plan_adds_shawl_for_sport_day():
 
 def test_review_tool_choices_and_measure():
     assert choices_for("sal") == ["sal", "atki", "yanlis_bolge"]
+    assert len(choices_for("tek")) == len(taxonomy.SUBTYPES) + 1
+    assert photo_kind(Path("tek/ayakkabi1.jpg")) == "tek"
+    assert photo_kind(Path("Tek/elbise.png")) == "tek"
+    assert photo_kind(Path("kombin/a.jpg")) == "kombin"
+    assert photo_kind(Path("a.jpg")) == "kombin"
     assert "sal" in choices_for("ust")
     rows = [
         {"bolge": "sal", "tahmin": "sal", "dogru": "sal"},

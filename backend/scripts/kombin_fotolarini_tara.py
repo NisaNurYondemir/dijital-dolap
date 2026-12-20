@@ -1,6 +1,14 @@
 """Kombin fotoğraflarını etiketlemeden modele sınamak için tarama aracı.
 
-Fotoğrafları tek tek etiketlemek gerekmez. Akış:
+Fotoğrafları tek tek etiketlemek gerekmez. Fotoğraf klasörü iki alt
+klasöre ayrılır; başka bir şey gerekmez:
+    <foto_klasoru>/kombin/  üzerinde kombin giyilmiş fotoğraflar
+    <foto_klasoru>/tek/     tek parça fotoğrafları (kıyafet, ayakkabı, çanta...)
+Kombin fotoğrafları parçalara ayrılır; tek parça fotoğrafları bütün olarak
+sınıflandırılır (uygulamadaki "kıyafet ekle" akışı gibi). Alt klasör yoksa
+tüm fotoğraflar kombin sayılır.
+
+Akış:
 
 1. Tara: klasördeki her kombin fotoğrafı uygulamadaki akışla parçalara
    ayrılır (SegFormer) ve her parçaya CLIP kategori tahmini yapılır.
@@ -54,10 +62,21 @@ def _flatten_on_white(png_bytes: bytes) -> bytes:
     return out.getvalue()
 
 
+SINGLE = "tek"     # tek parça fotoğrafı (bölge yok, tüm alt türler serbest)
+
+
+def photo_kind(relative: Path) -> str:
+    """Fotoğrafın klasörüne göre türü: 'tek' ya da 'kombin'."""
+    return SINGLE if relative.parts and relative.parts[0].lower() == SINGLE else "kombin"
+
+
 def choices_for(kind: str) -> list[str]:
     """Bölge türü için incelemede sunulan alt türler (+ yanlış bölge)."""
     from outfit_segmentation import PART_RULES
     from taxonomy import SUBTYPES
+
+    if kind == SINGLE:
+        return list(SUBTYPES) + ["yanlis_bolge"]
 
     _, mains, keys = PART_RULES[kind]
     options = [
@@ -71,7 +90,9 @@ def choices_for(kind: str) -> list[str]:
 
 
 def scan(folder: Path, out: Path) -> list[dict]:  # pragma: no cover - model gerekir
-    from clip_category import CATEGORIES, image_features, subtype_probabilities
+    from clip_category import (
+        CATEGORIES, hierarchical_from_probs, image_features, subtype_probabilities,
+    )
     from outfit_segmentation import restricted_prediction, split_outfit_photo
 
     crops = out / "parcalar"
@@ -80,23 +101,32 @@ def scan(folder: Path, out: Path) -> list[dict]:  # pragma: no cover - model ger
     photos = sorted(p for p in folder.rglob("*") if p.suffix.lower() in IMAGE_EXTS)
     for n, photo in enumerate(photos, 1):
         print(f"[{n}/{len(photos)}] {photo.name}", file=sys.stderr)
+        relative = photo.relative_to(folder)
         try:
-            parts = split_outfit_photo(photo.read_bytes())
+            if photo_kind(relative) == SINGLE:
+                # (bölge, görsel baytları, CLIP'e verilecek baytlar, uzantı)
+                data = photo.read_bytes()
+                pieces = [(SINGLE, data, data, photo.suffix.lower())]
+            else:
+                pieces = [
+                    (p.kind, p.png_bytes, _flatten_on_white(p.png_bytes), ".png")
+                    for p in split_outfit_photo(photo.read_bytes())
+                ]
         except Exception as exc:  # bozuk dosya vb.
             print(f"  atlandı: {exc}", file=sys.stderr)
             continue
-        for part in parts:
-            features = image_features(_flatten_on_white(part.png_bytes))
-            probs = subtype_probabilities(features)
+        for kind, image_bytes, clip_bytes, ext in pieces:
+            probs = subtype_probabilities(image_features(clip_bytes))
             by_key = dict(zip(CATEGORIES, probs))
-            hier = restricted_prediction(CATEGORIES, probs, part.kind, k=3)
+            hier = (hierarchical_from_probs(probs, k=3) if kind == SINGLE
+                    else restricted_prediction(CATEGORIES, probs, kind, k=3))
             part_id = f"{len(rows) + 1:04d}"
-            image_name = f"{part_id}_{part.kind}.png"
-            (crops / image_name).write_bytes(part.png_bytes)
+            image_name = f"{part_id}_{kind}{ext}"
+            (crops / image_name).write_bytes(image_bytes)
             rows.append({
                 "parca_id": part_id,
-                "foto": str(photo.relative_to(folder)),
-                "bolge": part.kind,
+                "foto": str(relative),
+                "bolge": kind,
                 "tahmin": hier["category"],
                 "guven": f"{hier['category_confidence']:.2f}",
                 "sal_olasiligi": f"{by_key.get('sal', 0.0):.2f}",

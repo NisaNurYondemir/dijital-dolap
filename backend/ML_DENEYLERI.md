@@ -671,7 +671,7 @@ atkı mı diye bakıyor. Yani önce şal/atkı, sonra kombin diye sıralı bir
 eğitim gerekmez.
 
 Ölçüm için etiketleme yerine düzeltme akışı:
-`scripts/kombin_fotolarini_tara.py tara <klasör>` tüm fotoğrafları
+`scripts/kombin_fotolarini_tara.py tara <klasör>` (`kombin/` ve `tek/` alt klasörleri) tüm fotoğrafları
 parçalayıp tahmin eder ve `inceleme.html` üretir; kullanıcı yalnızca yanlış
 tahminleri açılır listeden düzeltip `duzeltmeler.csv` indirir;
 `... olc duzeltmeler.csv` doğruluğu ve şal/atkı karışıklığını raporlar.
