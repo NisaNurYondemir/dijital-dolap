@@ -126,6 +126,40 @@ class WearProvider extends ChangeNotifier {
     }
   }
 
+  /// Sunucudan dönen güncel kaydı listeye işler.
+  void _replace(WearEntry updated) {
+    final i = _entries.indexWhere((e) => e.id == updated.id);
+    if (i != -1) _entries[i] = updated;
+    _error = null;
+    notifyListeners();
+  }
+
+  Future<WearEntry?> _change(Future<WearEntry> Function() call) async {
+    try {
+      final updated = await call();
+      _replace(updated);
+      return updated;
+    } catch (e) {
+      _error = e.toString();
+      notifyListeners();
+      return null;
+    }
+  }
+
+  /// Giyilmiş kombine dolaptan parça ekler (ör. öneriye eklenen atkı).
+  Future<WearEntry?> addItems(int id, List<int> clothingIds) =>
+      _change(() => _repo.addItems(id, clothingIds));
+
+  Future<WearEntry?> removeItem(int id, int clothingId) =>
+      _change(() => _repo.removeItem(id, clothingId));
+
+  /// Kombinin parçalar bir aradayken çekilmiş fotoğrafını yükler.
+  Future<WearEntry?> uploadPhoto(int id, List<int> bytes, String filename) =>
+      _change(() => _repo.uploadPhoto(id, bytes, filename));
+
+  Future<WearEntry?> deletePhoto(int id) =>
+      _change(() => _repo.deletePhoto(id));
+
   Future<bool> delete(int id) async {
     try {
       await _repo.delete(id);

@@ -14,6 +14,10 @@ class WearEntry {
   final double? weatherTemp;
   final String? weatherCondition;
   final List<ClothingItem> clothes;
+  /// Kombinin giyilmiş, parçalar bir aradayken çekilmiş fotoğrafı.
+  final String? photoPath;
+  /// Kullanıcının giyerken kombine kendi eklediği parçalar (ör. atkı).
+  final Set<int> extraIds;
 
   const WearEntry({
     required this.id,
@@ -27,6 +31,8 @@ class WearEntry {
     this.weatherTemp,
     this.weatherCondition,
     required this.clothes,
+    this.photoPath,
+    this.extraIds = const {},
   });
 
   factory WearEntry.fromJson(Map<String, dynamic> json) {
@@ -46,8 +52,24 @@ class WearEntry {
       clothes: (json['clothes'] as List<dynamic>? ?? [])
           .map((e) => ClothingItem.fromJson(e as Map<String, dynamic>))
           .toList(),
+      photoPath: json['photo_path'] as String?,
+      extraIds: {
+        for (final e in (json['extra_ids'] as List<dynamic>? ?? const []))
+          e as int,
+      },
     );
   }
+
+  bool get hasPhoto => photoPath != null && photoPath!.isNotEmpty;
+
+  /// Fotoğrafın tam adresi (yoksa null).
+  String? photoUrlFor(String baseUrl) {
+    if (!hasPhoto) return null;
+    final p = photoPath!.replaceAll('\\', '/');
+    return '$baseUrl/${p.startsWith('/') ? p.substring(1) : p}';
+  }
+
+  bool isExtra(int clothingId) => extraIds.contains(clothingId);
 
   bool get hasRating => rating != null && rating! > 0;
 

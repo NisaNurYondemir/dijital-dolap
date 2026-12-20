@@ -66,6 +66,16 @@ class WearOut(BaseModel):
     location: Optional[str]
     created_at: Optional[datetime]
     clothes: list[ClothingOut]
+    # Kombinin giyilmiş hâlinin fotoğrafı (ör. "uploads/wear/3_ab12.jpg")
+    photo_path: Optional[str] = None
+    # Kullanıcının giyerken kombine kendi eklediği parçalar
+    extra_ids: list[int] = []
+
+
+class WearItemsAdd(BaseModel):
+    """Giyilmiş kombine dolaptan parça ekleme (ör. öneride olmayan atkı)."""
+
+    clothing_ids: list[int] = Field(..., min_length=1, max_length=20)
 
 
 class WearDetailOut(BaseModel):

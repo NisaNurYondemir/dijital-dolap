@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:dijital_dolap/data/api_client.dart';
 import 'package:provider/provider.dart';
 import 'package:dijital_dolap/models/wear_entry.dart';
 import 'package:dijital_dolap/providers/occasion_provider.dart';
@@ -265,6 +266,7 @@ class _WearCard extends StatelessWidget {
     final group = context.watch<OccasionProvider>().byId(entry.occasionGroupId);
     final occasionLabel = group?.label ?? entry.occasion;
     final occasionColor = group?.color ?? AppColors.thread;
+    final photoUrl = entry.photoUrlFor(ApiClient.baseUrl);
 
     return Material(
       color: Colors.white,
@@ -339,9 +341,14 @@ class _WearCard extends StatelessWidget {
                 height: 76,
                 child: ListView.separated(
                   scrollDirection: Axis.horizontal,
-                  itemCount: entry.clothes.length,
+                  itemCount: entry.clothes.length + (photoUrl != null ? 1 : 0),
                   separatorBuilder: (_, _) => const SizedBox(width: 8),
-                  itemBuilder: (_, i) {
+                  itemBuilder: (_, index) {
+                    // Varsa önce kombinin giyilmiş hâlinin fotoğrafı gelir.
+                    if (photoUrl != null && index == 0) {
+                      return _WearPhotoThumb(url: photoUrl);
+                    }
+                    final i = photoUrl != null ? index - 1 : index;
                     final item = entry.clothes[i];
                     final thumb = ClothingThumb(
                       item: item,
@@ -486,6 +493,44 @@ class _ErrorState extends StatelessWidget {
               onPressed: onRetry,
               icon: const Icon(Icons.refresh_outlined, size: 18),
               label: const Text('Tekrar dene'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+
+/// Geçmiş kartında kombin fotoğrafının küçük hâli (kamera rozetli).
+class _WearPhotoThumb extends StatelessWidget {
+  const _WearPhotoThumb({required this.url});
+
+  final String url;
+
+  @override
+  Widget build(BuildContext context) {
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(12),
+      child: SizedBox(
+        width: 58,
+        height: 76,
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            Image.network(
+              url,
+              fit: BoxFit.cover,
+              errorBuilder: (_, _, _) => Container(color: AppColors.line),
+            ),
+            const Positioned(
+              right: 3,
+              bottom: 3,
+              child: CircleAvatar(
+                radius: 9,
+                backgroundColor: Color(0xCC4A3426),
+                child: Icon(Icons.photo_camera, size: 11, color: Colors.white),
+              ),
             ),
           ],
         ),

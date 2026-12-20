@@ -1,0 +1,191 @@
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import 'package:dijital_dolap/models/clothing_categories.dart';
+import 'package:dijital_dolap/models/clothing_item.dart';
+import 'package:dijital_dolap/providers/clothing_provider.dart';
+import 'package:dijital_dolap/theme/app_theme.dart';
+import 'package:dijital_dolap/widgets/category_filter.dart';
+import 'package:dijital_dolap/widgets/clothing_thumb.dart';
+
+/// Dolaptan bir veya birkaç parça seçtirir (ör. giyilen kombine eklenen
+/// atkı). [excludeIds] zaten kombinde olan parçalardır, listede gösterilmez.
+/// Vazgeçilirse null, seçilirse seçilen parçalar döner.
+Future<List<ClothingItem>?> showWardrobePickerSheet(
+  BuildContext context, {
+  Set<int> excludeIds = const {},
+  String title = 'Kombine parça ekle',
+}) async {
+  final clothing = context.read<ClothingProvider>();
+  if (clothing.items.isEmpty) {
+    await clothing.loadAll();
+  }
+  if (!context.mounted) return null;
+  final items = clothing.items
+      .where((c) => !c.isRemoved && !excludeIds.contains(c.id))
+      .toList();
+  return showModalBottomSheet<List<ClothingItem>>(
+    context: context,
+    isScrollControlled: true,
+    backgroundColor: Colors.white,
+    shape: const RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+    ),
+    builder: (_) => WardrobePicker(items: items, title: title),
+  );
+}
+
+class WardrobePicker extends StatefulWidget {
+  const WardrobePicker({super.key, required this.items, required this.title});
+
+  final List<ClothingItem> items;
+  final String title;
+
+  @override
+  State<WardrobePicker> createState() => _WardrobePickerState();
+}
+
+class _WardrobePickerState extends State<WardrobePicker> {
+  // Eklenen parça çoğunlukla aksesuar ya da dış giyim olur; yine de
+  // filtre "Tümü" ile başlar, kullanıcı daraltır.
+  CategoryFilterValue _filter = const CategoryFilterValue();
+  final Set<int> _selected = {};
+
+  @override
+  Widget build(BuildContext context) {
+    final visible =
+        widget.items.where((c) => _filter.matches(c.category)).toList();
+    return DraggableScrollableSheet(
+      expand: false,
+      initialChildSize: 0.8,
+      maxChildSize: 0.95,
+      minChildSize: 0.4,
+      builder: (ctx, scroll) => Column(
+        children: [
+          const SizedBox(height: 10),
+          Container(
+            width: 40,
+            height: 4,
+            decoration: BoxDecoration(
+              color: AppColors.line,
+              borderRadius: BorderRadius.circular(2),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 12, 20, 4),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(widget.title,
+                      style: const TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w800,
+                        color: AppColors.ink,
+                      )),
+                ),
+                FilledButton(
+                  key: const Key('wardrobe-picker-done'),
+                  onPressed: _selected.isEmpty
+                      ? null
+                      : () => Navigator.pop(context, [
+                            for (final c in widget.items)
+                              if (_selected.contains(c.id)) c,
+                          ]),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: AppColors.ink,
+                  ),
+                  child: Text(_selected.isEmpty
+                      ? 'Ekle'
+                      : 'Ekle (${_selected.length})'),
+                ),
+              ],
+            ),
+          ),
+          CategoryFilter(
+            categories: [for (final c in widget.items) c.category],
+            value: _filter,
+            onChanged: (v) => setState(() => _filter = v),
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+          ),
+          const SizedBox(height: 8),
+          Expanded(
+            child: visible.isEmpty
+                ? const Center(
+                    child: Padding(
+                      padding: EdgeInsets.all(24),
+                      child: Text(
+                        'Eklenebilecek parça yok.',
+                        style: TextStyle(color: AppColors.slate),
+                      ),
+                    ),
+                  )
+                : GridView.builder(
+                    controller: scroll,
+                    padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+                    gridDelegate:
+                        const SliverGridDelegateWithFixedCrossAxisCount(
+                      crossAxisCount: 3,
+                      mainAxisSpacing: 10,
+                      crossAxisSpacing: 10,
+                      childAspectRatio: 0.72,
+                    ),
+                    itemCount: visible.length,
+                    itemBuilder: (_, i) {
+                      final item = visible[i];
+                      final on = _selected.contains(item.id);
+                      return GestureDetector(
+                        key: Key('pick-${item.id}'),
+                        onTap: () => setState(() {
+                          on ? _selected.remove(item.id) : _selected.add(item.id);
+                        }),
+                        child: Column(
+                          children: [
+                            Expanded(
+                              child: Stack(
+                                fit: StackFit.expand,
+                                children: [
+                                  LayoutBuilder(
+                                    builder: (_, box) => ClothingThumb(
+                                      item: item,
+                                      width: box.maxWidth,
+                                      height: box.maxHeight,
+                                    ),
+                                  ),
+                                  if (on)
+                                    Container(
+                                      decoration: BoxDecoration(
+                                        borderRadius:
+                                            BorderRadius.circular(12),
+                                        border: Border.all(
+                                          color: AppColors.thread,
+                                          width: 3,
+                                        ),
+                                      ),
+                                      alignment: Alignment.topRight,
+                                      padding: const EdgeInsets.all(4),
+                                      child: const Icon(Icons.check_circle,
+                                          color: AppColors.thread),
+                                    ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              categoryLabel(item.category),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 12,
+                                color: AppColors.ink,
+                              ),
+                            ),
+                          ],
+                        ),
+                      );
+                    },
+                  ),
+          ),
+        ],
+      ),
+    );
+  }
+}

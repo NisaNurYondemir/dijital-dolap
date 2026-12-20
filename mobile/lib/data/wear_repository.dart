@@ -59,6 +59,31 @@ class WearRepository {
     return WearDetail.fromJson(res as Map<String, dynamic>);
   }
 
+  /// Giyilmiş kombine dolaptan parça ekler (sonradan eklendi işaretli).
+  Future<WearEntry> addItems(int id, List<int> clothingIds) async {
+    final res = await _api.post('/wear/$id/items',
+        body: {'clothing_ids': clothingIds});
+    return WearEntry.fromJson(res as Map<String, dynamic>);
+  }
+
+  /// Kayıttan bir parçayı çıkarır (en az bir parça kalır).
+  Future<WearEntry> removeItem(int id, int clothingId) async {
+    final res = await _api.delete('/wear/$id/items/$clothingId');
+    return WearEntry.fromJson(res as Map<String, dynamic>);
+  }
+
+  /// Kombinin giyilmiş hâlinin fotoğrafını yükler (eskisinin yerine geçer).
+  Future<WearEntry> uploadPhoto(
+      int id, List<int> bytes, String filename) async {
+    final res = await _api.uploadFile('/wear/$id/photo', 'file', bytes, filename);
+    return WearEntry.fromJson(res as Map<String, dynamic>);
+  }
+
+  Future<WearEntry> deletePhoto(int id) async {
+    final res = await _api.delete('/wear/$id/photo');
+    return WearEntry.fromJson(res as Map<String, dynamic>);
+  }
+
   Future<void> delete(int id) async {
     await _api.delete('/wear/$id');
   }

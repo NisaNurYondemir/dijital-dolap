@@ -1,7 +1,11 @@
+import uuid
 from datetime import datetime, timedelta, timezone
+from io import BytesIO
+from pathlib import Path
 from typing import Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
+from PIL import Image, ImageOps, UnidentifiedImageError
 from sqlalchemy import func
 from sqlalchemy.orm import Session, selectinload
 
@@ -12,15 +16,33 @@ from models.occasion import OccasionGroup
 from models.outfit import Outfit, WearHistory, wear_items
 from models.user import User
 from outfit_scoring import score_outfit
-from schemas.wear import WearCreate, WearDetailOut, WearOut, WearUpdate
+from schemas.wear import (
+    WearCreate,
+    WearDetailOut,
+    WearItemsAdd,
+    WearOut,
+    WearUpdate,
+)
 
 router = APIRouter(prefix="/wear", tags=["wear"])
+
+# Giyilen kombin fotoğrafları: backend/uploads/wear (main.py /uploads'ı servis eder)
+WEAR_PHOTO_DIR = Path(__file__).resolve().parent.parent / "uploads" / "wear"
+MAX_WEAR_PHOTO_BYTES = 15 * 1024 * 1024
+WEAR_PHOTO_MAX_SIDE = 1600
+
+
+def _wear_options():
+    return (
+        selectinload(WearHistory.clothes),
+        selectinload(WearHistory.extra_clothes),
+    )
 
 
 def get_owned_wear(entry_id: int, db: Session, user: User) -> WearHistory:
     entry = (
         db.query(WearHistory)
-        .options(selectinload(WearHistory.clothes))
+        .options(*_wear_options())
         .filter(WearHistory.id == entry_id, WearHistory.user_id == user.id)
         .first()
     )
@@ -94,7 +116,7 @@ def _same_day_duplicate(
     wanted = {c.id for c in clothes}
     candidates = (
         db.query(WearHistory)
-        .options(selectinload(WearHistory.clothes))
+        .options(*_wear_options())
         .filter(
             WearHistory.user_id == user.id,
             WearHistory.worn_at >= window_start,
@@ -105,7 +127,13 @@ def _same_day_duplicate(
     for entry in candidates:
         if entry.worn_at is None:
             continue
-        if _local_date(entry.worn_at) == day and {c.id for c in entry.clothes} == wanted:
+        # Sonradan eklenen parçalar (atkı vb.) karşılaştırmaya girmez: aynı
+        # öneriye tekrar "giydim" denince yeni kayıt açılmasın.
+        extras = set(entry.extra_ids)
+        base = {c.id for c in entry.clothes} - extras
+        if _local_date(entry.worn_at) == day and (
+            base == wanted or base | extras == wanted
+        ):
             return entry
     return None
 
@@ -172,10 +200,7 @@ def log_wear(
 
     # Çamaşır takibi: giyilme sayacını artır, kurala göre otomatik kirli işaretle
     for item in clothes:
-        item.wear_count_since_wash += 1
-        rule = rule_for(item.category, current_user.laundry_rules)
-        if should_mark_dirty(item.wear_count_since_wash, rule):
-            item.is_dirty = True
+        _count_wear(item, current_user)
 
     db.add(entry)
     db.commit()
@@ -195,7 +220,7 @@ def list_wear_history(
     """Kullanıcının giyim geçmişini en yeniden eskiye döner."""
     query = (
         db.query(WearHistory)
-        .options(selectinload(WearHistory.clothes))
+        .options(*_wear_options())
         .filter(WearHistory.user_id == current_user.id)
     )
     if occasion is not None:
@@ -364,5 +389,142 @@ def delete_wear_entry(
     current_user: User = Depends(get_current_user),
 ):
     entry = get_owned_wear(entry_id, db, current_user)
+    photo = entry.photo_path
     db.delete(entry)
     db.commit()
+    _remove_wear_photo(photo)
+
+
+# ---------- Sonradan eklenen parçalar ----------
+
+def _count_wear(item: Clothing, user: User) -> None:
+    """Çamaşır takibi: giyilme sayacını artır, kurala göre kirli işaretle."""
+    item.wear_count_since_wash += 1
+    rule = rule_for(item.category, user.laundry_rules)
+    if should_mark_dirty(item.wear_count_since_wash, rule):
+        item.is_dirty = True
+
+
+@router.post("/{entry_id}/items", response_model=WearOut)
+def add_wear_items(
+    entry_id: int,
+    req: WearItemsAdd,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Giyilmiş kombine dolaptan parça ekler (ör. öneriye eklenen atkı).
+    Eklenen parçalar "sonradan eklendi" olarak işaretlenir; zaten kombinde
+    olan parça tekrar eklenmez."""
+    entry = get_owned_wear(entry_id, db, current_user)
+    ids = list(dict.fromkeys(req.clothing_ids))
+    found = (
+        db.query(Clothing)
+        .filter(Clothing.id.in_(ids), Clothing.user_id == current_user.id,
+                Clothing.deleted_at.is_(None))
+        .all()
+    )
+    if len(found) != len(ids):
+        raise HTTPException(404, "Bir veya daha fazla kıyafet bulunamadı")
+    existing = {c.id for c in entry.clothes}
+    by_id = {item.id: item for item in found}
+    for clothing_id in ids:
+        if clothing_id in existing:
+            continue
+        db.execute(wear_items.insert().values(
+            wear_id=entry.id, clothing_id=clothing_id, is_extra=True,
+        ))
+        _count_wear(by_id[clothing_id], current_user)
+    db.commit()
+    db.expire_all()
+    return get_owned_wear(entry.id, db, current_user)
+
+
+@router.delete("/{entry_id}/items/{clothing_id}", response_model=WearOut)
+def remove_wear_item(
+    entry_id: int,
+    clothing_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Giyim kaydından bir parçayı çıkarır (yanlış eklenen atkı, giyilmeyen
+    ceket). Kayıtta en az bir parça kalmalıdır."""
+    entry = get_owned_wear(entry_id, db, current_user)
+    item = next((c for c in entry.clothes if c.id == clothing_id), None)
+    if item is None:
+        raise HTTPException(404, "Parça bu kombinde yok")
+    if len(entry.clothes) <= 1:
+        raise HTTPException(422, "Kombinde en az bir parça kalmalı")
+    db.execute(wear_items.delete().where(
+        wear_items.c.wear_id == entry.id,
+        wear_items.c.clothing_id == clothing_id,
+    ))
+    if item.wear_count_since_wash > 0:
+        item.wear_count_since_wash -= 1
+    db.commit()
+    db.expire_all()
+    return get_owned_wear(entry.id, db, current_user)
+
+
+# ---------- Kombin fotoğrafı ----------
+
+def _remove_wear_photo(path: Optional[str]) -> None:
+    if not path:
+        return
+    try:
+        (WEAR_PHOTO_DIR / Path(path).name).unlink(missing_ok=True)
+    except OSError:
+        pass
+
+
+def make_wear_photo(data: bytes) -> bytes:
+    """Fotoğrafı döndürmeyi düzeltir, uzun kenarı 1600 px'e küçültüp JPEG yapar.
+    Kırpılmaz: kombin boydan çekilmiş olabilir."""
+    img = Image.open(BytesIO(data))
+    img = ImageOps.exif_transpose(img)
+    img = img.convert("RGB")
+    img.thumbnail((WEAR_PHOTO_MAX_SIDE, WEAR_PHOTO_MAX_SIDE),
+                  Image.Resampling.LANCZOS)
+    out = BytesIO()
+    img.save(out, format="JPEG", quality=85)
+    return out.getvalue()
+
+
+@router.post("/{entry_id}/photo", response_model=WearOut)
+async def upload_wear_photo(
+    entry_id: int,
+    file: UploadFile = File(...),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Giyilen kombinin parçalar bir aradayken çekilmiş fotoğrafını ekler
+    (varsa eskisinin yerine geçer)."""
+    entry = get_owned_wear(entry_id, db, current_user)
+    data = await file.read()
+    if len(data) > MAX_WEAR_PHOTO_BYTES:
+        raise HTTPException(400, "Fotoğraf en fazla 15 MB olabilir")
+    try:
+        jpeg = make_wear_photo(data)
+    except (UnidentifiedImageError, OSError, ValueError):
+        raise HTTPException(400, "Geçerli bir fotoğraf seçilmedi")
+    WEAR_PHOTO_DIR.mkdir(parents=True, exist_ok=True)
+    filename = f"{current_user.id}_{uuid.uuid4().hex}.jpg"
+    (WEAR_PHOTO_DIR / filename).write_bytes(jpeg)
+    old = entry.photo_path
+    entry.photo_path = f"uploads/wear/{filename}"
+    db.commit()
+    _remove_wear_photo(old)
+    return get_owned_wear(entry.id, db, current_user)
+
+
+@router.delete("/{entry_id}/photo", response_model=WearOut)
+def delete_wear_photo(
+    entry_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    entry = get_owned_wear(entry_id, db, current_user)
+    old = entry.photo_path
+    entry.photo_path = None
+    db.commit()
+    _remove_wear_photo(old)
+    return get_owned_wear(entry.id, db, current_user)

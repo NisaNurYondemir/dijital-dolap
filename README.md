@@ -18,6 +18,10 @@ Kişisel gardırobunuzu dijitalleştiren, fotoğraflardan kıyafet tanıyan ve k
 - Etkinlik grupları, takvim ve haftalık kombin planı
 - Kombin kaydetme, favoriler, puanlama
 - Giyim kaydı (wear log), stil profili ve istatistik ekranı
+- Giyilen kombinin fotoğrafı: "giydim" deyince parçalar bir aradayken çekilen
+  fotoğrafı eklemek isteyip istemediği sorulur; geçmişte kombine dokununca
+  fotoğraf ve parçalar ayrı ayrı görünür. Önerilen kombine giyerken eklenen
+  parça (ör. atkı) dolaptan seçilip kayda eklenebilir ("Sen ekledin" etiketi)
 - Çamaşır takibi: kirli sepeti ve kategori bazlı otomatik kirli işaretleme kuralları
 - Kendi kombinin için açıklamalı öneriler: uyumsuz ikililer, dolaptan "şu yerine
   bu" değişimleri ve havaya göre eklemeler (`backend/outfit_improve.py`)
