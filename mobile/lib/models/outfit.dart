@@ -23,6 +23,9 @@ class Outfit {
   /// Öneri, ayrılmış bir kombinle aynıysa o kombinin id'si.
   final int? reservedOutfitId;
 
+  /// Öneriye daha önce "beğendim" dendiyse true (yalnızca öneriler).
+  final bool liked;
+
   Outfit({
     this.id,
     this.userId,
@@ -39,6 +42,7 @@ class Outfit {
     this.reasons = const [],
     this.reservedEvent,
     this.reservedOutfitId,
+    this.liked = false,
   });
 
   /// Kaydedilmiş kombin (GET /outfits/)
@@ -84,6 +88,7 @@ class Outfit {
           .toList(),
       reservedEvent: ReservedEvent.maybe(json['reserved_event']),
       reservedOutfitId: json['reserved_outfit_id'] as int?,
+      liked: json['liked'] == true,
     );
   }
 

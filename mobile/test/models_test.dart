@@ -41,6 +41,7 @@ void main() {
       expect(mainCategoryLabel('ayakkabi'), 'Ayakkabı');
       expect(mainCategoryLabel(null), 'Diğer');
       expect(categoryLabel('unknown'), 'Bilinmeyen');
+      expect(categoryLabel('atlet'), 'Kolsuz bluz');
     });
 
     test('her alt tür geçerli bir ana kategoriye ait', () {

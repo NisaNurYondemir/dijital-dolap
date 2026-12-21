@@ -1,4 +1,5 @@
 from sqlalchemy import (
+    JSON,
     Boolean,
     Column,
     DateTime,
@@ -7,6 +8,7 @@ from sqlalchemy import (
     Integer,
     String,
     Table,
+    UniqueConstraint,
     func,
 )
 from sqlalchemy.orm import relationship
@@ -124,3 +126,25 @@ class WearHistory(Base):
     outfit  = relationship("Outfit")
     clothes = relationship("Clothing", secondary=wear_items)
     occasion_group = relationship("OccasionGroup")
+
+
+class OutfitFeedback(Base):
+    """Öneri kartındaki "beğendim / beğenmedim" geri bildirimi.
+
+    Kombin kaydedilmeden de verilebildiği için parça kümesiyle tutulur:
+    item_key = sıralı parça id'leri ("3-17-42"). Aynı kombine yeniden
+    basılırsa kayıt güncellenir. Beğenilmeyen kombin bir daha önerilmez;
+    içindeki ikililer ve parçalar öneri motorunda hafif ceza/ödül alır.
+    """
+    __tablename__ = "outfit_feedback"
+    __table_args__ = (UniqueConstraint("user_id", "item_key"),)
+
+    id         = Column(Integer, primary_key=True, index=True)
+    user_id    = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"),
+                        nullable=False, index=True)
+    item_key   = Column(String(400), nullable=False)
+    clothing_ids = Column(JSON, nullable=False)
+    liked      = Column(Boolean, nullable=False)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+    updated_at = Column(DateTime(timezone=True), server_default=func.now(),
+                        onupdate=func.now())

@@ -102,9 +102,11 @@ def test_sport_penalty_uses_main_category_for_unknown_shoes():
 
 
 def test_school_and_work_block_sportswear():
-    for occasion in ("school", "work"):
-        for cat in ("tayt", "esofman", "esofmanust"):
-            assert item_occasion_fit(cat, occasion) == BLOCKED, (cat, occasion)
+    for cat in ("tayt", "esofman", "esofmanust"):
+        assert item_occasion_fit(cat, "work") == BLOCKED, cat
+        # Okulda eşofman/tayt artık kullanıcı tercihi (varsayılanı: istenmez),
+        # bkz. user_prefs.DEFAULT_EXCLUSIONS ve test_user_prefs.py.
+        assert item_occasion_fit(cat, "school") == ALLOWED, cat
     # Okulda sweatshirt/kapüşonlu olağan; günlükte tayt serbest.
     assert item_occasion_fit("sweatshirt", "school") == ALLOWED
     assert item_occasion_fit("hoodie", "school") == ALLOWED

@@ -127,6 +127,64 @@ class OccasionUsage {
   }
 }
 
+class ColorShare {
+  final String name;
+  final int count;
+  final double share;
+
+  /// Sunucunun verdiği "hsl(h,s%,l%)" metni.
+  final String color;
+
+  const ColorShare({
+    required this.name,
+    required this.count,
+    required this.share,
+    required this.color,
+  });
+
+  factory ColorShare.fromJson(Map<String, dynamic> json) {
+    return ColorShare(
+      name: json['name']?.toString() ?? '',
+      count: json['count'] as int? ?? 0,
+      share: (json['share'] as num?)?.toDouble() ?? 0,
+      color: json['color']?.toString() ?? '',
+    );
+  }
+}
+
+/// "3 aydır giymedin" listesindeki parça.
+class UnwornItem {
+  final int id;
+  final String category;
+  final String? colorName;
+  final String? imagePath;
+  final int days;
+  final bool neverWorn;
+  final String message;
+
+  const UnwornItem({
+    required this.id,
+    required this.category,
+    this.colorName,
+    this.imagePath,
+    required this.days,
+    required this.neverWorn,
+    required this.message,
+  });
+
+  factory UnwornItem.fromJson(Map<String, dynamic> json) {
+    return UnwornItem(
+      id: json['id'] as int? ?? 0,
+      category: json['category']?.toString() ?? '',
+      colorName: json['color_name']?.toString(),
+      imagePath: json['image_path']?.toString(),
+      days: json['days'] as int? ?? 0,
+      neverWorn: json['never_worn'] as bool? ?? false,
+      message: json['message']?.toString() ?? '',
+    );
+  }
+}
+
 class WardrobeDashboard {
   final DashboardTotals totals;
   final List<SeasonCount> bySeason;
@@ -135,6 +193,12 @@ class WardrobeDashboard {
   final List<NeverWornItem> neverWorn;
   final List<OccasionUsage> occasionUsage;
   final List<String> insightLines;
+  final List<WornItem> leastWorn;
+  final List<ColorShare> colors;
+  final List<UnwornItem> longUnworn;
+
+  /// Son 3 ayda en az bir kez giyilen parçaların oranı (0-1).
+  final double? activeShare90;
 
   const WardrobeDashboard({
     required this.totals,
@@ -144,6 +208,10 @@ class WardrobeDashboard {
     required this.neverWorn,
     required this.occasionUsage,
     required this.insightLines,
+    this.leastWorn = const [],
+    this.colors = const [],
+    this.longUnworn = const [],
+    this.activeShare90,
   });
 
   factory WardrobeDashboard.fromJson(Map<String, dynamic> json) {
@@ -159,6 +227,10 @@ class WardrobeDashboard {
       occasionUsage: maps(json['occasion_usage']).map(OccasionUsage.fromJson).toList(),
       insightLines:
           (json['insight_lines'] as List?)?.map((e) => e.toString()).toList() ?? [],
+      leastWorn: maps(json['least_worn']).map(WornItem.fromJson).toList(),
+      colors: maps(json['colors']).map(ColorShare.fromJson).toList(),
+      longUnworn: maps(json['long_unworn']).map(UnwornItem.fromJson).toList(),
+      activeShare90: (json['active_share_90'] as num?)?.toDouble(),
     );
   }
 }

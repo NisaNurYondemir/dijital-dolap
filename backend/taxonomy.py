@@ -34,7 +34,9 @@ SUBTYPES: dict[str, tuple[str, str, list[str]]] = {
     "tshirt": ("ust", "Tişört", ["t-shirt", "tee shirt"]),
     "uzunkollu": ("ust", "Uzun kollu tişört", ["long-sleeve t-shirt"]),
     "polo": ("ust", "Polo", ["polo shirt"]),
-    "atlet": ("ust", "Atlet", ["tank top", "sleeveless undershirt"]),
+    # Anahtar "atlet" eski kayıtlar için korunur; görünen ad "Kolsuz bluz"
+    # (Türkçede "atlet" iç çamaşırı gibi okunuyor). CLIP karşılıkları aynı.
+    "atlet": ("ust", "Kolsuz bluz", ["tank top", "sleeveless undershirt"]),
     "gomlek": ("ust", "Gömlek", ["dress shirt", "button-up shirt"]),
     "bluz": ("ust", "Bluz", ["blouse"]),
     # kazak/sal/corap karşılıkları ölçümle genişletildi (ML_DENEYLERI.md §16).
@@ -76,7 +78,12 @@ SUBTYPES: dict[str, tuple[str, str, list[str]]] = {
     # Aksesuar
     "sapka": ("aksesuar", "Şapka", ["hat", "cap"]),
     "bere": ("aksesuar", "Bere", ["beanie"]),
-    "sal": ("aksesuar", "Şal/atkı", ["scarf", "shawl", "folded scarf", "knitted winter scarf", "silk scarf"]),
+    # Atkı (kışlık, boyuna) ve şal (tesettür şalı/eşarbı) ayrı alt türlerdir:
+    # tesettür ayarı açıkken her kombine şal eklenir, atkı ise soğukta.
+    # "sal" anahtarı eskiden ikisini birden tutuyordu; eski kayıtlar
+    # migration ile "atki"ya taşındı (bkz. alembic d6e7f8a9b0c1).
+    "atki": ("aksesuar", "Atkı", ["knitted winter scarf", "wool scarf", "scarf", "folded scarf"]),
+    "sal": ("aksesuar", "Şal", ["hijab", "headscarf", "silk headscarf", "shawl", "folded silk scarf"]),
     "kemer": ("aksesuar", "Kemer", ["belt"]),
     "canta": ("aksesuar", "Çanta", ["bag", "handbag"]),
     # İç giyim
@@ -120,7 +127,6 @@ LEGACY_MAIN: dict[str, str] = {
     "kapusonlu": "ust",
     "kot": "alt",
     "dress": "tek",
-    "atki": "aksesuar",
     "taki": "aksesuar",
     "gozluk": "aksesuar",
     "iccamasiri": "ic",
@@ -131,6 +137,11 @@ LEGACY_MAIN: dict[str, str] = {
 
 # normalize edilmiş ad -> alt tür anahtarı
 _NORMALIZED: dict[str, str] = {normalize_category(k): k for k in SUBTYPES}
+# Görünen adı anahtardan farklı olan alt türler: yeni ad da aynı anahtara bağlanır.
+_NORMALIZED[normalize_category("Kolsuz bluz")] = "atlet"
+# Eski birleşik etiket ("Şal/atkı") ve eşarp: eskiler atkıya, eşarp şala.
+_NORMALIZED[normalize_category("Şal/atkı")] = "atki"
+_NORMALIZED[normalize_category("Eşarp")] = "sal"
 
 
 def subtype_key(name: str) -> Optional[str]:
@@ -169,10 +180,10 @@ def is_valid_main(main: Optional[str]) -> bool:
     return main in MAIN_CATEGORIES
 
 
-# Aksesuar alt türleri (normalize edilmiş) + eski kural adları.
+# Aksesuar alt türleri (normalize edilmiş) + eski kural adları (takı/gözlük).
 ACCESSORY_SUBTYPES: set[str] = {
     normalize_category(k) for k in subtypes_of("aksesuar")
-} | {"atki", "taki", "gozluk"}
+} | {"taki", "gozluk"}
 
 # Ayakkabı alt türleri (normalize edilmiş).
 SHOE_SUBTYPES: set[str] = {normalize_category(k) for k in subtypes_of("ayakkabi")}

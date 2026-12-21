@@ -5,6 +5,7 @@ import 'package:dijital_dolap/providers/clothing_provider.dart';
 import 'package:dijital_dolap/widgets/clothing_card.dart';
 import 'package:dijital_dolap/screens/add_clothing_screen.dart';
 import 'package:dijital_dolap/screens/dashboard_screen.dart';
+import 'package:dijital_dolap/screens/packing_screen.dart';
 import 'package:dijital_dolap/screens/edit_clothing_screen.dart';
 import 'package:dijital_dolap/theme/app_theme.dart';
 import 'package:dijital_dolap/widgets/category_filter.dart';
@@ -47,6 +48,13 @@ class _WardrobeScreenState extends State<WardrobeScreen> {
             icon: const Icon(Icons.storefront_outlined),
             onPressed: () => Navigator.of(context).push(
               MaterialPageRoute(builder: (_) => const TryInStoreScreen()),
+            ),
+          ),
+          IconButton(
+            tooltip: 'Valiz hazırla',
+            icon: const Icon(Icons.luggage_outlined),
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute(builder: (_) => const PackingScreen()),
             ),
           ),
           IconButton(

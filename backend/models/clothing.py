@@ -52,6 +52,12 @@ class Clothing(Base):
     # Silinen ama giyim geçmişinde yer alan parça arşivlenir: dolapta, önerilerde
     # ve kombinlerde görünmez, geçmiş kayıtlarında görünmeye devam eder.
     deleted_at  = Column(DateTime(timezone=True), nullable=True)
+    # Elden çıkarma: "bagis" | "satis" | "geri_donusum". Doluysa parça
+    # dolaptan bağışlanarak/satılarak çıkarılmıştır (deleted_at da dolu).
+    removed_reason = Column(String(20), nullable=True)
+    # "Elden çıkar" önerisinde "Tutuyorum" denince bu tarihe kadar
+    # önerilmez (varsayılan 90 gün).
+    declutter_snoozed_until = Column(DateTime(timezone=True), nullable=True)
 
     owner       = relationship("User", back_populates="clothes")
 

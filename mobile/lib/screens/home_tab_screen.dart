@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:dijital_dolap/screens/packing_screen.dart';
+import 'package:dijital_dolap/widgets/outfit_feedback_buttons.dart';
 import 'package:dijital_dolap/data/app_refresh.dart';
 import 'package:provider/provider.dart';
 import 'package:dijital_dolap/data/api_client.dart';
@@ -234,6 +236,18 @@ class _HomeTabScreenState extends State<HomeTabScreen> {
                 label: const Text('Kendi kombinini oluştur'),
               ),
             ),
+            const SizedBox(height: 8),
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                onPressed: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (_) => const PackingScreen()),
+                ),
+                icon: const Icon(Icons.luggage_outlined, size: 18),
+                label: const Text('Valiz hazırla'),
+              ),
+            ),
             const SizedBox(height: 20),
 
             // ── Kirli kıyafet durumu ──
@@ -424,15 +438,24 @@ class _BestSuggestionCard extends StatelessWidget {
                         : Colors.orange.shade900,
                   ),
                   const SizedBox(width: 5),
-                  Text(
-                    ready ? 'Hepsi hazır' : 'Bazı parçalar hazırlanmalı',
-                    style: TextStyle(
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w700,
-                      color: ready
-                          ? Colors.green.shade700
-                          : Colors.orange.shade900,
+                  Expanded(
+                    child: Text(
+                      ready ? 'Hepsi hazır' : 'Bazı parçalar hazırlanmalı',
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w700,
+                        color: ready
+                            ? Colors.green.shade700
+                            : Colors.orange.shade900,
+                      ),
                     ),
+                  ),
+                  OutfitFeedbackButtons(
+                    key: ValueKey(best.clothes.map((c) => c.id).join('-')),
+                    clothingIds: [for (final c in best.clothes) c.id],
+                    initiallyLiked: best.liked,
+                    // Beğenilmeyen öneri yerine yenisi gelsin.
+                    onDisliked: () => AppRefresh.suggestions.value++,
                   ),
                 ],
               ),

@@ -19,6 +19,7 @@ from occasion_rules import formality_fit, item_occasion_fit, occasion_label
 from outfit_scoring import score_outfit
 from suggestion import group_of_item, scope_of
 from taxonomy import label_of, main_of
+from user_prefs import HIJAB_SCARF
 import weather_rules
 from category_utils import normalize_category
 
@@ -135,6 +136,7 @@ def improve_outfit(
     weather=None,
     per_item: int = 2,
     limit: int = 6,
+    hijab: bool = False,
 ) -> ImproveResult:
     """Seçilen kombin için zayıf noktaları ve dolaptan alternatifleri bulur."""
     selected = list(selected)
@@ -191,10 +193,16 @@ def improve_outfit(
         wanted.append(("dis", f"Hava {getattr(weather, 'headline', 'serin')}: üstüne"))
     if weather_rules.is_cold(weather) and not (names & weather_rules.LAYER_ACCESSORIES):
         wanted.append(("layer", "Soğukta boynunu koru:"))
+    if hijab and HIJAB_SCARF not in names:
+        wanted.append(("scarf", "Şal seçmedin; bu kombine yakışan"))
 
     additions: list[Alternative] = []
     for kind, text in wanted:
-        if kind == "layer":
+        if kind == "scarf":
+            options = [i for i in pool if normalize_category(i.category) == HIJAB_SCARF]
+            if not options:
+                result.tips.append("Dolabında temiz şal yok; kombine şal eklemeyi unutma")
+        elif kind == "layer":
             options = [
                 i for i in pool
                 if normalize_category(i.category) in weather_rules.LAYER_ACCESSORIES

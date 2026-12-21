@@ -11,6 +11,15 @@ from typing import Optional
 
 from suggestion import suggest_outfits
 
+
+def days_phrase(days: int) -> str:
+    """Etkinliğe kalan süre: 0 -> "bugün", 1 -> "yarın", aksi hâlde "N gün sonra"."""
+    if days <= 0:
+        return "bugün"
+    if days == 1:
+        return "yarın"
+    return f"{days} gün sonra"
+
 FORMAL_KINDS = {
     "dugun",
     "nisan",
@@ -89,22 +98,22 @@ def event_insights(
 
         if kind == "haftalik_plan":
             ready = True
-            message = f"{event.title} {days} gün sonra: haftalık planındaki kombin hazır."
+            message = f"{event.title} {days_phrase(days)}: haftalık planındaki kombin hazır."
         elif has_linked_outfit:
             ready = True
-            message = f"{event.title} {days} gün sonra: bu amaç için kaydedilmiş bir kombin var."
+            message = f"{event.title} {days_phrase(days)}: bu amaç için kaydedilmiş bir kombin var."
         elif is_formal:
             if formal_ready is None:
                 formal_ready = _has_formal_set(clean)
             ready = formal_ready
             message = (
-                f"{event.title} {days} gün sonra: dolabında temiz özel gün parçaları var."
+                f"{event.title} {days_phrase(days)}: dolabında temiz özel gün parçaları var."
                 if ready
-                else f"{event.title} {days} gün sonra: temiz özel gün kombinleri eksik; önerileri şimdi kontrol et."
+                else f"{event.title} {days_phrase(days)}: temiz özel gün kombinleri eksik; önerileri şimdi kontrol et."
             )
         else:
             ready = True
-            message = f"{event.title} {days} gün sonra: kıyafet hazırlığı için ipuçlarını gösterebilirsin."
+            message = f"{event.title} {days_phrase(days)}: kıyafet hazırlığı için ipuçlarını gösterebilirsin."
 
         insights.append(
             EventInsight(

@@ -1,7 +1,7 @@
 import 'dart:async' show TimeoutException;
 import 'dart:convert';
 import 'dart:io' show Platform;
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart' show kIsWeb, visibleForTesting;
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:dijital_dolap/data/app_refresh.dart';
@@ -19,9 +19,28 @@ class ApiClient {
   static final ApiClient instance = ApiClient._();
 
   static const _tokenKey = 'auth_token';
+  static const _refreshKey = 'refresh_token';
+  static const _expiryKey = 'auth_token_expiry';
+
+  /// Kısa ömürlü erişim anahtarı (her istekte gönderilir, ~1 saat geçerli).
   String? _token;
 
-  /// 401 alındığında çağrılır (token süresi dolmuşsa oturumu kapatmak için).
+  /// Uzun ömürlü yenileme anahtarı: erişim anahtarının süresi dolunca
+  /// kullanıcıya hissettirmeden yenisini almak için kullanılır.
+  String? _refreshToken;
+
+  /// Erişim anahtarının bitiş zamanı (biliniyorsa).
+  DateTime? _accessExpiry;
+
+  /// Aynı anda birden çok istek 401 alırsa tek bir yenileme yapılsın diye.
+  Future<bool?>? _refreshing;
+
+  /// Testlerde sahte sunucu vermek için.
+  http.Client _http = http.Client();
+  @visibleForTesting
+  set httpClient(http.Client client) => _http = client;
+
+  /// Oturum gerçekten bittiğinde (yenileme anahtarı da geçersiz) çağrılır.
   void Function()? onUnauthorized;
 
   /// Derleme sırasında verilen sunucu adresi, örn:
@@ -87,22 +106,104 @@ class ApiClient {
   Future<void> loadToken() async {
     final prefs = await SharedPreferences.getInstance();
     _token = prefs.getString(_tokenKey);
+    _refreshToken = prefs.getString(_refreshKey);
+    final expiry = prefs.getInt(_expiryKey);
+    _accessExpiry =
+        expiry == null ? null : DateTime.fromMillisecondsSinceEpoch(expiry);
     _serverOverride = prefs.getString(_serverKey);
   }
 
-  Future<void> saveToken(String token) async {
-    _token = token;
+  /// Giriş/yenileme cevabındaki anahtarları kaydeder:
+  /// `{access_token, refresh_token, expires_in}`.
+  Future<void> saveSession(Map<String, dynamic> res) async {
+    _token = res['access_token'] as String;
+    final refresh = res['refresh_token'];
+    if (refresh is String && refresh.isNotEmpty) _refreshToken = refresh;
+    final expiresIn = res['expires_in'];
+    _accessExpiry = expiresIn is num
+        ? DateTime.now().add(Duration(seconds: expiresIn.toInt()))
+        : null;
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_tokenKey, token);
+    await prefs.setString(_tokenKey, _token!);
+    if (_refreshToken != null) {
+      await prefs.setString(_refreshKey, _refreshToken!);
+    }
+    if (_accessExpiry != null) {
+      await prefs.setInt(_expiryKey, _accessExpiry!.millisecondsSinceEpoch);
+    } else {
+      await prefs.remove(_expiryKey);
+    }
   }
 
   Future<void> clearToken() async {
     _token = null;
+    _refreshToken = null;
+    _accessExpiry = null;
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove(_tokenKey);
+    await prefs.remove(_refreshKey);
+    await prefs.remove(_expiryKey);
   }
 
   bool get hasToken => _token != null && _token!.isNotEmpty;
+
+  @visibleForTesting
+  String? get refreshToken => _refreshToken;
+
+  /// Erişim anahtarının süresi bitmek üzere mi? (1 dk pay bırakılır; böylece
+  /// büyük fotoğraf yüklemeleri yarıda 401 alıp baştan gönderilmez.)
+  bool get _accessExpiringSoon =>
+      _accessExpiry != null &&
+      DateTime.now().isAfter(_accessExpiry!.subtract(const Duration(minutes: 1)));
+
+  /// Yenileme anahtarıyla yeni anahtar alır.
+  /// true: yenilendi; false: oturum bitti (anahtarlar silindi);
+  /// null: sunucuya ulaşılamadı (oturum korunur, sonra tekrar denenir).
+  Future<bool?> _refreshSession() {
+    return _refreshing ??= _doRefresh().whenComplete(() => _refreshing = null);
+  }
+
+  Future<bool?> _doRefresh() async {
+    final refresh = _refreshToken;
+    if (refresh == null || refresh.isEmpty) return false;
+    try {
+      final res = await _http
+          .post(
+            Uri.parse('$baseUrl/auth/refresh'),
+            headers: {'Content-Type': 'application/json'},
+            body: jsonEncode({'refresh_token': refresh}),
+          )
+          .timeout(requestTimeout);
+      if (res.statusCode == 200) {
+        await saveSession(Map<String, dynamic>.from(
+            jsonDecode(utf8.decode(res.bodyBytes)) as Map));
+        return true;
+      }
+      if (res.statusCode == 401 || res.statusCode == 400) {
+        await clearToken();
+        return false;
+      }
+      return null; // 5xx vb.: geçici sunucu sorunu
+    } catch (_) {
+      return null; // ağ hatası / zaman aşımı
+    }
+  }
+
+  /// Bu cihazın oturumunu sunucuda da kapatır (yenileme anahtarını iptal
+  /// eder). Sunucuya ulaşılamasa da sorun değil; yerel çıkış yine yapılır.
+  Future<void> revokeSession() async {
+    final refresh = _refreshToken;
+    if (refresh == null || refresh.isEmpty) return;
+    try {
+      await _http
+          .post(
+            Uri.parse('$baseUrl/auth/logout'),
+            headers: {'Content-Type': 'application/json'},
+            body: jsonEncode({'refresh_token': refresh}),
+          )
+          .timeout(const Duration(seconds: 5));
+    } catch (_) {}
+  }
 
   // ---------- Header yardımcıları ----------
 
@@ -147,8 +248,42 @@ class ApiClient {
     }
   }
 
+  /// İsteği gönderir; erişim anahtarının süresi dolmuşsa (veya dolmak
+  /// üzereyse) önce sessizce yeniler ve isteği bir kez daha dener.
+  /// [send] her çağrıda isteği baştan kurmalı (başlıklar güncel olsun diye).
+  Future<dynamic> _send(Future<http.Response> Function() send) async {
+    if (hasToken && _refreshToken != null && _accessExpiringSoon) {
+      final ok = await _refreshSession();
+      if (ok == false) _sessionEnded();
+      // null (ağ hatası): eldeki anahtarla denemeye devam.
+    }
+    final sentWith = _token;
+    var res = await send();
+    if (res.statusCode == 401 && sentWith != null) {
+      if (_token != null && _token != sentWith) {
+        // Bu istek yoldayken başka bir istek anahtarı yeniledi.
+        res = await send();
+      } else {
+        final ok = await _refreshSession();
+        if (ok == null) {
+          throw ApiException(
+            0,
+            'Sunucuya ulaşılamadı. Bağlantını kontrol edip tekrar dene.',
+          );
+        }
+        if (ok) res = await send();
+      }
+    }
+    return _handle(res, authed: sentWith != null);
+  }
+
+  void _sessionEnded() {
+    onUnauthorized?.call();
+    throw ApiException(401, 'Oturumun sona erdi. Lütfen tekrar giriş yap.');
+  }
+
   Future<dynamic> get(String path) =>
-      _run(() async => _handle(await http.get(
+      _run(() => _send(() => _http.get(
             Uri.parse('$baseUrl$path'),
             headers: _headers(json: false),
           )));
@@ -161,7 +296,7 @@ class ApiClient {
   }
 
   Future<dynamic> post(String path, {Map<String, dynamic>? body}) =>
-      _notify('POST', path, _run(() async => _handle(await http.post(
+      _notify('POST', path, _run(() => _send(() => _http.post(
             Uri.parse('$baseUrl$path'),
             headers: _headers(),
             body: body == null ? null : jsonEncode(body),
@@ -169,7 +304,7 @@ class ApiClient {
 
   /// Form-data (login endpoint'i OAuth2PasswordRequestForm istiyor)
   Future<dynamic> postForm(String path, Map<String, String> fields) =>
-      _run(() async => _handle(await http.post(
+      _run(() => _send(() => _http.post(
             Uri.parse('$baseUrl$path'),
             headers: {
               'Content-Type': 'application/x-www-form-urlencoded',
@@ -179,21 +314,21 @@ class ApiClient {
           )));
 
   Future<dynamic> patch(String path, Map<String, dynamic> body) =>
-      _notify('PATCH', path, _run(() async => _handle(await http.patch(
+      _notify('PATCH', path, _run(() => _send(() => _http.patch(
             Uri.parse('$baseUrl$path'),
             headers: _headers(),
             body: jsonEncode(body),
           ))));
 
   Future<dynamic> put(String path, {Map<String, dynamic>? body}) =>
-      _notify('PUT', path, _run(() async => _handle(await http.put(
+      _notify('PUT', path, _run(() => _send(() => _http.put(
             Uri.parse('$baseUrl$path'),
             headers: _headers(),
             body: body == null ? null : jsonEncode(body),
           ))));
 
   Future<dynamic> delete(String path) =>
-      _notify('DELETE', path, _run(() async => _handle(await http.delete(
+      _notify('DELETE', path, _run(() => _send(() => _http.delete(
             Uri.parse('$baseUrl$path'),
             headers: _headers(json: false),
           ))));
@@ -205,7 +340,7 @@ class ApiClient {
     List<int> fileBytes,
     String filename,
   ) =>
-      _notify('POST', path, _run(() async {
+      _notify('POST', path, _run(() => _send(() async {
         final uri = Uri.parse('$baseUrl$path');
         final request = http.MultipartRequest('POST', uri);
 
@@ -219,21 +354,21 @@ class ApiClient {
           filename: filename,
         ));
 
-        final streamed = await request.send();
-        final res = await http.Response.fromStream(streamed);
-        return _handle(res);
-      }, timeout: uploadTimeout));
+        final streamed = await _http.send(request);
+        return http.Response.fromStream(streamed);
+      }), timeout: uploadTimeout));
 
   // ---------- Response handler ----------
 
-  dynamic _handle(http.Response res) {
+  dynamic _handle(http.Response res, {bool authed = false}) {
     if (res.statusCode >= 200 && res.statusCode < 300) {
       if (res.body.isEmpty) return null;
       return jsonDecode(utf8.decode(res.bodyBytes));
     }
 
-    // Token geçersiz/süresi dolmuş: oturumu kapat (giriş isteğinde token yoktur).
-    if (res.statusCode == 401 && hasToken) {
+    // Yenilemeye rağmen yetkisiz: oturum bitmiş, kapat (giriş isteğinde
+    // token yoktur; orada 401 "şifre hatalı" demektir).
+    if (res.statusCode == 401 && authed) {
       onUnauthorized?.call();
     }
 

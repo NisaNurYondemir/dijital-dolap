@@ -19,7 +19,7 @@ from PIL import Image, ImageOps, UnidentifiedImageError
 from sqlalchemy.orm import Session
 from pydantic import BaseModel, EmailStr
 
-from auth import get_db, hash_password, verify_password, create_access_token, get_current_user
+from auth import get_db, hash_password, verify_password, get_current_user
 from auth_validation import (
     MIN_PASSWORD_LEN,
     normalize_email,
@@ -28,6 +28,7 @@ from auth_validation import (
 )
 import email_codes
 import mailer
+import refresh_tokens
 from models.user import User
 from rate_limit import RateLimiter
 
@@ -54,6 +55,11 @@ def email_verification_required() -> bool:
 def _client_ip(request: Request) -> str:
     return request.client.host if request.client else "unknown"
 
+
+def _device(request: Request) -> str | None:
+    """Oturumun açıldığı cihaz (bilgi amaçlı): kısaltılmış User-Agent."""
+    return (request.headers.get("user-agent") or "")[:120] or None
+
 # --- Şemalar ---
 class RegisterRequest(BaseModel):
     email: EmailStr
@@ -62,7 +68,12 @@ class RegisterRequest(BaseModel):
 
 class TokenResponse(BaseModel):
     access_token: str
+    refresh_token: str
     token_type: str = "bearer"
+    expires_in: int  # erişim anahtarının ömrü (saniye)
+
+class RefreshRequest(BaseModel):
+    refresh_token: str
 
 class ChangePasswordRequest(BaseModel):
     current_password: str
@@ -92,6 +103,9 @@ def _user_out(user: User) -> dict:
         "email": user.email,
         "email_verified": bool(user.email_verified),
         "avatar_url": user.avatar_path,
+        # False ise uygulama kayıt sonrası tanıtım akışını gösterir.
+        "onboarded": user.onboarded_at is not None,
+        "hijab": bool(user.hijab),
     }
 
 
@@ -115,6 +129,7 @@ def _queue_verification(bg: BackgroundTasks, db: Session, user: User) -> None:
 @router.post("/change-password", status_code=200)
 def change_password(
     req: ChangePasswordRequest,
+    request: Request,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
@@ -127,7 +142,13 @@ def change_password(
         raise HTTPException(400, "Yeni şifre mevcut şifreyle aynı olamaz")
     current_user.hashed_password = hash_password(req.new_password)
     db.commit()
-    return {"message": "Şifre başarıyla değiştirildi"}
+    # Şifre değişince diğer cihazlardaki oturumlar kapanır; bu cihaz yeni
+    # anahtarlarla oturumda kalır.
+    refresh_tokens.revoke_all(db, current_user)
+    return {
+        "message": "Şifre başarıyla değiştirildi",
+        **refresh_tokens.issue_session(db, current_user, _device(request)),
+    }
 # --- Endpoint'ler ---
 @router.post("/register", status_code=201)
 def register(
@@ -200,8 +221,39 @@ def login(
                                "Mailine gelen 6 haneli kodu gir."},
             background=bg,
         )
-    token = create_access_token({"sub": str(user.id)})
-    return {"access_token": token}
+    return refresh_tokens.issue_session(db, user, _device(request))
+
+
+@router.post("/refresh", response_model=TokenResponse)
+def refresh(req: RefreshRequest, request: Request, db: Session = Depends(get_db)):
+    """Yenileme anahtarıyla yeni erişim + yenileme anahtarı verir.
+
+    Uygulama bunu erişim anahtarının süresi dolunca sessizce çağırır.
+    """
+    try:
+        return refresh_tokens.rotate(db, req.refresh_token, _device(request))
+    except refresh_tokens.InvalidRefreshToken:
+        raise HTTPException(
+            status.HTTP_401_UNAUTHORIZED,
+            "Oturumun sona erdi. Lütfen tekrar giriş yap.",
+        )
+
+
+@router.post("/logout")
+def logout(req: RefreshRequest, db: Session = Depends(get_db)):
+    """Bu cihazın oturumunu kapatır (yenileme anahtarını iptal eder)."""
+    refresh_tokens.revoke(db, req.refresh_token)
+    return {"message": "Çıkış yapıldı"}
+
+
+@router.post("/logout-all")
+def logout_all(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Tüm cihazlardaki oturumları (bu cihaz dahil) kapatır."""
+    refresh_tokens.revoke_all(db, current_user)
+    return {"message": "Tüm cihazlardan çıkış yapıldı"}
 
 @router.get("/me")
 def me(current_user: User = Depends(get_current_user)):
@@ -222,14 +274,18 @@ def verify_email(
     if user is None:
         _code_limiter.hit(limit_key)
         raise HTTPException(400, "Kod hatalı")
-    if not user.email_verified:
-        error = email_codes.check_code(db, user.id, email_codes.PURPOSE_VERIFY, req.code)
-        if error:
-            _code_limiter.hit(limit_key)
-            raise HTTPException(400, error)
-        user.email_verified = True
-        db.commit()
-    return {"access_token": create_access_token({"sub": str(user.id)})}
+    if user.email_verified:
+        # Önceden burada kod sorulmadan oturum açılıyordu: e-postayı bilen
+        # herkes doğrulanmış bir hesaba girebiliyordu. Doğrulanmış hesap
+        # artık yalnızca şifreyle giriş yapar.
+        raise HTTPException(400, "Bu hesap zaten doğrulanmış. Şifrenle giriş yapabilirsin.")
+    error = email_codes.check_code(db, user.id, email_codes.PURPOSE_VERIFY, req.code)
+    if error:
+        _code_limiter.hit(limit_key)
+        raise HTTPException(400, error)
+    user.email_verified = True
+    db.commit()
+    return refresh_tokens.issue_session(db, user, _device(request))
 
 
 @router.post("/resend-verification")
@@ -301,6 +357,8 @@ def reset_password(
     # Mailine gelen kodu girebildiğine göre adresin sahibi: doğrulanmış say.
     user.email_verified = True
     db.commit()
+    # Şifre sıfırlandı: açık kalmış (belki çalınmış) bütün oturumları kapat.
+    refresh_tokens.revoke_all(db, user)
     return {"message": "Şifren yenilendi. Yeni şifrenle giriş yapabilirsin."}
 
 

@@ -42,7 +42,7 @@ PART_RULES: dict[str, tuple[str, set[str], Optional[set[str]]]] = {
     "ayakkabi": ("Ayakkabı", {"ayakkabi"}, None),
     "sapka": ("Şapka", {"aksesuar"}, {"sapka", "bere"}),
     "canta": ("Çanta", {"aksesuar"}, {"canta"}),
-    "sal": ("Atkı / şal", {"aksesuar"}, {"sal"}),
+    "sal": ("Atkı / şal", {"aksesuar"}, {"atki", "sal"}),
     "kemer": ("Kemer", {"aksesuar"}, {"kemer"}),
 }
 

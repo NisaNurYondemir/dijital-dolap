@@ -51,6 +51,14 @@ class OutfitRepository {
         .toList();
   }
 
+  /// Öneri kartında beğendim (true) / beğenmedim (false) / geri al (null).
+  Future<void> feedback(List<int> clothingIds, bool? liked) async {
+    await _api.post('/outfits/feedback', body: {
+      'clothing_ids': clothingIds,
+      'liked': liked,
+    });
+  }
+
   /// Kaydetmeden önce seçilen parçaların uyum puanını hesaplar.
   Future<OutfitScore> evaluate(
     List<int> clothingIds, {

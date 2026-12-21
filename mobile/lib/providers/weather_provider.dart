@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:dijital_dolap/services/morning_notifier.dart';
 import 'package:geolocator/geolocator.dart';
 
 import 'package:dijital_dolap/data/weather_repository.dart';
@@ -64,6 +65,9 @@ class WeatherProvider extends ChangeNotifier {
       _weather = null;
       _loading = true;
       notifyListeners();
+      // Sabah bildirimi bu konumun havasını kullanır.
+      MorningNotifier.rememberLocation(
+          position.latitude, position.longitude, resolved?.name);
       try {
         _weather = await _repo.getCurrent(
           latitude: position.latitude,
@@ -88,6 +92,7 @@ class WeatherProvider extends ChangeNotifier {
 
   Future<void> select(CitySuggestion city) async {
     _city = city;
+    MorningNotifier.rememberLocation(city.latitude, city.longitude, city.name);
     _weather = null;
     _error = null;
     _loading = true;

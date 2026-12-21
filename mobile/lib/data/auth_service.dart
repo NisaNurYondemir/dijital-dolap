@@ -3,7 +3,7 @@ import 'package:dijital_dolap/data/api_client.dart';
 class AuthService {
   final _api = ApiClient.instance;
 
-  /// Giriş yap → token kaydet
+  /// Giriş yap → erişim + yenileme anahtarını kaydet
   Future<void> login({
     required String email,
     required String password,
@@ -12,8 +12,7 @@ class AuthService {
       'username': email, // backend email bekliyor
       'password': password,
     });
-    final token = res['access_token'] as String;
-    await _api.saveToken(token);
+    await _api.saveSession(Map<String, dynamic>.from(res as Map));
   }
 
   /// Kayıt ol → kullanıcı oluştur (token dönmüyor).
@@ -37,7 +36,7 @@ class AuthService {
       'email': email,
       'code': code,
     });
-    await _api.saveToken(res['access_token'] as String);
+    await _api.saveSession(Map<String, dynamic>.from(res as Map));
   }
 
   Future<void> resendVerification(String email) async {
@@ -89,10 +88,15 @@ class AuthService {
     required String currentPassword,
     required String newPassword,
   }) async {
-    await _api.post('/auth/change-password', body: {
+    final res = await _api.post('/auth/change-password', body: {
       'current_password': currentPassword,
       'new_password': newPassword,
-      });
+    });
+    // Şifre değişince sunucu diğer cihazların oturumunu kapatır ve bu cihaza
+    // yeni anahtarlar verir; onları kaydet ki oturum açık kalsın.
+    if (res is Map && res['access_token'] is String) {
+      await _api.saveSession(Map<String, dynamic>.from(res));
+    }
   }
 
   /// Mevcut kullanıcı bilgisi
@@ -101,8 +105,15 @@ class AuthService {
     return Map<String, dynamic>.from(res);
   }
 
-  /// Çıkış
+  /// Çıkış: bu cihazın oturumunu sunucuda da kapatır.
   Future<void> logout() async {
+    await _api.revokeSession();
+    await _api.clearToken();
+  }
+
+  /// Tüm cihazlardan çıkış (bu cihaz dahil).
+  Future<void> logoutAllDevices() async {
+    await _api.post('/auth/logout-all');
     await _api.clearToken();
   }
 }

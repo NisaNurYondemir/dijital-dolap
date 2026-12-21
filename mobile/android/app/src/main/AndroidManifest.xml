@@ -6,6 +6,12 @@
     <uses-permission android:name="android.permission.CAMERA" />
     <!-- Hava durumu için şehir tespiti yeterli: yaklaşık konum. -->
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <!-- Sabah bildirimi: bildirim izni (Android 13+), alarmın telefon
+         yeniden başlayınca kurulması ve uyanma. Tam zamanlı alarm izni
+         (SCHEDULE_EXACT_ALARM) istenmez; alarm birkaç dakika kayabilir. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
     <!-- Galeri seçimi image_picker ile sistem fotoğraf seçicisinden yapılır,
          depolama/medya izni gerekmez. READ_MEDIA_IMAGES Google Play'in
          "Photo and Video Permissions" politikasına takılır, bu yüzden yok. -->
@@ -36,6 +42,22 @@
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
         </activity>
+        <!-- Sabah bildirimi alarmı (android_alarm_manager_plus) -->
+        <service
+            android:name="dev.fluttercommunity.plus.androidalarmmanager.AlarmService"
+            android:permission="android.permission.BIND_JOB_SERVICE"
+            android:exported="false"/>
+        <receiver
+            android:name="dev.fluttercommunity.plus.androidalarmmanager.AlarmBroadcastReceiver"
+            android:exported="false"/>
+        <receiver
+            android:name="dev.fluttercommunity.plus.androidalarmmanager.RebootBroadcastReceiver"
+            android:enabled="false"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+            </intent-filter>
+        </receiver>
         <!-- Don't delete the meta-data below.
              This is used by the Flutter tool to generate GeneratedPluginRegistrant.java -->
         <meta-data

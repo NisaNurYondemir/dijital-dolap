@@ -24,7 +24,7 @@ _HUE_NAMES = [
 
 _SEASON_BY_CATEGORY = {
     "tshirt": "yaz", "sort": "yaz", "sandalet": "yaz",
-    "kazak": "kis", "hoodie": "kis", "mont": "kis", "bot": "kis", "sal": "kis",
+    "kazak": "kis", "hoodie": "kis", "mont": "kis", "bot": "kis", "atki": "kis",
     "cizme": "kis", "bere": "kis", "kaban": "kis",
     "ceket": "sonbahar",
 }

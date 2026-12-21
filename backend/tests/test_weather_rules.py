@@ -82,13 +82,20 @@ def test_white_sneaker_not_picked_when_dark_one_exists_in_rain():
 def test_cold_adds_warm_coat_and_scarf():
     coat = item("mont", light=20)
     blazer = item("blazer", light=20)
-    scarf = item("sal", hue=0, sat=60)
+    scarf = item("atki", hue=0, sat=60)
     hat = item("bere", light=20)
     clothes = [item("kazak", 90), item("pantolon", 10), coat, blazer, scarf, hat]
     result = run(clothes, COLD, include_outerwear=True, include_shoes=False)
-    assert cats(result[0]) == ["kazak", "mont", "pantolon", "sal"]
+    assert cats(result[0]) == ["atki", "kazak", "mont", "pantolon"]
     snowy = run(clothes, SNOW, include_outerwear=True, include_shoes=False)
-    assert cats(snowy[0]) == ["bere", "kazak", "mont", "pantolon", "sal"]
+    assert cats(snowy[0]) == ["atki", "bere", "kazak", "mont", "pantolon"]
+
+
+def test_tesettur_sali_soguk_katmani_sayilmaz():
+    # Şal (tesettür) atkı yerine geçmez: tesettür kapalıyken soğukta eklenmez.
+    clothes = [item("kazak", 90), item("pantolon", 10), item("sal", hue=0, sat=60)]
+    result = run(clothes, COLD, include_shoes=False)
+    assert "sal" not in cats(result[0])
 
 
 def test_cold_ranks_thin_tops_lower():

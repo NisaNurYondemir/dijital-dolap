@@ -54,7 +54,7 @@ def test_missing_shoes_and_cold_weather_additions():
     pants = item("jean", hue=220, sat=50, light=30)
     shoes = item("bot", hue=0, sat=0, light=10)
     coat = item("mont", hue=0, sat=0, light=15, color="siyah")
-    scarf = item("sal", hue=0, sat=0, light=50)
+    scarf = item("atki", hue=0, sat=0, light=50)
     weather = WeatherContext(headline="karlı, -2°C", needs_outerwear=True,
                              rainy=True, snowy=True, cold=True)
     result = improve_outfit([top, pants], [top, pants, shoes, coat, scarf],
