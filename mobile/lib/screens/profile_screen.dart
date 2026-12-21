@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:dijital_dolap/widgets/morning_notification_tile.dart';
 import 'package:dijital_dolap/widgets/data_sharing.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
@@ -11,6 +12,7 @@ import 'package:dijital_dolap/providers/occasion_provider.dart';
 import 'package:dijital_dolap/providers/outfit_provider.dart';
 import 'package:dijital_dolap/providers/wear_provider.dart';
 import 'package:dijital_dolap/screens/laundry_screen.dart';
+import 'package:dijital_dolap/screens/preferences_screen.dart';
 import 'package:dijital_dolap/screens/occasion_groups_screen.dart';
 import 'package:dijital_dolap/theme/app_theme.dart';
 
@@ -264,6 +266,47 @@ class ProfileScreen extends StatelessWidget {
     }
   }
 
+  Future<void> _logoutAllDevices(BuildContext context) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Tüm cihazlardan çıkış'),
+        content: const Text(
+          'Hesabının açık olduğu bütün telefon ve tabletlerden, bu cihaz '
+          'dahil, çıkış yapılır. Telefonunu kaybettiysen ya da başka bir '
+          'cihazda açık unuttuysan bunu kullan. Devam edilsin mi?',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Vazgeç'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            style: TextButton.styleFrom(foregroundColor: Colors.redAccent),
+            child: const Text('Hepsinden çık'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !context.mounted) return;
+    // Sağlayıcıları şimdiden al: çıkıştan sonra bu ekran kapanır.
+    final clothing = context.read<ClothingProvider>();
+    final outfits = context.read<OutfitProvider>();
+    final wear = context.read<WearProvider>();
+    final occasions = context.read<OccasionProvider>();
+    final messenger = ScaffoldMessenger.of(context);
+    final error = await context.read<AuthProvider>().logoutAllDevices();
+    if (error != null) {
+      messenger.showSnackBar(SnackBar(content: Text(error)));
+      return;
+    }
+    clothing.clear();
+    outfits.clear();
+    wear.clear();
+    occasions.clear();
+  }
+
   Future<void> _changePassword(BuildContext context) async {
   final currentCtrl = TextEditingController();
   final newCtrl = TextEditingController();
@@ -447,6 +490,22 @@ class ProfileScreen extends StatelessWidget {
             child: Column(
               children: [
                 _NavTile(
+                  icon: Icons.style_outlined,
+                  title: 'Kombin tercihleri',
+                  subtitle: user?['hijab'] == true
+                      ? 'Tarz, tesettür (açık), istenmeyen parçalar'
+                      : 'Tarz, tesettür, istenmeyen parçalar',
+                  onTap: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => const PreferencesScreen(),
+                    ),
+                  ),
+                ),
+                const Divider(height: 1, color: AppColors.line),
+                const MorningNotificationTile(),
+                const Divider(height: 1, color: AppColors.line),
+                _NavTile(
                   icon: Icons.local_laundry_service_outlined,
                   title: 'Çamaşır',
                   subtitle: '$dirty parça kirli',
@@ -522,6 +581,12 @@ class ProfileScreen extends StatelessWidget {
                 borderRadius: BorderRadius.circular(16),
               ),
             ),
+          ),
+          const SizedBox(height: 4),
+          TextButton(
+            onPressed: () => _logoutAllDevices(context),
+            style: TextButton.styleFrom(foregroundColor: Colors.redAccent),
+            child: const Text('Tüm cihazlardan çıkış yap'),
           ),
         ],
       ),

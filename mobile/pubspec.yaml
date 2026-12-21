@@ -1,5 +1,5 @@
 name: dijital_dolap
-description: "A new Flutter project."
+description: "Kişisel gardırobu dijitalleştiren ve kombin öneren mobil uygulama."
 # The following line prevents the package from being accidentally published to
 # pub.dev using `flutter pub publish`. This is preferred for private packages.
 publish_to: 'none' # Remove this line if you wish to publish to pub.dev
@@ -40,6 +40,8 @@ dependencies:
   image_picker: ^1.2.3
   geolocator: ^14.0.2
   url_launcher: ^6.3.3
+  flutter_local_notifications: ">=22.0.0 <23.0.0"  # 23+ compileSdk 37 istiyor
+  android_alarm_manager_plus: ^5.1.2
 
 dev_dependencies:
   flutter_test:

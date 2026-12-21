@@ -12,6 +12,7 @@ kategorinin içinden alt türü seçer. Eski arayüz (CATEGORIES,
 predict_top_categories, predict_category) çalışmaya devam eder.
 """
 import io
+from pathlib import Path
 
 import clip
 import torch
@@ -40,6 +41,15 @@ PROMPT_TEMPLATES = [
 
 # CLIP'in öğrenilmiş sıcaklığı (exp(logit_scale) ~ 100).
 CLIP_LOGIT_SCALE = 100.0
+
+# Kullanıcının düzelttiği örneklerle eğitilmiş lineer prob (isteğe bağlı,
+# scripts/train_category_probe.py üretir). Varsa zero-shot olasılıklarıyla
+# log-olasılık toplamı olarak birleştirilir; probun görmediği alt türler
+# zero-shot'a kalır. Dosya repoda tutulmaz (.gitignore: *.pt).
+PROBE_PATH = Path(__file__).with_name("weights") / "category_probe.pt"
+PROBE_FLOOR = 1e-4      # probun bilmediği alt türün olasılık tabanı
+_probe = None
+_probe_checked = False
 
 # Geriye dönük uyumluluk: eski kod PROMPTS'u içe aktarıyor olabilir.
 PROMPTS = [t.format(ENGLISH_LABELS[c][0]) for c in CATEGORIES for t in PROMPT_TEMPLATES]
@@ -93,20 +103,48 @@ def image_features(image_bytes: bytes) -> torch.Tensor:
     return feat / feat.norm(dim=-1, keepdim=True)
 
 
-def probabilities(image_bytes: bytes):
-    """Görsel için tüm alt türlere ait olasılık vektörü döner (numpy array)."""
-    feat = image_features(image_bytes)
+def _load_probe():
+    """Eğitilmiş kategori probunu yükler: (Linear, sütun indeksleri, ağırlık) ya da None."""
+    global _probe, _probe_checked
+    if not _probe_checked:
+        _probe_checked = True
+        if PROBE_PATH.is_file():
+            blob = torch.load(PROBE_PATH, map_location=device, weights_only=True)
+            classes = [c for c in blob["classes"]]
+            head = torch.nn.Linear(blob["in_features"], len(classes))
+            head.load_state_dict(blob["state_dict"])
+            head.eval().to(device)
+            columns = [CATEGORIES.index(c) for c in classes if c in CATEGORIES]
+            if len(columns) == len(classes):
+                _probe = (head, torch.tensor(columns, device=device), float(blob["weight"]))
+    return _probe
+
+
+def blend_with_probe(zero_shot: torch.Tensor, feat: torch.Tensor, probe) -> torch.Tensor:
+    """Zero-shot olasılıklarını (N) prob tahminiyle birleştirir."""
+    head, columns, weight = probe
+    with torch.no_grad():
+        probe_log = torch.full_like(zero_shot, torch.log(torch.tensor(PROBE_FLOOR)).item())
+        probe_log[columns] = head(feat.float()).log_softmax(dim=-1)[0]
+        return (zero_shot.clamp_min(1e-9).log() + weight * probe_log).softmax(dim=-1)
+
+
+def _subtype_probs(feat: torch.Tensor) -> torch.Tensor:
     with torch.no_grad():
         logits = CLIP_LOGIT_SCALE * feat @ _get_text_features().T
-        probs = logits.softmax(dim=-1)
-    return probs.cpu().numpy()[0]
+        probs = logits.softmax(dim=-1)[0]
+    probe = _load_probe()
+    return blend_with_probe(probs, feat, probe) if probe is not None else probs
+
+
+def probabilities(image_bytes: bytes):
+    """Görsel için tüm alt türlere ait olasılık vektörü döner (numpy array)."""
+    return _subtype_probs(image_features(image_bytes)).cpu().numpy()
 
 
 def top_categories_from_features(feat: torch.Tensor, k: int = 3) -> list[tuple[str, float]]:
     """Önceden çıkarılmış görsel özelliğinden en olası k kategori."""
-    with torch.no_grad():
-        logits = CLIP_LOGIT_SCALE * feat @ _get_text_features().T
-        probs = logits.softmax(dim=-1)[0]
+    probs = _subtype_probs(feat)
     top = probs.argsort(descending=True)[:k]
     return [(CATEGORIES[int(i)], float(probs[int(i)])) for i in top]
 
@@ -118,12 +156,6 @@ def predict_top_categories(image_bytes: bytes, k: int = 3) -> list[tuple[str, fl
 
 def predict_category(image_bytes: bytes) -> str:
     return predict_top_categories(image_bytes, k=1)[0][0]
-
-
-def _subtype_probs(feat: torch.Tensor) -> torch.Tensor:
-    with torch.no_grad():
-        logits = CLIP_LOGIT_SCALE * feat @ _get_text_features().T
-        return logits.softmax(dim=-1)[0]
 
 
 def subtype_probabilities(feat: torch.Tensor) -> list[float]:

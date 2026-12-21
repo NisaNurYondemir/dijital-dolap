@@ -1,12 +1,21 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:dijital_dolap/data/api_client.dart';
+import 'package:dijital_dolap/models/clothing_item.dart';
 import 'package:dijital_dolap/models/wear_entry.dart';
 import 'package:dijital_dolap/providers/occasion_provider.dart';
 import 'package:dijital_dolap/providers/wear_provider.dart';
 import 'package:dijital_dolap/theme/app_theme.dart';
+import 'package:dijital_dolap/widgets/clothing_thumb.dart';
 import 'package:dijital_dolap/widgets/occasion_group_dialog.dart';
+import 'package:dijital_dolap/widgets/wardrobe_picker_sheet.dart';
+import 'package:dijital_dolap/widgets/wear_photo.dart';
 
-/// Giyim kaydından sonra isteğe bağlı puan + amaç sorar.
+/// Giyim kaydından sonra isteğe bağlı puan + amaç sorar; kombinin giyilmiş
+/// hâlinin fotoğrafını eklemek isteyip istemediğini ve öneriye kendi
+/// eklediği parça (ör. atkı) olup olmadığını da sorar.
 /// "Atla" denirse kayıt olduğu gibi kalır; sonradan geçmişten düzenlenebilir.
 
 /// 5 seviyeli sıcaklık hissi: soldan sağa üşüme → ideal → sıcaklama.
@@ -30,6 +39,9 @@ Future<void> showWearFeedbackSheet(
   if (!context.mounted) return;
 
   var rating = entry.rating ?? 0;
+  PickedWearPhoto? photo;
+  final extras = <ClothingItem>[];
+  final existingPhotoUrl = entry.photoUrlFor(ApiClient.baseUrl);
   int? comfort = entry.comfort;
   int? selectedGroupId = entry.occasionGroupId;
   if (selectedGroupId == null && entry.occasion != null) {
@@ -60,7 +72,8 @@ Future<void> showWearFeedbackSheet(
               20,
               20 + MediaQuery.of(ctx).viewInsets.bottom,
             ),
-            child: Column(
+            child: SingleChildScrollView(
+              child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -204,6 +217,93 @@ Future<void> showWearFeedbackSheet(
                     ),
                   ],
                 ),
+                const SizedBox(height: 12),
+                const Text(
+                  'Kombinin fotoğrafı',
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.slate,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                const Text(
+                  'Giydiğin hâliyle fotoğrafını eklemek ister misin? '
+                  'Parçalar bir aradayken nasıl durduğunu sonra da görürsün.',
+                  style: TextStyle(fontSize: 12, color: AppColors.slate),
+                ),
+                const SizedBox(height: 8),
+                _PhotoPreview(
+                  photo: photo,
+                  existingUrl: existingPhotoUrl,
+                  onPick: () async {
+                    final picked = await pickWearPhoto(ctx);
+                    if (picked != null && picked.bytes.isNotEmpty) {
+                      setSheet(() => photo = picked);
+                    }
+                  },
+                  onClear: () => setSheet(() => photo = null),
+                ),
+                const SizedBox(height: 12),
+                const Text(
+                  'Kombine eklediğin parça var mı?',
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.slate,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                const Text(
+                  'Örneğin önerilen kombine bir atkı eklediysen dolabından seç.',
+                  style: TextStyle(fontSize: 12, color: AppColors.slate),
+                ),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    for (final item in extras)
+                      Stack(
+                        clipBehavior: Clip.none,
+                        children: [
+                          ClothingThumb(item: item, width: 52, height: 62),
+                          Positioned(
+                            top: -6,
+                            right: -6,
+                            child: GestureDetector(
+                              onTap: () =>
+                                  setSheet(() => extras.remove(item)),
+                              child: const CircleAvatar(
+                                radius: 10,
+                                backgroundColor: AppColors.ink,
+                                child: Icon(Icons.close,
+                                    size: 12, color: Colors.white),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ActionChip(
+                      key: const Key('wear-add-extra'),
+                      avatar: const Icon(Icons.add, size: 16),
+                      label: const Text('Dolaptan ekle'),
+                      onPressed: () async {
+                        final picked = await showWardrobePickerSheet(
+                          ctx,
+                          excludeIds: {
+                            for (final c in entry.clothes) c.id,
+                            for (final c in extras) c.id,
+                          },
+                        );
+                        if (picked != null && picked.isNotEmpty) {
+                          setSheet(() => extras.addAll(picked));
+                        }
+                      },
+                    ),
+                  ],
+                ),
                 const SizedBox(height: 16),
                 Row(
                   children: [
@@ -228,6 +328,7 @@ Future<void> showWearFeedbackSheet(
                 ),
               ],
             ),
+            ),
           );
         },
       );
@@ -246,5 +347,75 @@ Future<void> showWearFeedbackSheet(
         occasionGroupId: selectedGroupId,
       );
     }
+    final failures = <String>[];
+    if (extras.isNotEmpty) {
+      final ok = await wear.addItems(
+        entry.id,
+        [for (final c in extras) c.id],
+      );
+      if (ok == null) failures.add('eklenen parçalar');
+    }
+    final picked = photo;
+    if (picked != null) {
+      final ok = await wear.uploadPhoto(entry.id, picked.bytes, picked.name);
+      if (ok == null) failures.add('fotoğraf');
+    }
+    if (failures.isNotEmpty && context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text(
+          '${failures.join(' ve ')} kaydedilemedi. '
+          'Geçmişten kombine dokunup tekrar ekleyebilirsin.',
+        ),
+      ));
+    }
+  }
+}
+
+/// Seçilen (veya kayıtlı) kombin fotoğrafının önizlemesi.
+class _PhotoPreview extends StatelessWidget {
+  const _PhotoPreview({
+    required this.photo,
+    required this.existingUrl,
+    required this.onPick,
+    required this.onClear,
+  });
+
+  final PickedWearPhoto? photo;
+  final String? existingUrl;
+  final VoidCallback onPick;
+  final VoidCallback onClear;
+
+  @override
+  Widget build(BuildContext context) {
+    final picked = photo;
+    final Widget? image = picked != null
+        ? Image.memory(Uint8List.fromList(picked.bytes), fit: BoxFit.cover)
+        : existingUrl != null
+            ? Image.network(existingUrl!, fit: BoxFit.cover)
+            : null;
+    if (image == null) {
+      return OutlinedButton.icon(
+        key: const Key('wear-add-photo'),
+        onPressed: onPick,
+        icon: const Icon(Icons.add_a_photo_outlined, size: 18),
+        label: const Text('Fotoğraf ekle'),
+      );
+    }
+    return Row(
+      children: [
+        ClipRRect(
+          borderRadius: BorderRadius.circular(12),
+          child: SizedBox(width: 72, height: 96, child: image),
+        ),
+        const SizedBox(width: 12),
+        TextButton.icon(
+          onPressed: onPick,
+          icon: const Icon(Icons.refresh, size: 18),
+          label: const Text('Değiştir'),
+        ),
+        if (picked != null)
+          TextButton(onPressed: onClear, child: const Text('Vazgeç')),
+      ],
+    );
   }
 }

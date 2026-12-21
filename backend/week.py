@@ -9,7 +9,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Optional
 
-from calendar_insights import FORMAL_KINDS
+from calendar_insights import FORMAL_KINDS, calendar_days, days_phrase
 from suggestion import WeatherContext, group_of_item, suggest_outfits
 from weather import DayForecast
 from weather_rules import COLD_MAX_C
@@ -102,6 +102,7 @@ def _pick_set(
     day: Optional[DayForecast] = None,
     occasion_type: Optional[str] = None,
     season: Optional[str] = None,
+    prefs=None,
 ):
     """Olay için asıl öneri motorundan bir kombin seçer.
 
@@ -117,6 +118,7 @@ def _pick_set(
         occasion_type=occasion_type or ("formal" if formal else None),
         rng=random.Random(0),
         weather=_weather_of(day),
+        prefs=prefs,
     )
     results = suggest_outfits(clothes, season=season, **kwargs)
     if not results and season is not None:
@@ -142,6 +144,7 @@ def build_week_plan(
     forecast: Optional[dict[str, DayForecast]] = None,
     window_days: int = 7,
     reserved: Optional[dict[int, list]] = None,
+    prefs=None,
 ) -> list[EventPlan]:
     """Olayları tarihe göre sıralar, hava + içgörü mesajı ekler.
 
@@ -155,7 +158,7 @@ def build_week_plan(
 
     for event in sorted(events, key=lambda e: e.event_date):
         delta = event.event_date - now
-        days = delta.days
+        days = calendar_days(event.event_date, now)
         if delta.total_seconds() < 0 or days > window_days:
             continue
 
@@ -179,6 +182,7 @@ def build_week_plan(
                 occasion_type=occasion_type,
                 # Tahmin yoksa aya göre mevsim: Aralık'ta sandalet önerilmez.
                 season=None if day is not None else season_of_month(event.event_date.month),
+                prefs=prefs,
             )
         used_ids.update(
             item.id for item in items if group_of_item(item) in BODY_GROUPS
@@ -186,20 +190,20 @@ def build_week_plan(
 
         weather_headline = day.headline() if day is not None else None
         if reserved.get(event_id):
-            message = f"{event.title} {days} gün sonra: bu etkinlik için ayırdığın kombin hazır."
+            message = f"{event.title} {days_phrase(days)}: bu etkinlik için ayırdığın kombin hazır."
         elif formal:
             if items:
                 message = (
-                    f"{event.title} {days} gün sonra: dolabından "
+                    f"{event.title} {days_phrase(days)}: dolabından "
                     f"temiz özel gün setin hazır."
                 )
             else:
                 message = (
-                    f"{event.title} {days} gün sonra: temiz özel gün "
+                    f"{event.title} {days_phrase(days)}: temiz özel gün "
                     f"kombinin eksik; şimdi hazırlan."
                 )
         else:
-            message = f"{event.title} {days} gün sonra."
+            message = f"{event.title} {days_phrase(days)}."
 
         plans.append(EventPlan(
             event_id=event_id,

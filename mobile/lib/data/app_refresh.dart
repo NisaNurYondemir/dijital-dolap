@@ -26,6 +26,7 @@ class AppRefresh {
     '/outfits/improve',
     '/outfits/try-item',
     '/outfits/reservation-check',
+    '/packing/plan',   // valiz listesi hiçbir şey kaydetmez
     '/auth/',
   ];
 

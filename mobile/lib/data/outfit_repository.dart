@@ -51,6 +51,14 @@ class OutfitRepository {
         .toList();
   }
 
+  /// Öneri kartında beğendim (true) / beğenmedim (false) / geri al (null).
+  Future<void> feedback(List<int> clothingIds, bool? liked) async {
+    await _api.post('/outfits/feedback', body: {
+      'clothing_ids': clothingIds,
+      'liked': liked,
+    });
+  }
+
   /// Kaydetmeden önce seçilen parçaların uyum puanını hesaplar.
   Future<OutfitScore> evaluate(
     List<int> clothingIds, {
@@ -132,6 +140,18 @@ class OutfitRepository {
 
   Future<void> delete(int id) async {
     await _api.delete('/outfits/$id');
+  }
+
+  /// Kombinin parçalar bir aradayken çekilmiş fotoğrafını yükler.
+  Future<Outfit> uploadPhoto(int id, List<int> bytes, String filename) async {
+    final res =
+        await _api.uploadFile('/outfits/$id/photo', 'file', bytes, filename);
+    return Outfit.fromJson(res as Map<String, dynamic>);
+  }
+
+  Future<Outfit> deletePhoto(int id) async {
+    final res = await _api.delete('/outfits/$id/photo');
+    return Outfit.fromJson(res as Map<String, dynamic>);
   }
 
   /// Kombini bir etkinlik için ayırır; eventId null ise ayırmayı kaldırır.

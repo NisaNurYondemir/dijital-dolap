@@ -12,7 +12,10 @@ from datetime import datetime, timezone
 import contributions
 from schemas.settings import (
     DataSharingOut, DataSharingUpdate, LaundrySettingsOut, LaundrySettingsUpdate,
+    PreferenceOption, PreferenceOptions, PreferencesOut, PreferencesUpdate,
 )
+from occasion_types import OCCASION_TYPE_LABELS
+import user_prefs
 
 router = APIRouter(prefix="/settings", tags=["settings"])
 
@@ -85,3 +88,84 @@ def update_data_sharing(
     db.commit()
     db.refresh(current_user)
     return _sharing_out(current_user, deleted)
+
+
+
+def _opts(table: dict) -> list[PreferenceOption]:
+    return [
+        PreferenceOption(key=k, label=v[0] if isinstance(v, tuple) else v)
+        for k, v in table.items()
+    ]
+
+
+_OPTIONS = PreferenceOptions(
+    styles=_opts(user_prefs.STYLE_OPTIONS),
+    palette=_opts(user_prefs.PALETTE_OPTIONS),
+    avoid_colors=_opts(user_prefs.AVOID_COLOR_OPTIONS),
+    avoid_patterns=_opts(user_prefs.AVOID_PATTERN_OPTIONS),
+    shoes=_opts(user_prefs.SHOE_OPTIONS),
+    thermal=_opts(user_prefs.THERMAL_OPTIONS),
+    repeat_days=list(user_prefs.REPEAT_DAY_OPTIONS),
+    schedule_types=[
+        PreferenceOption(key=t, label=OCCASION_TYPE_LABELS[t])
+        for t in user_prefs.SCHEDULE_TYPES
+    ],
+    exclusion_occasions=_opts(user_prefs.EXCLUSION_LABELS),
+    hijab_suggested_exclusions=list(user_prefs.HIJAB_SUGGESTED_EXCLUSIONS),
+)
+
+
+def _preferences_out(user: User) -> PreferencesOut:
+    data = user_prefs.clean_preferences(user.preferences or {})
+    return PreferencesOut(
+        hijab=bool(user.hijab),
+        styles=data["styles"],
+        palette=data["palette"],
+        avoid_colors=data["avoid_colors"],
+        avoid_patterns=data["avoid_patterns"],
+        shoes=data["shoes"],
+        thermal=data["thermal"],
+        repeat_days=data["repeat_days"],
+        schedule=data["schedule"],
+        exclusions=user_prefs.effective_exclusions(data["exclusions"]),
+        onboarded=user.onboarded_at is not None,
+        options=_OPTIONS,
+    )
+
+
+@router.get("/preferences", response_model=PreferencesOut)
+def get_preferences(current_user: User = Depends(get_current_user)):
+    """Kombin tercihleri ve seçenekleri (tanıtım akışı ve Ayarlar ekranı)."""
+    return _preferences_out(current_user)
+
+
+@router.put("/preferences", response_model=PreferencesOut)
+def update_preferences(
+    req: PreferencesUpdate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Tercihleri kaydeder (gönderilmeyen alanlar değişmez).
+
+    Kesin kurallar (tesettür, istenmeyen parça/renk/desen) bir sonraki
+    öneriden itibaren geçerlidir; yumuşak tercihler (tarz, palet,
+    ayakkabı, üşüme, tekrar aralığı) öğrenilenle harmanlanır. Giyim
+    geçmişi ve puanlar silinmez. "Şimdilik geç" de complete_onboarding
+    ile akışı kapatır; her şey sonra Ayarlar'dan değiştirilebilir.
+    """
+    data = dict(current_user.preferences) if isinstance(current_user.preferences, dict) else {}
+    sent = req.model_dump(exclude_unset=True)
+    if sent.get("hijab") is not None:
+        current_user.hijab = sent["hijab"]
+    for key in ("styles", "palette", "avoid_colors", "avoid_patterns",
+                "shoes", "thermal", "repeat_days", "schedule", "exclusions"):
+        if key in sent:
+            data[key] = sent[key]
+    cleaned = user_prefs.clean_preferences(data)
+    # JSON sütununda yerinde değişiklik algılanmaz; yeni sözlük atanır.
+    current_user.preferences = cleaned
+    if req.complete_onboarding and current_user.onboarded_at is None:
+        current_user.onboarded_at = datetime.now(timezone.utc)
+    db.commit()
+    db.refresh(current_user)
+    return _preferences_out(current_user)

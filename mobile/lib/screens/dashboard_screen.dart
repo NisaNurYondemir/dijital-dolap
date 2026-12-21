@@ -6,6 +6,8 @@ import 'package:dijital_dolap/models/dashboard.dart';
 import 'package:dijital_dolap/models/style_profile.dart';
 import 'package:dijital_dolap/providers/dashboard_provider.dart';
 import 'package:dijital_dolap/providers/style_profile_provider.dart';
+import 'package:dijital_dolap/screens/declutter_screen.dart';
+import 'package:dijital_dolap/utils/hsl_color.dart';
 import 'package:dijital_dolap/theme/app_theme.dart';
 import 'package:dijital_dolap/widgets/item_outfits_sheet.dart';
 
@@ -149,7 +151,18 @@ class _DashboardView extends StatelessWidget {
               _Counter(d.totals.ironing, 'Ütü bekleyen'),
             ],
           ),
+          if (d.activeShare90 != null && d.totals.items > 0) ...[
+            const SizedBox(height: 12),
+            _ActiveShareCard(d.activeShare90!),
+          ],
           const SizedBox(height: 18),
+          // ── Renk dağılımı ─────────────────────────────────────────────────
+          if (d.colors.isNotEmpty) ...[
+            _SectionTitle('Renk dağılımı'),
+            const SizedBox(height: 10),
+            _ColorBars(d.colors),
+            const SizedBox(height: 18),
+          ],
           // ── Mevsim dağılımı ───────────────────────────────────────────────
           _SectionTitle('Mevsime göre dağılım'),
           const SizedBox(height: 10),
@@ -169,6 +182,22 @@ class _DashboardView extends StatelessWidget {
             ...d.topWorn.map((e) => _TopWornTile(e)),
             const SizedBox(height: 18),
           ],
+          // ── En az giyilenler ─────────────────────────────────────────────
+          if (d.leastWorn.isNotEmpty) ...[
+            _SectionTitle('En az giydiğin parçalar'),
+            const SizedBox(height: 10),
+            ...d.leastWorn.map((e) => _TopWornTile(e)),
+            const SizedBox(height: 18),
+          ],
+          // ── 3 aydır giyilmeyenler ────────────────────────────────────────
+          if (d.longUnworn.isNotEmpty) ...[
+            _SectionTitle('3 aydır giymediklerin'),
+            const SizedBox(height: 10),
+            ...d.longUnworn.take(8).map((e) => _UnwornTile(e)),
+            const SizedBox(height: 8),
+          ],
+          _DeclutterEntry(count: d.longUnworn.length),
+          const SizedBox(height: 18),
           // ── Hiç giyilmeyenler ────────────────────────────────────────────
           if (d.neverWorn.isNotEmpty) ...[
             _SectionTitle('Hiç giymediğin parçalar'),
@@ -621,6 +650,223 @@ class _Pill extends StatelessWidget {
               ),
           ],
           style: Theme.of(context).textTheme.bodySmall,
+        ),
+      ),
+    );
+  }
+}
+
+
+/// "Son 3 ayda dolabının %40'ını giydin" kartı.
+class _ActiveShareCard extends StatelessWidget {
+  const _ActiveShareCard(this.share);
+  final double share;
+
+  @override
+  Widget build(BuildContext context) {
+    final pct = (share * 100).round();
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: _cardDecoration(),
+      child: Row(
+        children: [
+          SizedBox(
+            width: 52,
+            height: 52,
+            child: Stack(
+              alignment: Alignment.center,
+              children: [
+                CircularProgressIndicator(
+                  value: share.clamp(0.0, 1.0),
+                  strokeWidth: 6,
+                  backgroundColor: AppColors.chalk,
+                  color: AppColors.thread,
+                ),
+                Text('%$pct',
+                    style: const TextStyle(
+                        fontWeight: FontWeight.w800, fontSize: 13)),
+              ],
+            ),
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Text(
+              'Son 3 ayda dolabının %$pct\'ini en az bir kez giydin.',
+              style: Theme.of(context).textTheme.bodyMedium,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Renk dağılımı: tek şerit + renk adı, sayı ve yüzde listesi.
+class _ColorBars extends StatelessWidget {
+  const _ColorBars(this.colors);
+  final List<ColorShare> colors;
+
+  @override
+  Widget build(BuildContext context) {
+    final total = colors.fold<int>(0, (t, c) => t + c.count);
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: _cardDecoration(),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          ClipRRect(
+            borderRadius: BorderRadius.circular(8),
+            child: SizedBox(
+              height: 18,
+              child: Row(
+                children: [
+                  for (final c in colors)
+                    Expanded(
+                      flex: c.count == 0 ? 1 : c.count,
+                      child: Container(
+                        decoration: BoxDecoration(
+                          color: colorFromHsl(c.color),
+                          border: const Border(
+                            right: BorderSide(color: Colors.white, width: 1),
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
+          for (final c in colors)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 6),
+              child: Row(
+                children: [
+                  Container(
+                    width: 14,
+                    height: 14,
+                    decoration: BoxDecoration(
+                      color: colorFromHsl(c.color),
+                      shape: BoxShape.circle,
+                      border: Border.all(color: AppColors.line),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(c.name,
+                        style: Theme.of(context).textTheme.bodyMedium),
+                  ),
+                  Text(
+                    '${c.count} parça · %${total == 0 ? 0 : (c.share * 100).round()}',
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _UnwornTile extends StatelessWidget {
+  const _UnwornTile(this.item);
+  final UnwornItem item;
+
+  @override
+  Widget build(BuildContext context) {
+    final title = [categoryLabel(item.category), ?item.colorName].join(' · ');
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: () => showItemOutfitsSheet(
+        context,
+        clothingId: item.id,
+        title: title,
+      ),
+      child: Container(
+        margin: const EdgeInsets.only(bottom: 10),
+        padding: const EdgeInsets.all(10),
+        decoration: _cardDecoration(),
+        child: Row(
+          children: [
+            SizedBox(width: 44, height: 44, child: _ItemImage(item.imagePath)),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(title, style: Theme.of(context).textTheme.titleMedium),
+                  Text(
+                    item.message,
+                    style: Theme.of(context)
+                        .textTheme
+                        .bodySmall
+                        ?.copyWith(color: Colors.orange.shade800),
+                  ),
+                ],
+              ),
+            ),
+            const Text(
+              'Kombin gör',
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+                color: AppColors.oak,
+              ),
+            ),
+            const Icon(Icons.chevron_right, size: 18, color: AppColors.oak),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Elden çıkar (bağış) ekranına giriş kartı.
+class _DeclutterEntry extends StatelessWidget {
+  const _DeclutterEntry({required this.count});
+  final int count;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: const Color(0xFFEAF3E6),
+      borderRadius: BorderRadius.circular(16),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(16),
+        onTap: () async {
+          await Navigator.of(context).push(
+            MaterialPageRoute(builder: (_) => const DeclutterScreen()),
+          );
+          if (context.mounted) context.read<DashboardProvider>().load();
+        },
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Row(
+            children: [
+              const Icon(Icons.volunteer_activism_outlined,
+                  color: Color(0xFF3E7A35)),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Elden çıkar ve bağışla',
+                        style: Theme.of(context).textTheme.titleMedium),
+                    const SizedBox(height: 2),
+                    Text(
+                      count > 0
+                          ? 'Giymediğin parçalar başka birinin dolabında yeniden hayat bulabilir.'
+                          : 'Uzun süre giymediğin parçalar için bağış önerileri.',
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                  ],
+                ),
+              ),
+              const Icon(Icons.chevron_right, color: Color(0xFF3E7A35)),
+            ],
+          ),
         ),
       ),
     );

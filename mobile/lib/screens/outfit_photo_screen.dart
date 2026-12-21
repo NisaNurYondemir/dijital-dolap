@@ -113,6 +113,11 @@ class _OutfitPhotoScreenState extends State<OutfitPhotoScreen> {
 
   bool _saveAsOutfit = true;
 
+  /// Yüklenen boydan fotoğraf, kaydedilen kombinin fotoğrafı da olsun mu?
+  /// Kombin listede ve ayrıntıda parçalar bir aradayken böyle görünür.
+  bool _useAsOutfitPhoto = true;
+  String _photoName = 'kombin.jpg';
+
   /// Kullanıcı bu kombini bugün giydi mi? Varsayılan kapalı: fotoğraf
   /// yüklemek giymek demek değildir, geçmişe yalnızca işaretlenirse eklenir.
   bool _wornToday = false;
@@ -152,6 +157,7 @@ class _OutfitPhotoScreenState extends State<OutfitPhotoScreen> {
     _discardUnsaved();
     setState(() {
       _bytes = bytes;
+      _photoName = picked.name;
       _parts = [];
       _score = null;
       _error = null;
@@ -256,6 +262,7 @@ class _OutfitPhotoScreenState extends State<OutfitPhotoScreen> {
     if (!mounted) return;
 
     var outfitSaved = false;
+    bool? photoSaved;
     int? outfitId;
     String? outfitError;
     final ids = [
@@ -270,6 +277,12 @@ class _OutfitPhotoScreenState extends State<OutfitPhotoScreen> {
         );
         outfitSaved = true;
         outfitId = outfit.id;
+        final photo = _bytes;
+        if (_useAsOutfitPhoto && photo != null) {
+          final withPhoto =
+              await outfits.setPhoto(outfit, photo, _photoName);
+          photoSaved = withPhoto != null;
+        }
       } catch (e) {
         outfitError = friendlyError(e);
       }
@@ -284,6 +297,14 @@ class _OutfitPhotoScreenState extends State<OutfitPhotoScreen> {
         occasionGroupId: _occasionIds.isEmpty ? null : _occasionIds.first,
       );
       wornLogged = entry != null;
+      // Bugün giydiyse aynı fotoğraf o günün giyim kaydına da eklenir.
+      final photo = _bytes;
+      if (entry != null &&
+          _saveAsOutfit &&
+          _useAsOutfitPhoto &&
+          photo != null) {
+        await wear.uploadPhoto(entry.id, photo, _photoName);
+      }
     }
     if (!mounted) return;
     setState(() => _saving = false);
@@ -291,7 +312,10 @@ class _OutfitPhotoScreenState extends State<OutfitPhotoScreen> {
     if (ok == todo.length) {
       Navigator.of(context).pop(true);
       final msg = StringBuffer(outfitSaved
-          ? '$ok parça dolabına eklendi, kombin de kaydedildi'
+          ? photoSaved == false
+              ? '$ok parça dolabına eklendi, kombin kaydedildi '
+                  '(fotoğrafı kaydedilemedi, kombin ayrıntısından ekleyebilirsin)'
+              : '$ok parça dolabına eklendi, kombin de kaydedildi'
           : outfitError != null
               ? '$ok parça eklendi; kombin kaydedilemedi: $outfitError'
               : '$ok parça dolabına eklendi');
@@ -445,6 +469,16 @@ class _OutfitPhotoScreenState extends State<OutfitPhotoScreen> {
             subtitle: const Text('Kombinlerim listesine eklenir'),
             secondary: const Icon(Icons.style_outlined),
           ),
+          if (_saveAsOutfit)
+            SwitchListTile(
+              key: const Key('use-as-outfit-photo'),
+              value: _useAsOutfitPhoto,
+              onChanged: (v) => setState(() => _useAsOutfitPhoto = v),
+              title: const Text('Bu fotoğrafı kombin fotoğrafı yap'),
+              subtitle: const Text(
+                  'Kombin, parçalar bir aradayken bu fotoğrafla görünür'),
+              secondary: const Icon(Icons.photo_outlined),
+            ),
           SwitchListTile(
             value: _wornToday,
             onChanged: (v) => setState(() => _wornToday = v),

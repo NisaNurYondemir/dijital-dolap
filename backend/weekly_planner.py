@@ -39,6 +39,7 @@ from datetime import date, datetime, timezone
 from typing import Callable, Optional, Sequence
 
 from occasion_rules import is_blocked, occasion_label, outfit_occasion_fit
+from outfit_scoring import score_outfit
 from seasons import season_matches
 from suggestion import (
     ItemHistory,
@@ -50,6 +51,7 @@ from suggestion import (
 )
 from taxonomy import label_of
 from try_item import _pool_for
+from user_prefs import OutfitPrefs, prefs_or_default
 from weather import DayForecast
 from weather_rules import COLD_MAX_C
 from week import season_of_month
@@ -294,6 +296,7 @@ def _slot_candidates(
     rng_seed: str,
     now: datetime,
     combined_label: Optional[str] = None,
+    prefs: Optional[OutfitPrefs] = None,
 ) -> tuple[list[Suggestion], Optional[str]]:
     """Bir yuva (gün/etkinlik) için puana göre sıralı kombin adayları.
 
@@ -302,6 +305,7 @@ def _slot_candidates(
     Hiç aday kalmazsa öncelikli tipe göre önerilir ve not döner.
     """
     real_types = [t for t in dict.fromkeys(types) if t]
+    user_prefs = prefs_or_default(prefs)
     main = primary_type(real_types)
     outerwear = bool(weather and weather.needs_outerwear)
 
@@ -320,6 +324,7 @@ def _slot_candidates(
             now=now,
             weather=weather,
             style=style,
+            prefs=prefs,
         )
 
     def run_with_fallback(pool, occasion_type):
@@ -333,7 +338,10 @@ def _slot_candidates(
     if len(real_types) > 1:
         pool = [
             c for c in clothes
-            if not any(is_blocked(c.category, t) for t in real_types)
+            if not any(
+                is_blocked(c.category, t) or user_prefs.is_excluded(c.category, t)
+                for t in real_types
+            )
         ]
         results = run_with_fallback(pool, main)
         rescored = []
@@ -438,6 +446,7 @@ def build_weekly_plan(
     wear_budget: Optional[dict[int, Optional[int]]] = None,
     holds: Sequence[Hold] = (),
     locked: Optional[dict[str, Sequence[int]]] = None,
+    prefs: Optional[OutfitPrefs] = None,
 ) -> WeekPlanResult:
     """Haftalık planı kurar.
 
@@ -493,6 +502,7 @@ def build_weekly_plan(
                         occasion_name, style,
                         rng_seed=f"{seed}-{req.day.isoformat()}-{index}", now=now,
                         combined_label=" ve ".join(e.title for e in events) if combined else None,
+                        prefs=prefs,
                     )
 
                 options, note = candidates(pool)
@@ -509,7 +519,7 @@ def build_weekly_plan(
                     options = free + [o for o in options if o not in free]
                 keep = _locked_option(
                     locked.get(key), by_id, options,
-                    None if short else laundry, req.day,
+                    None if short else laundry, req.day, main,
                 )
                 if keep is not None:
                     ids = {i.id for i in keep.items}
@@ -552,6 +562,7 @@ def build_weekly_plan(
         history=global_history, style=style, thermal_bias=thermal_bias,
         season=season_all,
         laundry=LaundryTracker(wear_budget, holds),
+        prefs=prefs,
     )
     return WeekPlanResult(days=day_plans, bonus=bonus, season=season_all)
 
@@ -562,6 +573,7 @@ def _locked_option(
     options: list[Suggestion],
     laundry: Optional[LaundryTracker],
     day: date,
+    occasion_type: Optional[str] = None,
 ) -> Optional[Suggestion]:
     """Kullanıcının seçimi hâlâ giyilebiliyorsa onu döndürür."""
     if not ids:
@@ -575,7 +587,14 @@ def _locked_option(
     for o in options:
         if {i.id for i in o.items} == wanted:
             return o
-    return Suggestion(items=items, score=0.0, reasons=["Senin seçimin"])
+    # Seçim aday listesinde yoksa (ör. sıralama değişti) puanı yeniden
+    # hesaplanır; aksi hâlde kartta "%0" görünürdü.
+    result = score_outfit(items, occasion_type)
+    return Suggestion(
+        items=items,
+        score=result.score,
+        reasons=["Senin seçimin"] + _clean_reasons(list(result.reasons))[:2],
+    )
 
 
 def plan_is_clean(
@@ -670,6 +689,7 @@ def build_bonus(
     thermal_bias: Optional[float] = None,
     season: Optional[str] = None,
     laundry: Optional[LaundryTracker] = None,
+    prefs: Optional[OutfitPrefs] = None,
 ) -> Optional[BonusPlan]:
     slots = [s for d in day_plans for s in d.slots]
     if not slots:
@@ -688,7 +708,9 @@ def build_bonus(
             if slot.fixed:
                 continue
             main = primary_type(slot.occasion_types or ["casual"])
-            if is_blocked(item.category, main):
+            if is_blocked(item.category, main) or prefs_or_default(prefs).is_excluded(
+                item.category, main
+            ):
                 continue
             day_fc = forecast.get(slot.day.isoformat())
             weather = weather_for_day(day_fc, thermal_bias)
@@ -703,6 +725,7 @@ def build_bonus(
                 now=now,
                 weather=weather,
                 style=style,
+                prefs=prefs,
             )
             results = [r for r in results if any(i is item for i in r.items)]
             if laundry is not None:

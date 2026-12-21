@@ -236,7 +236,7 @@ class _WeekPlanSection extends StatelessWidget {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            '${plan.daysLeft} gün sonra: ${plan.title}',
+                            '${daysLeftText(plan.daysLeft)}: ${plan.title}',
                             style: const TextStyle(
                               color: Colors.white,
                               fontWeight: FontWeight.w800,
@@ -374,12 +374,7 @@ class _EventTile extends StatelessWidget {
   final CalendarEvent event;
   final VoidCallback onEdit;
 
-  String get _daysText {
-    final diff = event.eventDate.difference(DateTime.now()).inDays;
-    if (diff <= 0) return 'Bugün';
-    if (diff == 1) return 'Yarın';
-    return '$diff gün sonra';
-  }
+  String get _daysText => daysLeftText(daysUntil(event.eventDate));
 
   @override
   Widget build(BuildContext context) {
@@ -696,4 +691,23 @@ class _EventDialogState extends State<_EventDialog> {
       ],
     );
   }
+}
+
+/// Bugünden etkinlik gününe kaç takvim günü olduğu (saat farkı sayılmaz):
+/// yarın sabah 09.00'daki etkinlik, şu an saat 22.00 olsa da 1 gün sonradır.
+int daysUntil(DateTime eventDate, {DateTime? now}) {
+  final n = now ?? DateTime.now();
+  final today = DateTime(n.year, n.month, n.day);
+  final day = DateTime(eventDate.year, eventDate.month, eventDate.day);
+  return day.difference(today).inDays;
+}
+
+/// Etkinliğe kalan gün: 0 -> "Bugün", 1 -> "Yarın", -1 -> "Dün",
+/// geçmiş günler "N gün önce", aksi hâlde "N gün sonra".
+String daysLeftText(int days) {
+  if (days == 0) return 'Bugün';
+  if (days == 1) return 'Yarın';
+  if (days == -1) return 'Dün';
+  if (days < 0) return '${-days} gün önce';
+  return '$days gün sonra';
 }

@@ -76,6 +76,7 @@ def try_item(
     occasion_name: Optional[str] = None,
     weather=None,
     rng: Optional[random.Random] = None,
+    prefs=None,
 ) -> TryResult:
     rng = rng or random.Random(0)
     pool, with_outer = _pool_for(new_item, wardrobe)
@@ -85,6 +86,7 @@ def try_item(
         occasion_type=occasion_type,
         occasion_name=occasion_name,
         weather=weather,
+        prefs=prefs,
     )
     if slot is None:
         # Aksesuar: en iyi kombinlere eklenip yeniden puanlanır.

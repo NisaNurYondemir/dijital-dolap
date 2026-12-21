@@ -76,6 +76,8 @@ class OutfitOut(BaseModel):
     created_at: datetime
     name: Optional[str] = None
     description: Optional[str] = None
+    # Kombinin parçalar bir aradayken çekilmiş fotoğrafı
+    photo_path: Optional[str] = None
     clothes: list[ClothingOut]
     groups: list[OccasionGroupOut] = []
     score: Optional[float] = None
@@ -96,6 +98,21 @@ class OutfitSuggestion(BaseModel):
     # Öneri, bir etkinlik için ayrılmış kombinle aynıysa (listede sona alınır)
     reserved_event: Optional[ReservedEventOut] = None
     reserved_outfit_id: Optional[int] = None
+    # Kullanıcı bu kombine daha önce "beğendim" dediyse True
+    liked: Optional[bool] = None
+
+
+class FeedbackRequest(BaseModel):
+    """Öneri kartında beğendim (true) / beğenmedim (false) / geri al (null)."""
+
+    clothing_ids: list[int] = Field(min_length=1, max_length=12)
+    liked: Optional[bool] = None
+
+
+class FeedbackOut(BaseModel):
+    liked: Optional[bool] = None
+    liked_total: int = 0
+    disliked_total: int = 0
 
 
 class ImproveRequest(BaseModel):

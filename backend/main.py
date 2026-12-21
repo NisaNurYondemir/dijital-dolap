@@ -14,6 +14,7 @@ from routers.insights_router import router as insights_router
 from routers.occasion_router import router as occasion_router
 from routers.settings_router import router as settings_router
 from routers.outfit_router import router as outfit_router
+from routers.packing_router import router as packing_router
 from routers.planner_router import router as planner_router
 from routers.weather_router import router as weather_router
 from routers.wear_router import router as wear_router
@@ -44,6 +45,7 @@ app.include_router(event_router)
 app.include_router(insights_router)
 app.include_router(settings_router)
 app.include_router(planner_router)
+app.include_router(packing_router)
 
 
 @app.get("/")

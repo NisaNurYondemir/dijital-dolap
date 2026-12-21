@@ -3,15 +3,17 @@ from datetime import date, datetime, timedelta, timezone
 from itertools import combinations
 from typing import Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
 from sqlalchemy.orm import Session, selectinload
 
 from auth import get_db, get_current_user
 from models.clothing import Clothing
 from models.occasion import OccasionGroup
-from models.outfit import Outfit, WearHistory
+from models.outfit import Outfit, OutfitFeedback, WearHistory
+from feedback import apply_feedback, disliked_sets, feedback_key, liked_keys, liked_sets
 from models.user import User
 from outfit_scoring import score_outfit
+from photo_store import remove_photo, save_photo
 from schemas.clothing import ClothingOut, Season
 from models.calendar_event import CalendarEvent
 from outfit_improve import improve_outfit
@@ -24,6 +26,8 @@ from reservations import (
 from schemas.outfit import (
     AlternativeOut,
     DraftEvaluateRequest,
+    FeedbackOut,
+    FeedbackRequest,
     ImproveOut,
     ImproveRequest,
     OutfitCreate,
@@ -43,7 +47,9 @@ from schemas.wear import WearOut
 from suggestion import (
     ItemHistory, PairHistory, WeatherContext, group_of_item, suggest_outfits,
 )
+from user_prefs import blend_thermal, merge_style_weights, prefs_of_user
 from style_profile import (
+    StyleFeedback,
     StyleItem,
     StyleOutfit,
     StyleWear,
@@ -259,10 +265,15 @@ def list_outfits(
     rows = query.order_by(Outfit.created_at.desc(), Outfit.id.desc()).all()
     return [_outfit_out(outfit) for outfit in rows]
 
+def _feedback_rows(db: Session, user: User) -> list[OutfitFeedback]:
+    return db.query(OutfitFeedback).filter(OutfitFeedback.user_id == user.id).all()
+
+
 def _wear_signals(
     db: Session,
     user: User,
     occasion: Optional[OccasionGroup],
+    feedback: Optional[list[OutfitFeedback]] = None,
 ) -> tuple[dict[int, ItemHistory], dict[tuple[int, int], PairHistory]]:
     """Giyim geçmişini öneri motorunun beklediği sinyallere çevirir."""
     history: dict[int, ItemHistory] = {}
@@ -322,6 +333,10 @@ def _wear_signals(
                 entry = history.setdefault(item.id, ItemHistory())
                 entry.occasion_outfit_count += 1
 
+    # Öneri kartındaki beğendim/beğenmedim: ikili ve parça sinyali.
+    apply_feedback(
+        history, pairs, feedback if feedback is not None else _feedback_rows(db, user),
+    )
     return history, pairs
 
 
@@ -362,7 +377,11 @@ def _style_profile_signals(
         .filter(Outfit.user_id == user.id)
         .all()
     ]
-    return items, wears, outfits
+    feedback = [
+        StyleFeedback(clothing_ids=list(f.clothing_ids or []), liked=bool(f.liked))
+        for f in _feedback_rows(db, user)
+    ]
+    return items, wears, outfits, feedback
 
 
 def _style_weights(
@@ -370,9 +389,11 @@ def _style_weights(
     user: User,
     clothes: list[Clothing],
 ) -> Optional[StyleWeights]:
-    items, wears, outfits = _style_profile_signals(db, user, clothes)
-    profile = build_style_profile(items, wears, outfits)
-    return build_style_weights(profile)
+    items, wears, outfits, feedback = _style_profile_signals(db, user, clothes)
+    profile = build_style_profile(items, wears, outfits, feedback=feedback)
+    # Kayıtta seçilen tarz, geçmiş oluşana kadar tek başına; sonra
+    # öğrenilen tarzla harmanlanır.
+    return merge_style_weights(build_style_weights(profile), prefs_of_user(user))
 
 
 def _thermal_bias(db: Session, user: User) -> Optional[float]:
@@ -392,9 +413,9 @@ def _thermal_bias(db: Session, user: User) -> Optional[float]:
         .all()
     )
     values = [row[0] for row in rows]
-    if not values:
-        return None
-    return sum(values) / len(values)
+    # Kayıtta "çabuk üşürüm/sıcaklarım" beyanı birkaç geri bildirim gibi
+    # sayılır; gerçek geri bildirim biriktikçe etkisi azalır.
+    return blend_thermal(values, prefs_of_user(user))
 
 
 def _weather_context(
@@ -524,8 +545,11 @@ def suggest(
         db.query(Clothing).filter(Clothing.user_id == current_user.id, Clothing.deleted_at.is_(None)).all()
     )
     clothes = all_clothes
-    history, pairs = _wear_signals(db, current_user, occasion)
+    feedback = _feedback_rows(db, current_user)
+    history, pairs = _wear_signals(db, current_user, occasion, feedback)
     style = _style_weights(db, current_user, all_clothes)
+    disliked = disliked_sets(feedback)
+    liked = liked_keys(feedback)
 
     # Amaç seçiliyse ve o amaçla ilişkili yeterli parça varsa adayları daralt;
     # yoksa tüm dolaptan önererek yeni kullanıcıyı boş ekranla bırakma.
@@ -549,6 +573,7 @@ def suggest(
                 and group_of_item(item) not in ("ust", "alt", "elbise")
             ]
 
+    prefs = prefs_of_user(current_user)
     effective_season: Optional[str] = season if season else weather_season
     outerwear = include_outerwear or (
         weather_ctx is not None and weather_ctx.needs_outerwear
@@ -571,6 +596,9 @@ def suggest(
             occasion_type=occasion.occasion_type if occasion else None,
             weather=weather_ctx,
             style=style,
+            prefs=prefs,
+            disliked=disliked,
+            liked=liked_sets(feedback),
         )
 
     results = _run(clothes, effective_season)
@@ -586,7 +614,153 @@ def suggest(
             results = _run(all_clothes, None)
     # Etkinlik için ayrılmış kombinler listenin sonuna, notuyla birlikte.
     ordered = order_with_reservations(results, active_reservations(db, current_user))
-    return [_suggestion_out(r, res) for r, res in ordered]
+    out = []
+    for r, res in ordered:
+        item = _suggestion_out(r, res)
+        if feedback_key(i.id for i in r.items) in liked:
+            item.liked = True
+        out.append(item)
+    return out
+
+
+def _item_phrase(items) -> str:
+    """["lacivert kazak", "siyah pantolon", "bej şal"] -> "lacivert kazak, siyah pantolon ve bej şal"."""
+    from taxonomy import label_of
+    from wardrobe_stats import tr_lower
+
+    names = []
+    for item in items:
+        label = tr_lower(label_of(item.category))
+        names.append(f"{tr_lower(item.color_name)} {label}" if item.color_name else label)
+    if len(names) <= 1:
+        return "".join(names)
+    return ", ".join(names[:-1]) + " ve " + names[-1]
+
+
+@router.get("/morning")
+def morning_suggestion(
+    lat: Optional[float] = Query(None, ge=-90, le=90),
+    lon: Optional[float] = Query(None, ge=-180, le=180),
+    city: Optional[str] = Query(None, max_length=80),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Sabah bildirimi metni: "Bugün 4°C, sana şu kombini önerdim: ...".
+
+    Uygulama sabah (kullanıcının seçtiği saatte) bunu çağırıp yerel bildirim
+    gösterir. Bugünün takvim etkinliği ya da haftalık programı (okul vb.)
+    varsa öneri o amaca göre yapılır; tesettür ve istenmeyen parçalar
+    günlük önerilerle aynı kurallara tabidir.
+    """
+    from user_prefs import schedule_for
+
+    tr_now = datetime.now(timezone(timedelta(hours=3)))
+    today = tr_now.date()
+    groups = db.query(OccasionGroup).filter(OccasionGroup.user_id == current_user.id).all()
+
+    occasion: Optional[OccasionGroup] = None
+    event_title: Optional[str] = None
+    start = datetime.combine(today, datetime.min.time(), tr_now.tzinfo)
+    for ev in (
+        db.query(CalendarEvent)
+        .filter(
+            CalendarEvent.user_id == current_user.id,
+            CalendarEvent.event_date >= start,
+            CalendarEvent.event_date < start + timedelta(days=1),
+        )
+        .order_by(CalendarEvent.event_date)
+        .all()
+    ):
+        event_title = event_title or ev.title
+        if ev.occasion_group_id is not None:
+            occasion = next((g for g in groups if g.id == ev.occasion_group_id), None)
+            event_title = ev.title
+            break
+    if occasion is None and event_title is None:
+        for occ_type in schedule_for(prefs_of_user(current_user), today.weekday()):
+            occasion = next((g for g in groups if g.occasion_type == occ_type), None)
+            if occasion is not None:
+                break
+
+    temperature: Optional[float] = None
+    description: Optional[str] = None
+    if lat is not None and lon is not None:
+        try:
+            now_weather = fetch_weather(lat, lon, city=city)
+            temperature = now_weather.temperature_c
+            description = now_weather.description
+        except WeatherError:
+            pass
+
+    picks = suggest(
+        season=None, limit=1, offset=0, include_shoes=True,
+        include_outerwear=False,
+        occasion_id=occasion.id if occasion else None,
+        lat=lat, lon=lon, city=city, day=0, db=db, current_user=current_user,
+    )
+    outfit = picks[0] if picks else None
+
+    if temperature is not None:
+        title = f"Günaydın! Bugün {temperature:.0f}°C"
+        if description:
+            title += f", {description}"
+    else:
+        title = "Günaydın!"
+    if outfit is not None:
+        body = f"Sana şu kombini önerdim: {_item_phrase(outfit.clothes)}."
+        if event_title:
+            body = f"Bugün {event_title} var. " + body
+        elif occasion is not None:
+            body = f"Bugün {occasion.name} günü. " + body
+    else:
+        body = "Bugün için öneri çıkaramadım; dolabında temiz bir üst ve alt var mı?"
+    return {
+        "title": title,
+        "body": body,
+        "temperature": temperature,
+        "weather": description,
+        "occasion": occasion.name if occasion else None,
+        "event": event_title,
+        "outfit": outfit,
+    }
+
+
+@router.post("/feedback", response_model=FeedbackOut)
+def outfit_feedback(
+    req: FeedbackRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Öneri kartında beğendim / beğenmedim.
+
+    liked=false: aynı kombin bir daha önerilmez, ikilileri cezalanır.
+    liked=true: ikilileri ve parçaları öne çıkar, tarz profilini besler.
+    liked=null: verilen geri bildirimi geri alır.
+    """
+    clothes = resolve_clothes(req.clothing_ids, db, current_user)
+    key = feedback_key(c.id for c in clothes)
+    row = (
+        db.query(OutfitFeedback)
+        .filter(OutfitFeedback.user_id == current_user.id, OutfitFeedback.item_key == key)
+        .first()
+    )
+    if req.liked is None:
+        if row is not None:
+            db.delete(row)
+    elif row is None:
+        db.add(OutfitFeedback(
+            user_id=current_user.id, item_key=key,
+            clothing_ids=sorted(c.id for c in clothes), liked=req.liked,
+        ))
+    else:
+        row.liked = req.liked
+    db.commit()
+    rows = _feedback_rows(db, current_user)
+    return FeedbackOut(
+        liked=req.liked,
+        liked_total=sum(1 for r in rows if r.liked),
+        disliked_total=sum(1 for r in rows if not r.liked),
+    )
 
 
 def _suggestion_out(r, res: Optional[Reservation] = None) -> OutfitSuggestion:
@@ -668,6 +842,7 @@ def improve_selection(
         wardrobe,
         occasion_type=occasion.occasion_type if occasion else None,
         weather=weather_ctx,
+        hijab=bool(current_user.hijab),
     )
     return ImproveOut(
         score=result.score,
@@ -799,6 +974,7 @@ def try_new_item(
         occasion_name=occasion.name if occasion else None,
         weather=weather_ctx,
         rng=random.Random(f"{current_user.id}-{req.temp_image}"),
+        prefs=prefs_of_user(current_user),
     )
     # Geçici nesne oturuma karışmasın (yanlışlıkla kaydedilmesin).
     if new_item in db:
@@ -860,6 +1036,7 @@ def outfits_with_item(
         [i for i in wardrobe if i.id != item.id],
         limit=max(limit * 3, 9),
         rng=random.Random(f"{current_user.id}-with-{item.id}"),
+        prefs=prefs_of_user(current_user),
     )
     out = []
     for s in sorted(result.suggestions, key=lambda x: x.score, reverse=True)[:limit]:
@@ -939,8 +1116,42 @@ def delete_outfit(
     current_user: User = Depends(get_current_user),
 ):
     outfit = get_owned_outfit(outfit_id, db, current_user)
+    photo = outfit.photo_path
     db.delete(outfit)
     db.commit()
+    remove_photo(photo)
+
+
+@router.post("/{outfit_id}/photo", response_model=OutfitOut)
+async def upload_outfit_photo(
+    outfit_id: int,
+    file: UploadFile = File(...),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Kombinin parçalar bir aradayken çekilmiş fotoğrafını ekler (ör. boydan
+    fotoğraftan parça eklerken kullanılan fotoğraf). Eskisinin yerine geçer."""
+    outfit = get_owned_outfit(outfit_id, db, current_user)
+    path = save_photo(current_user.id, await file.read())
+    old = outfit.photo_path
+    outfit.photo_path = path
+    db.commit()
+    remove_photo(old)
+    return _outfit_out(get_owned_outfit(outfit.id, db, current_user))
+
+
+@router.delete("/{outfit_id}/photo", response_model=OutfitOut)
+def delete_outfit_photo(
+    outfit_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    outfit = get_owned_outfit(outfit_id, db, current_user)
+    old = outfit.photo_path
+    outfit.photo_path = None
+    db.commit()
+    remove_photo(old)
+    return _outfit_out(get_owned_outfit(outfit.id, db, current_user))
 
 
 @router.get("/{outfit_id}/score")

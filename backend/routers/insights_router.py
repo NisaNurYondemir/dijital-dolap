@@ -2,16 +2,30 @@ from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 from typing import Optional
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
+from pydantic import BaseModel
 from sqlalchemy import func
 from sqlalchemy.orm import Session, selectinload
 
 from auth import get_current_user, get_db
 from insights import build_wardrobe_insights
+from wardrobe_stats import (
+    REMOVE_REASONS,
+    SNOOZE_DAYS,
+    ItemStat,
+    active_share,
+    color_distribution,
+    days_since,
+    declutter_candidates,
+    least_worn,
+    long_unworn,
+    removal_summary,
+)
 from models.clothing import Clothing
 from models.outfit import Outfit, WearHistory, wear_items
 from models.occasion import OccasionGroup
 from models.user import User
+from user_prefs import prefs_of_user
 from style_profile import (
     StyleItem,
     StyleOutfit,
@@ -135,7 +149,7 @@ def wardrobe_dashboard(
             continue
         days = None
         if c.created_at:
-            days = max((now - c.created_at).days, 0)
+            days = days_since(c.created_at, now)
         never_worn.append({
             "id": c.id,
             "category": c.category,
@@ -183,6 +197,12 @@ def wardrobe_dashboard(
         or 0
     )
 
+    stats = _item_stats(db, user_id, clothes)
+    now_stats = datetime.now(timezone.utc)
+    unworn = long_unworn(stats, now_stats)
+    least = least_worn(stats, exclude={i["id"] for i in top_worn})
+    stats_by_id = {s.id: s for s in stats}
+
     insight_lines = build_wardrobe_insights(
         items=items,
         wearable=wearable,
@@ -192,6 +212,7 @@ def wardrobe_dashboard(
         never_worn=never_worn,
         top_worn=top_worn,
         occasion_usage=occasion_usage,
+        long_unworn_count=len(unworn),
     )
 
     return {
@@ -211,7 +232,144 @@ def wardrobe_dashboard(
         "never_worn": never_worn,
         "occasion_usage": occasion_usage,
         "insight_lines": insight_lines,
+        "least_worn": [
+            {
+                "id": i.id,
+                "category": i.category,
+                "color_name": i.color_name,
+                "color": color_hex(i),
+                "image_path": i.image_path,
+                "wear_count": i.wear_count,
+                "last_worn": i.last_worn,
+                "avg_rating": i.avg_rating,
+            }
+            for i in least
+        ],
+        "colors": color_distribution(list(stats_by_id.values())),
+        "long_unworn": unworn,
+        "active_share_90": active_share(stats, now_stats),
     }
+
+
+def _item_stats(db: Session, user_id: int, clothes: list[Clothing]) -> list[ItemStat]:
+    """Dolaptaki her parça için giyim sayısı, son giyim ve ortalama puan."""
+    rows = (
+        db.query(
+            wear_items.c.clothing_id,
+            func.count(WearHistory.id),
+            func.max(WearHistory.worn_at),
+            func.avg(WearHistory.rating),
+        )
+        .join(WearHistory, WearHistory.id == wear_items.c.wear_id)
+        .filter(WearHistory.user_id == user_id)
+        .group_by(wear_items.c.clothing_id)
+        .all()
+    )
+    by_id = {cid: (int(n or 0), last, avg) for cid, n, last, avg in rows}
+    out = []
+    for c in clothes:
+        count, last, avg = by_id.get(c.id, (0, None, None))
+        out.append(ItemStat(
+            id=c.id,
+            category=c.category,
+            color_name=c.color_name,
+            hue=c.hue,
+            saturation=c.saturation,
+            lightness=c.lightness,
+            image_path=c.image_path,
+            season=c.season,
+            created_at=c.created_at,
+            wear_count=count,
+            last_worn=last,
+            avg_rating=round(float(avg), 1) if avg is not None else None,
+            snoozed_until=c.declutter_snoozed_until,
+        ))
+    return out
+
+
+@router.get("/declutter")
+def declutter(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Elden çıkarma (bağış/satış) önerileri + şimdiye kadar çıkarılanlar."""
+    clothes = (
+        db.query(Clothing)
+        .filter(Clothing.user_id == current_user.id, Clothing.deleted_at.is_(None))
+        .all()
+    )
+    stats = _item_stats(db, current_user.id, clothes)
+    removed = (
+        db.query(Clothing.removed_reason)
+        .filter(
+            Clothing.user_id == current_user.id,
+            Clothing.removed_reason.isnot(None),
+        )
+        .all()
+    )
+    return {
+        "candidates": declutter_candidates(stats, datetime.now(timezone.utc)),
+        "removed": removal_summary([r[0] for r in removed]),
+        "actions": [{"key": k, "label": v} for k, v in REMOVE_REASONS.items()],
+        "snooze_days": SNOOZE_DAYS,
+    }
+
+
+class DeclutterAction(BaseModel):
+    # bagis | satis | geri_donusum: dolaptan çıkar; tut: SNOOZE_DAYS sustur
+    action: str
+
+
+@router.post("/declutter/{item_id}")
+def declutter_action(
+    item_id: int,
+    req: DeclutterAction,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Öneriye cevap: bağışladım / sattım / geri dönüşüm / tutuyorum.
+
+    Çıkarılan parça silinmez, arşivlenir (deleted_at + removed_reason):
+    dolapta ve önerilerde görünmez, giyim geçmişi ve bağış sayacı korunur.
+    Yer aldığı kayıtlı kombinler silinir (parça artık dolapta yok).
+    """
+    from models.outfit import outfit_items
+
+    item = (
+        db.query(Clothing)
+        .filter(
+            Clothing.id == item_id,
+            Clothing.user_id == current_user.id,
+            Clothing.deleted_at.is_(None),
+        )
+        .first()
+    )
+    if item is None:
+        raise HTTPException(404, "Kıyafet bulunamadı")
+    now = datetime.now(timezone.utc)
+    if req.action == "tut":
+        item.declutter_snoozed_until = now + timedelta(days=SNOOZE_DAYS)
+        db.commit()
+        return {"status": "kept", "snoozed_until": item.declutter_snoozed_until}
+    if req.action not in REMOVE_REASONS:
+        raise HTTPException(422, "Geçersiz işlem")
+    outfits = (
+        db.query(Outfit)
+        .join(outfit_items, outfit_items.c.outfit_id == Outfit.id)
+        .filter(Outfit.user_id == current_user.id, outfit_items.c.clothing_id == item.id)
+        .all()
+    )
+    for outfit in outfits:
+        db.delete(outfit)
+    item.removed_reason = req.action
+    item.deleted_at = now
+    db.commit()
+    removed = (
+        db.query(Clothing.removed_reason)
+        .filter(Clothing.user_id == current_user.id, Clothing.removed_reason.isnot(None))
+        .all()
+    )
+    return {"status": "removed", "removed": removal_summary([r[0] for r in removed])}
 
 
 @router.get("/style")
@@ -255,9 +413,18 @@ def style_profile_endpoint(
         .all()
     ]
 
-    profile = build_style_profile(items, wears, outfits)
+    from routers.outfit_router import _feedback_rows
+    from style_profile import StyleFeedback
+
+    feedback = [
+        StyleFeedback(clothing_ids=list(f.clothing_ids or []), liked=bool(f.liked))
+        for f in _feedback_rows(db, current_user)
+    ]
+    profile = build_style_profile(items, wears, outfits, feedback=feedback)
     return {
         "wear_total": profile.wear_total,
+        "liked_total": profile.liked_total,
+        "disliked_total": profile.disliked_total,
         "confidence": profile.confidence,
         "top_categories": [
             {"name": c.name, "count": c.count, "share": round(c.share, 3)}
@@ -352,7 +519,10 @@ def week_plan(
         ):
             reserved.setdefault(outfit.reserved_event_id, list(outfit.clothes))
 
-    plans = build_week_plan(events, clothes, now, forecast_by_date, reserved=reserved)
+    plans = build_week_plan(
+        events, clothes, now, forecast_by_date, reserved=reserved,
+        prefs=prefs_of_user(current_user),
+    )
     items_by_id = {c.id: c for c in clothes}
     return {
         "generated_at": now,

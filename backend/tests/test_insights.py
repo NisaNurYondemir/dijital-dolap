@@ -27,7 +27,7 @@ def test_top_worn_and_occasion():
         top_worn=[{"category": "gomlek", "wear_count": 5}],
         occasion_usage=[{"name": "İş", "wears": 6}],
     )
-    assert any("gomlek" in l for l in lines)
+    assert any("Gömlek" in l for l in lines)
     assert any("İş" in l for l in lines)
 
 

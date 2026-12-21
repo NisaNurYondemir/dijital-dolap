@@ -15,9 +15,9 @@ Kaynaklar
 HF gorselleri tum parquet indirilmeden datasets-server /filter API'si ile cekilir.
 
 Kullanim
-  python fetch_internet.py --out D:\\dijital-dolap-dev\\datasets\\internet --discover
+  python fetch_internet.py --out ../../datasets/internet --discover
       -> her kaynakta eslesen kategori adlarini ve sayilarini yazar (indirme yok)
-  python fetch_internet.py --out D:\\dijital-dolap-dev\\datasets\\internet [--target 250] [--only bot sal]
+  python fetch_internet.py --out ../../datasets/internet [--target 250] [--only bot sal]
 
 Cikti (--out altinda)
   images/<etiket>/<kaynak>_<id>.jpg   en uzun kenar 640 px

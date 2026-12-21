@@ -6,10 +6,36 @@ hazırlık sinyali üretir ve Türkçe ipucu döner.
 """
 import random
 from dataclasses import dataclass
+import os
 from datetime import datetime
 from typing import Optional
+from zoneinfo import ZoneInfo
 
 from suggestion import suggest_outfits
+
+
+# Kullanıcıların saat dilimi: "yarın" ve "bugün" bu takvime göre hesaplanır.
+LOCAL_TZ = ZoneInfo(os.getenv("APP_TIMEZONE") or "Europe/Istanbul")
+
+
+def calendar_days(event_date: datetime, now: datetime) -> int:
+    """Bugünden etkinlik gününe kaç takvim günü var (saat farkı sayılmaz).
+
+    Yarın 18.00'deki etkinlik, şu an saat 20.00 olsa da 1 gün sonradır;
+    yalnızca saat farkına bakılsaydı 22 saat = 0 gün ("bugün") çıkardı.
+    """
+    if event_date.tzinfo is None or now.tzinfo is None:
+        return (event_date.date() - now.date()).days
+    return (event_date.astimezone(LOCAL_TZ).date() - now.astimezone(LOCAL_TZ).date()).days
+
+
+def days_phrase(days: int) -> str:
+    """Etkinliğe kalan süre: 0 -> "bugün", 1 -> "yarın", aksi hâlde "N gün sonra"."""
+    if days <= 0:
+        return "bugün"
+    if days == 1:
+        return "yarın"
+    return f"{days} gün sonra"
 
 FORMAL_KINDS = {
     "dugun",
@@ -76,7 +102,7 @@ def event_insights(
     insights: list[EventInsight] = []
     for event in sorted(events, key=lambda e: e.event_date):
         delta = event.event_date - now
-        days = delta.days
+        days = calendar_days(event.event_date, now)
         if delta.total_seconds() < 0 or days > window_days:
             continue
 
@@ -89,22 +115,22 @@ def event_insights(
 
         if kind == "haftalik_plan":
             ready = True
-            message = f"{event.title} {days} gün sonra: haftalık planındaki kombin hazır."
+            message = f"{event.title} {days_phrase(days)}: haftalık planındaki kombin hazır."
         elif has_linked_outfit:
             ready = True
-            message = f"{event.title} {days} gün sonra: bu amaç için kaydedilmiş bir kombin var."
+            message = f"{event.title} {days_phrase(days)}: bu amaç için kaydedilmiş bir kombin var."
         elif is_formal:
             if formal_ready is None:
                 formal_ready = _has_formal_set(clean)
             ready = formal_ready
             message = (
-                f"{event.title} {days} gün sonra: dolabında temiz özel gün parçaları var."
+                f"{event.title} {days_phrase(days)}: dolabında temiz özel gün parçaları var."
                 if ready
-                else f"{event.title} {days} gün sonra: temiz özel gün kombinleri eksik; önerileri şimdi kontrol et."
+                else f"{event.title} {days_phrase(days)}: temiz özel gün kombinleri eksik; önerileri şimdi kontrol et."
             )
         else:
             ready = True
-            message = f"{event.title} {days} gün sonra: kıyafet hazırlığı için ipuçlarını gösterebilirsin."
+            message = f"{event.title} {days_phrase(days)}: kıyafet hazırlığı için ipuçlarını gösterebilirsin."
 
         insights.append(
             EventInsight(

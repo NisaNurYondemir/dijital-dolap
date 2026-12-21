@@ -371,7 +371,9 @@ def api():
     app.include_router(event_router.router)
     app.dependency_overrides[get_db] = _db
     app.dependency_overrides[get_current_user] = lambda: Session().get(User, uid)
-    return TestClient(app), {"school": school.id, "romantic": romantic.id}
+    client = TestClient(app)
+    client.Session, client.uid = Session, uid
+    return client, {"school": school.id, "romantic": romantic.id}
 
 
 def test_plan_reserve_and_calendar_flow(api):
@@ -546,3 +548,44 @@ def test_locked_choices_are_kept(api):
         s = d["slots"][0]
         if not s["updated"]:
             assert s["chosen"]["item_ids"] == lk["item_ids"]
+
+
+def test_locked_choice_outside_candidates_gets_real_score():
+    """Aday listesinde olmayan kilitli seçim "%0" değil gerçek puanla döner."""
+    from weekly_planner import _locked_option
+
+    wardrobe = {c.id: c for c in _wardrobe()}
+    keep = _locked_option([1, 4, 7], wardrobe, [], None, START, "school")
+    assert keep is not None
+    assert keep.score > 0.5
+    assert keep.reasons[0] == "Senin seçimin"
+
+
+def test_program_ve_tesettur_planlayiciya_yansir(api):
+    """Kayıtta girilen haftalık program boş günleri doldurur; tesettürde
+    planın her yuvasında şal vardır."""
+    from models.clothing import Clothing
+    from models.user import User
+
+    client, _ = api
+    db = client.Session()
+    user = db.get(User, client.uid)
+    user.hijab = True
+    user.preferences = {"schedule": {"0": ["school"], "2": ["work", "sport"]}}
+    db.add(Clothing(id=99, user_id=user.id, category="sal", main_category="aksesuar",
+                    season="tum", hue=0, saturation=0, lightness=50))
+    db.commit()
+    db.close()
+
+    start = date.today()   # 7 gün: her hafta günü bir kez geçer
+    week = client.get(f"/planner/week?start={start.isoformat()}").json()
+    by_weekday = {date.fromisoformat(d["date"]).weekday(): d for d in week["days"]}
+    assert [e["occasion_type"] for e in by_weekday[0]["events"]] == ["school"]
+    assert [e["occasion_type"] for e in by_weekday[2]["events"]] == ["work", "sport"]
+    assert by_weekday[0]["events"][0]["from_schedule"] is True
+    assert by_weekday[1]["events"] == []
+
+    plan = client.post("/planner/week", json={"start": start.isoformat()}).json()
+    for d in plan["days"]:
+        for slot in d["slots"]:
+            assert 99 in slot["chosen"]["item_ids"], (d["date"], slot["title"])

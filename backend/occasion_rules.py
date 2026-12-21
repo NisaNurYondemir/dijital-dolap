@@ -22,7 +22,7 @@ BLOCKED = 0.0
 
 # Gerçek aksesuarlar: kombin skoruna 0,3 ağırlıkla girer. Ayakkabılar
 # burada değil; onlar kombin için işlevsel parçadır ve tam ağırlık alır.
-# Taksonomideki aksesuar alt türleri (+ eski adlar atki/taki/gozluk).
+# Taksonomideki aksesuar alt türleri (+ eski adlar taki/gozluk).
 ACCESSORY_CATEGORIES = ACCESSORY_SUBTYPES
 ACCESSORY_WEIGHT = 0.3
 
@@ -35,7 +35,7 @@ OCCASION_BLOCKED: dict[str, set[str]] = {
     },
     "sport": {
         "ayakkabi", "loafer", "topuklu", "sandalet", "terlik", "cizme", "blazer", "takimelbise",
-        "sal", "taki", "gomlek", "bluz", "jean", "kot", "pantolon",
+        "atki", "taki", "gomlek", "bluz", "jean", "kot", "pantolon",
         "elbise", "tulum", "kemer", "iccamasir", "iccamasiri",
         "pijama", "gecelik", "mayo", "etek", "kulotlucorap",
     },
@@ -46,10 +46,11 @@ OCCASION_BLOCKED: dict[str, set[str]] = {
     "casual": {
         "iccamasir", "iccamasiri", "pijama", "gecelik", "mayo",
     },
-    # Okul: günlük gibi, ama spor kıyafetleri (eşofman, tayt) okula
-    # önerilmez. Sweatshirt/kapüşonlu okulda olağan, serbest kalır.
+    # Okul: günlük gibi. Eşofman/tayt/şort okulda istenip istenmediği
+    # kişiye göre değiştiği için burada sabit değil; kullanıcı tercihidir
+    # (user_prefs.DEFAULT_EXCLUSIONS, Ayarlar > Kombin tercihleri).
     "school": {
-        "esofman", "esofmanust", "tayt", "atlet", "iccamasir", "iccamasiri",
+        "atlet", "iccamasir", "iccamasiri",
         "terlik", "pijama", "gecelik", "mayo",
     },
     "romantic": {
@@ -69,7 +70,7 @@ OCCASION_SOFT: dict[str, set[str]] = {
     },
     "work": {
         "hoodie", "sweatshirt", "kapusonlu", "tshirt", "tisort",
-        "top", "jean", "kot", "sneaker", "sandalet", "sal", "sapka",
+        "top", "jean", "kot", "sneaker", "sandalet", "atki", "sapka",
         "bere",
     },
     "casual": set(),

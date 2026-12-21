@@ -1,6 +1,8 @@
 import 'package:flutter/foundation.dart' show kIsWeb;
 
 import 'package:flutter/material.dart';
+import 'package:dijital_dolap/services/morning_notifier.dart';
+import 'package:dijital_dolap/services/system_bars.dart';
 import 'package:flutter/semantics.dart';
 import 'package:provider/provider.dart';
 import 'package:dijital_dolap/data/api_client.dart';
@@ -17,11 +19,16 @@ import 'package:dijital_dolap/providers/week_plan_provider.dart';
 import 'package:dijital_dolap/providers/style_profile_provider.dart';
 import 'package:dijital_dolap/screens/home_screen.dart';
 import 'package:dijital_dolap/screens/login_screen.dart';
+import 'package:dijital_dolap/screens/onboarding_screen.dart';
 import 'package:dijital_dolap/theme/app_theme.dart';
 import 'package:dijital_dolap/widgets/wardrobe_doors.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
+  // Sabah bildirimi (yalnızca Android): alarm ve bildirim eklentileri.
+  MorningNotifier.init();
+  // Android: alttaki gezinme çubuğu gizlenir (alttan kaydırınca geri gelir).
+  SystemBars.hideNavigationBar();
   // Web'de otomatik erişilebilirlik desteği: ekran okuyuculara semantik ağaç
   // sunulur. Diğer platformlarda etkisizdir (ağaç zaten mevcut).
   if (kIsWeb) {
@@ -122,6 +129,11 @@ class _DijitalDolapAppState extends State<DijitalDolapApp> {
         title: 'Dijital Dolap',
         debugShowCheckedModeBanner: false,
         theme: AppTheme.light,
+        // İçerik hiçbir zaman sistem gezinme çubuğunun altında kalmaz.
+        builder: (context, child) => BottomSafeArea(
+          color: AppColors.chalk,
+          child: child ?? const SizedBox.shrink(),
+        ),
         home: const _RootGate(),
       ),
     );
@@ -202,7 +214,13 @@ class _RootGateState extends State<_RootGate>
       WidgetsBinding.instance.addPostFrameCallback((_) => _sync());
     }
 
+    // Yeni kayıt: ana ekrandan önce tanıtım akışı (tarz, tesettür,
+    // istenmeyen parçalar, kirlenme ayarı...). Atlanabilir.
+    final onboarding = context.select<AuthProvider, bool>(
+      (a) => a.needsOnboarding,
+    );
     final Widget page = switch (_shown) {
+      AuthStatus.authenticated when onboarding => const OnboardingScreen(),
       AuthStatus.authenticated => const HomeScreen(),
       AuthStatus.unauthenticated => const LoginScreen(),
       _ => const SizedBox.expand(),
