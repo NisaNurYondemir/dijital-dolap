@@ -80,6 +80,9 @@ class Outfit(Base):
     is_favorite = Column(Boolean, default=False, nullable=False)
     name        = Column(String(60), nullable=True)     # kullanıcı verirse
     description = Column(String(300), nullable=True)    # serbest açıklama
+    # Kombinin parçalar bir aradayken (giyilmiş) fotoğrafı, ör. boydan
+    # fotoğraftan parça eklerken çekilen fotoğraf. İsteğe bağlı.
+    photo_path  = Column(String, nullable=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     # İleri tarihli bir etkinlik için ayrılmış kombin (düğün, mülakat...).
     # Etkinlik silinirse ayırma da kalkar.

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:dijital_dolap/models/clothing_item.dart';
+import 'package:dijital_dolap/models/outfit.dart';
 import 'package:dijital_dolap/models/wear_entry.dart';
 import 'package:dijital_dolap/widgets/wardrobe_picker_sheet.dart';
 
@@ -30,6 +31,17 @@ void main() {
           'http://h:8000/uploads/wear/7_ab.jpg');
       expect(entry.isExtra(9), isTrue);
       expect(entry.isExtra(1), isFalse);
+    });
+
+    test('kaydedilmiş kombinin fotoğrafı okunur ve kopyada korunur', () {
+      final outfit = Outfit.fromJson({
+        'id': 8,
+        'clothes': [_item(1, 'tshirt'), _item(2, 'ceket')],
+        'photo_path': 'uploads/wear/7_boy.jpg',
+      });
+      expect(outfit.photoUrlFor('http://h'), 'http://h/uploads/wear/7_boy.jpg');
+      expect(outfit.copyWith(name: 'Ofis').hasPhoto, isTrue);
+      expect(Outfit.fromJson({'id': 9, 'clothes': []}).hasPhoto, isFalse);
     });
 
     test('eski yanıtlarda alanlar yoksa boş kalır', () {

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:dijital_dolap/providers/calendar_provider.dart';
 import 'package:dijital_dolap/widgets/reservation_guard.dart';
 import 'package:provider/provider.dart';
+import 'package:dijital_dolap/data/api_client.dart';
 import 'package:dijital_dolap/data/outfit_repository.dart';
 import 'package:dijital_dolap/models/outfit.dart';
 import 'package:dijital_dolap/models/wear_entry.dart';
@@ -11,6 +12,7 @@ import 'package:dijital_dolap/theme/app_theme.dart';
 import 'package:dijital_dolap/utils/error_text.dart';
 import 'package:dijital_dolap/widgets/clothing_thumb.dart';
 import 'package:dijital_dolap/widgets/wear_feedback_sheet.dart';
+import 'package:dijital_dolap/widgets/wear_photo.dart';
 
 /// Bir kombinin detay sayfası: görseller, isim/açıklama, skor, amaç
 /// grupları ve giyim geçmişi (tarih, puan, sıcaklık hissi, hava).
@@ -33,6 +35,66 @@ class _OutfitDetailScreenState extends State<OutfitDetailScreen> {
   late Outfit _outfit = widget.outfit;
 
   bool get _saved => _outfit.id != null;
+  bool _photoBusy = false;
+
+  /// Kombin fotoğrafını ekler, değiştirir veya kaldırır.
+  Future<void> _editPhoto() async {
+    final picked = await pickWearPhoto(context, canDelete: _outfit.hasPhoto);
+    if (picked == null || !mounted) return;
+    final provider = context.read<OutfitProvider>();
+    setState(() => _photoBusy = true);
+    final updated = await provider.setPhoto(_outfit, picked.bytes, picked.name);
+    if (!mounted) return;
+    setState(() {
+      _photoBusy = false;
+      if (updated != null) _outfit = updated;
+    });
+    if (updated == null) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text(provider.error ?? 'Fotoğraf kaydedilemedi'),
+      ));
+    }
+  }
+
+  /// Kaydedilmiş kombinin parçalar bir aradayken fotoğrafı (yoksa ekleme kutusu).
+  Widget _photoSection() {
+    final url = _outfit.photoUrlFor(ApiClient.baseUrl);
+    if (url == null) {
+      return AddWearPhotoBox(busy: _photoBusy, onTap: _editPhoto);
+    }
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(18),
+      child: AspectRatio(
+        aspectRatio: 3 / 4,
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            GestureDetector(
+              onTap: () => openWearPhoto(context, url),
+              child: Image.network(
+                url,
+                fit: BoxFit.cover,
+                errorBuilder: (_, _, _) => Container(
+                  color: AppColors.line,
+                  child: const Icon(Icons.broken_image_outlined,
+                      color: Colors.white70, size: 40),
+                ),
+              ),
+            ),
+            Positioned(
+              right: 10,
+              bottom: 10,
+              child: FilledButton.tonalIcon(
+                onPressed: _photoBusy ? null : _editPhoto,
+                icon: const Icon(Icons.photo_camera_outlined, size: 18),
+                label: const Text('Değiştir'),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 
   @override
   void initState() {
@@ -233,6 +295,10 @@ class _OutfitDetailScreenState extends State<OutfitDetailScreen> {
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
         children: [
+          if (_saved) ...[
+            _photoSection(),
+            const SizedBox(height: 12),
+          ],
           Container(
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(

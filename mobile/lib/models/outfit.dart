@@ -8,6 +8,8 @@ class Outfit {
   final bool isFavorite;
   final String? name;
   final String? description;
+  /// Kombinin parçalar bir aradayken çekilmiş fotoğrafı (ör. boydan fotoğraf).
+  final String? photoPath;
   final List<ClothingItem> clothes;
   final List<OccasionGroup> groups;
   final DateTime? createdAt;
@@ -32,6 +34,7 @@ class Outfit {
     this.isFavorite = false,
     this.name,
     this.description,
+    this.photoPath,
     required this.clothes,
     this.groups = const [],
     this.createdAt,
@@ -53,6 +56,7 @@ class Outfit {
       isFavorite: json['is_favorite'] as bool? ?? false,
       name: json['name'] as String?,
       description: json['description'] as String?,
+      photoPath: json['photo_path'] as String?,
       clothes: (json['clothes'] as List<dynamic>)
           .map((e) => ClothingItem.fromJson(e as Map<String, dynamic>))
           .toList(),
@@ -92,6 +96,15 @@ class Outfit {
     );
   }
 
+  bool get hasPhoto => photoPath != null && photoPath!.isNotEmpty;
+
+  /// Kombin fotoğrafının tam adresi (yoksa null).
+  String? photoUrlFor(String baseUrl) {
+    if (!hasPhoto) return null;
+    final p = photoPath!.replaceAll('\\', '/');
+    return '$baseUrl/${p.startsWith('/') ? p.substring(1) : p}';
+  }
+
   /// Kaydedilmiş kombinin güncel hâliyle yeni bir kopya.
   Outfit copyWith({
     String? name,
@@ -104,6 +117,7 @@ class Outfit {
       isFavorite: isFavorite ?? this.isFavorite,
       name: name ?? this.name,
       description: description ?? this.description,
+      photoPath: photoPath,
       clothes: clothes,
       groups: groups,
       createdAt: createdAt,

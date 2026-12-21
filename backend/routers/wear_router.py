@@ -1,11 +1,7 @@
-import uuid
 from datetime import datetime, timedelta, timezone
-from io import BytesIO
-from pathlib import Path
 from typing import Optional
 
 from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
-from PIL import Image, ImageOps, UnidentifiedImageError
 from sqlalchemy import func
 from sqlalchemy.orm import Session, selectinload
 
@@ -16,6 +12,7 @@ from models.occasion import OccasionGroup
 from models.outfit import Outfit, WearHistory, wear_items
 from models.user import User
 from outfit_scoring import score_outfit
+from photo_store import remove_photo, save_photo
 from schemas.wear import (
     WearCreate,
     WearDetailOut,
@@ -25,11 +22,6 @@ from schemas.wear import (
 )
 
 router = APIRouter(prefix="/wear", tags=["wear"])
-
-# Giyilen kombin fotoğrafları: backend/uploads/wear (main.py /uploads'ı servis eder)
-WEAR_PHOTO_DIR = Path(__file__).resolve().parent.parent / "uploads" / "wear"
-MAX_WEAR_PHOTO_BYTES = 15 * 1024 * 1024
-WEAR_PHOTO_MAX_SIDE = 1600
 
 
 def _wear_options():
@@ -392,7 +384,7 @@ def delete_wear_entry(
     photo = entry.photo_path
     db.delete(entry)
     db.commit()
-    _remove_wear_photo(photo)
+    remove_photo(photo)
 
 
 # ---------- Sonradan eklenen parçalar ----------
@@ -467,28 +459,6 @@ def remove_wear_item(
 
 # ---------- Kombin fotoğrafı ----------
 
-def _remove_wear_photo(path: Optional[str]) -> None:
-    if not path:
-        return
-    try:
-        (WEAR_PHOTO_DIR / Path(path).name).unlink(missing_ok=True)
-    except OSError:
-        pass
-
-
-def make_wear_photo(data: bytes) -> bytes:
-    """Fotoğrafı döndürmeyi düzeltir, uzun kenarı 1600 px'e küçültüp JPEG yapar.
-    Kırpılmaz: kombin boydan çekilmiş olabilir."""
-    img = Image.open(BytesIO(data))
-    img = ImageOps.exif_transpose(img)
-    img = img.convert("RGB")
-    img.thumbnail((WEAR_PHOTO_MAX_SIDE, WEAR_PHOTO_MAX_SIDE),
-                  Image.Resampling.LANCZOS)
-    out = BytesIO()
-    img.save(out, format="JPEG", quality=85)
-    return out.getvalue()
-
-
 @router.post("/{entry_id}/photo", response_model=WearOut)
 async def upload_wear_photo(
     entry_id: int,
@@ -499,20 +469,11 @@ async def upload_wear_photo(
     """Giyilen kombinin parçalar bir aradayken çekilmiş fotoğrafını ekler
     (varsa eskisinin yerine geçer)."""
     entry = get_owned_wear(entry_id, db, current_user)
-    data = await file.read()
-    if len(data) > MAX_WEAR_PHOTO_BYTES:
-        raise HTTPException(400, "Fotoğraf en fazla 15 MB olabilir")
-    try:
-        jpeg = make_wear_photo(data)
-    except (UnidentifiedImageError, OSError, ValueError):
-        raise HTTPException(400, "Geçerli bir fotoğraf seçilmedi")
-    WEAR_PHOTO_DIR.mkdir(parents=True, exist_ok=True)
-    filename = f"{current_user.id}_{uuid.uuid4().hex}.jpg"
-    (WEAR_PHOTO_DIR / filename).write_bytes(jpeg)
+    path = save_photo(current_user.id, await file.read())
     old = entry.photo_path
-    entry.photo_path = f"uploads/wear/{filename}"
+    entry.photo_path = path
     db.commit()
-    _remove_wear_photo(old)
+    remove_photo(old)
     return get_owned_wear(entry.id, db, current_user)
 
 
@@ -526,5 +487,5 @@ def delete_wear_photo(
     old = entry.photo_path
     entry.photo_path = None
     db.commit()
-    _remove_wear_photo(old)
+    remove_photo(old)
     return get_owned_wear(entry.id, db, current_user)

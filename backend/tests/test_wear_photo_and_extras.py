@@ -33,6 +33,7 @@ from models import calendar_event, occasion  # noqa: E402,F401
 from models.clothing import Clothing  # noqa: E402
 from models.user import User  # noqa: E402
 from routers import clothing_router, outfit_router, wear_router  # noqa: E402
+import photo_store  # noqa: E402
 
 
 @pytest.fixture
@@ -49,7 +50,7 @@ def ctx(tmp_path, monkeypatch):
     db.commit()
     db.refresh(user)
     monkeypatch.setattr(clothing_router, "UPLOAD_DIR", tmp_path)
-    monkeypatch.setattr(wear_router, "WEAR_PHOTO_DIR", tmp_path / "wear")
+    monkeypatch.setattr(photo_store, "PHOTO_DIR", tmp_path / "wear")
 
     def _db():
         s = Session()
@@ -184,4 +185,30 @@ def test_photo_rejects_non_image_and_entry_delete_cleans_file(ctx):
     path = client.post(f"/wear/{entry['id']}/photo",
                        files=files).json()["photo_path"]
     assert client.delete(f"/wear/{entry['id']}").status_code == 204
+    assert not (tmp / "wear" / path.split("/")[-1]).exists()
+
+
+def test_outfit_photo_upload_and_cleanup(ctx):
+    """Boydan fotoğraftan kaydedilen kombine o fotoğraf kombin fotoğrafı olur."""
+    client, _, add, tmp = ctx
+    top = add("tshirt", "ust")
+    jacket = add("ceket", "dis")
+    outfit = client.post("/outfits/", json={"clothing_ids": [top, jacket]}).json()
+    assert outfit["photo_path"] is None
+
+    files = {"file": ("boy.jpg", _jpeg(), "image/jpeg")}
+    res = client.post(f"/outfits/{outfit['id']}/photo", files=files)
+    assert res.status_code == 200, res.text
+    path = res.json()["photo_path"]
+    assert path.startswith("uploads/wear/")
+    assert client.get(f"/outfits/{outfit['id']}").json()["photo_path"] == path
+
+    stored = tmp / "wear" / path.split("/")[-1]
+    assert stored.exists()
+    res = client.delete(f"/outfits/{outfit['id']}/photo")
+    assert res.json()["photo_path"] is None and not stored.exists()
+
+    path = client.post(f"/outfits/{outfit['id']}/photo",
+                       files=files).json()["photo_path"]
+    assert client.delete(f"/outfits/{outfit['id']}").status_code == 204
     assert not (tmp / "wear" / path.split("/")[-1]).exists()
