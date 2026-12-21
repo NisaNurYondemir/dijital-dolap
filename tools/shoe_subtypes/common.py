@@ -1,6 +1,7 @@
 """Ayakkabi alt turu deneyleri icin ortak yardimcilar (CLIP ozellik onbellegi)."""
 import csv
 import io
+import os
 import sys
 from pathlib import Path
 
@@ -10,7 +11,8 @@ sys.path.insert(0, str(BACKEND))
 import torch  # noqa: E402
 from PIL import Image  # noqa: E402
 
-DATA = Path(r"D:\dijital_dolap_hepsi\dijital-dolap-dev\datasets")
+# Veri setleri repoda tutulmaz; klasör VERI_KOK ile değiştirilebilir.
+DATA = Path(os.environ.get("VERI_KOK", Path(__file__).resolve().parents[2] / "datasets"))
 WORK = DATA / "shoe-subtypes"
 FEATS = WORK / "feats"
 TEST_DIR = DATA / "clothing-dataset-small" / "test" / "shoes"

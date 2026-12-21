@@ -4,18 +4,27 @@ Kişisel gardırobunuzu dijitalleştiren, fotoğraflardan kıyafet tanıyan ve k
 
 ## Özellikler
 
-- Kullanıcı kaydı ve JWT tabanlı giriş; e-posta doğrulama ve şifremi unuttum
+- Kullanıcı kaydı ve JWT tabanlı giriş (kısa ömürlü erişim anahtarı + yenileme
+  anahtarı, tüm cihazlardan çıkış); e-posta doğrulama ve şifremi unuttum
   (mail ile 6 haneli kod), profil fotoğrafı ve kullanıcı adı değiştirme
 - Kıyafet ekleme, düzenleme ve silme
 - Fotoğraftan otomatik arka plan kaldırma (`rembg`)
 - CLIP ile **iki seviyeli kategori** tahmini: önce ana kategori (üst, dış, alt,
   tek parça, ayakkabı, aksesuar, iç giyim), sonra o kategorinin içinden alt tür
-  (41 alt tür; tek kaynak `backend/taxonomy.py`)
+  (43 alt tür; tek kaynak `backend/taxonomy.py`)
 - Renk paleti ve desen analizi (düz, çizgili, kareli, desenli…)
 - Dolap görünümünde ana kategori / alt türe göre filtreleme
 - Kural tabanlı kombin öneri motoru: renk uyumu, desen dengesi, mevsim,
   hava durumu (Open-Meteo, anahtar gerektirmez), etkinlik türü ve giyim geçmişi
 - Etkinlik grupları, takvim ve haftalık kombin planı
+- Tanıtım soruları ve tercihler: tarz, renk paleti, sevilmeyen renk ve desenler,
+  etkinliğe göre istenmeyen parçalar (`backend/user_prefs.py`)
+- Tesettür tercihi: açıkken her kombine dolaptan uyumlu bir şal eklenir; şal ve
+  kışlık atkı ayrı alt türlerdir
+- Öneri kartında beğendim / beğenmedim; sonraki öneriler buna göre değişir
+- Sabah bildirimi (Android): seçilen saatte havaya uygun günün kombini
+- Valiz hazırlama: şehir ve gün sayısına göre az parçalı bavul (`backend/packing.py`)
+- Dolap istatistikleri ve uzun süredir giyilmeyenler için elden çıkarma önerileri
 - Kombin kaydetme, favoriler, puanlama
 - Giyim kaydı (wear log), stil profili ve istatistik ekranı
 - Giyilen kombinin fotoğrafı: "giydim" deyince parçalar bir aradayken çekilen
@@ -31,7 +40,7 @@ Kişisel gardırobunuzu dijitalleştiren, fotoğraflardan kıyafet tanıyan ve k
   (`backend/try_item.py`); alınmazsa hiçbir şey kaydedilmez
 - Boydan / kombin fotoğrafından parçaları ayrı ayrı ekleme: SegFormer kıyafet
   ayrıştırma modeli (`backend/outfit_segmentation.py`, model
-  `mattmamba/segformer_b2_clothes`, ilk kullanımda ~110 MB indirilir; ATR veri
+  `mattmdjaga/segformer_b2_clothes`, ilk kullanımda ~110 MB indirilir; ATR veri
   seti araştırma amaçlıdır, ticari sürümde değiştirilmeli)
 - Gönüllü veri paylaşımı: yalnızca açık onayla, kategori modelini iyileştirmek
   için kıyafet fotoğrafı + seçilen tür saklanır; izin geri alınınca silinir
@@ -63,17 +72,22 @@ dijital-dolap/
 │   ├── suggestion.py        # Kombin öneri motoru
 │   ├── outfit_scoring.py    # Kombin puanlama kuralları
 │   ├── occasion_rules.py    # Etkinlik türüne göre kurallar
+│   ├── user_prefs.py        # Tarz, tesettür ve istenmeyen parça tercihleri
+│   ├── weekly_planner.py    # Haftalık kombin planı
+│   ├── packing.py           # Valiz hazırlama
+│   ├── outfit_segmentation.py  # Boydan fotoğrafı parçalara ayırma (SegFormer)
 │   ├── weather.py           # Open-Meteo istemcisi
 │   ├── laundry.py           # Çamaşır / otomatik kirli kuralları
 │   ├── eval_clip.py         # Kategori doğruluğunu veri setinde ölçer
 │   ├── ML_DENEYLERI.md      # Model denemeleri ve ölçüm sonuçları
 │   ├── models/              # user, clothing, outfit, occasion, calendar_event
 │   ├── routers/             # auth, clothes, outfits, wear, occasions,
-│   │                        # weather, events, insights, settings
+│   │                        # weather, events, insights, settings, planner, packing
 │   ├── schemas/             # Pydantic şemaları
-│   ├── scripts/             # e2e_smoke_test.py, seed_demo_wardrobe.py
+│   ├── scripts/             # duman testi, demo dolap, anket, prob eğitimi
 │   ├── tests/               # pytest birim testleri
 │   └── alembic/             # Veritabanı migrasyonları
+├── tools/                   # Veri toplama ve model deneyi araçları (tools/README.md)
 └── mobile/
     ├── lib/screens/         # giriş, ana sayfa, dolap, kombinler, takvim,
     │                        # çamaşır, etkinlik grupları, profil, ekle/düzenle
@@ -105,22 +119,21 @@ pip install -r requirements.txt
 
 İlk çalıştırmada CLIP (ViT-B/32) ve `rembg` modelleri otomatik indirilir.
 
-`backend/.env` dosyasını oluşturun:
+`backend/.env.example` dosyasını `backend/.env` olarak kopyalayın ve en az
+`SECRET_KEY` satırını doldurun (`.env` git'e girmez):
 
-```env
-DATABASE_URL=postgresql+psycopg2://dolap:dolap123@localhost:5432/dolap
-SECRET_KEY=<gizli-anahtar>
-ALGORITHM=HS256
-ACCESS_TOKEN_EXPIRE_MINUTES=0  # 0 = süresiz, kullanıcı çıkış yapana kadar oturum açık kalır
-
-# E-posta (kayıt doğrulama ve şifremi unuttum kodları)
-SMTP_HOST=smtp.gmail.com
-SMTP_PORT=587
-SMTP_USER=ornek@gmail.com
-SMTP_PASSWORD=<16 harflik Gmail uygulama şifresi>
-MAIL_FROM=Dijital Dolap <ornek@gmail.com>
-# REQUIRE_EMAIL_VERIFICATION=false   # kayıtta doğrulamayı kapatmak için
+```bash
+copy .env.example .env       # Windows (Linux/macOS: cp)
+python -c "import secrets; print(secrets.token_hex(32))"   # SECRET_KEY için
 ```
+
+**Eğitilmiş kategori modeli (isteğe bağlı):** `backend/weights/category_probe.pt`
+repoda yoktur; kişisel kıyafet fotoğraflarıyla eğitildiği için paylaşılmaz.
+Uygulama bu dosya olmadan da eksiksiz çalışır, kategori tahminini yalnızca CLIP
+yapar. Dosya varsa sunucu ilk tahminde kendiliğinden yükler ve iki tahmini birleştirir
+(kendi fotoğraflarımızdaki ölçümde %74,4 yerine %78,9; ayrıntı
+`backend/ML_DENEYLERI.md`). Kendi modelinizi `python scripts/train_category_probe.py`
+ile eğitebilirsiniz; kullanım betiğin başında yazar.
 
 **E-posta ayarı:** Gmail'de normal şifre çalışmaz; hesapta 2 Adımlı Doğrulama
 açıkken <https://myaccount.google.com/apppasswords> adresinden bir *uygulama
@@ -135,6 +148,8 @@ Migrasyonları uygulayıp sunucuyu başlatın:
 alembic upgrade head
 uvicorn main:app --reload
 ```
+
+Windows'ta bu iki adımı `backend/sunucu-baslat.bat` tek seferde yapar.
 
 API dokümantasyonu: `http://localhost:8000/docs`
 
@@ -174,12 +189,14 @@ Windows Güvenlik Duvarı 8000 numaralı porta gelen bağlantıyı sorarsa izin 
 | `/auth` | Kayıt (e-posta kodu ile doğrulama), giriş, şifremi unuttum (kodla sıfırlama), şifre / kullanıcı adı değiştirme, profil fotoğrafı |
 | `/clothes` | Kıyafet CRUD, görsel analizi (`/clothes/analyze`: ana kategori, alt tür, renk, desen; `/clothes/analyze-outfit`: boydan fotoğraftan parçalar) |
 | `/outfits` | Kombin önerisi, kaydetme, favoriler, kombin puanı, `/improve` (alternatifler), `/try-item` (mağazada dene), `/reservation-check` |
-| `/wear` | Giyim kayıtları |
+| `/wear` | Giyim kayıtları, giyilen kombinin fotoğrafı, sonradan eklenen parçalar |
 | `/occasions` | Etkinlik grupları |
 | `/weather` | Anlık hava durumu ve şehir arama |
 | `/events` | Takvim etkinlikleri |
-| `/insights` | İstatistikler, stil profili, haftalık plan |
-| `/settings` | Çamaşır / otomatik kirli kuralları, `/settings/data-sharing` (gönüllü veri paylaşımı) |
+| `/planner` | Haftalık kombin planı, alternatifler, haftayı ayırma |
+| `/packing` | Valiz planı |
+| `/insights` | İstatistikler, stil profili, elden çıkarma önerileri |
+| `/settings` | Çamaşır / otomatik kirli kuralları, `/settings/preferences` (tarz, tesettür, istenmeyen parçalar), `/settings/data-sharing` (gönüllü veri paylaşımı) |
 
 ## Testler
 
@@ -188,9 +205,13 @@ cd backend
 python -m pytest -q                      # birim testleri (veritabanı gerekmez)
 python scripts/e2e_smoke_test.py         # uçtan uca, çalışan backend'e karşı
 python eval_clip.py ../datasets/clothing-dataset-small --split test   # CLIP doğruluğu
+
+cd ../mobile
+flutter analyze
+flutter test
 ```
 
-GitHub Actions her push'ta backend testlerini ve `flutter analyze`'ı çalıştırır
+GitHub Actions her push'ta backend testlerini, `flutter analyze`'ı ve mobil testleri çalıştırır
 (`.github/workflows/ci.yml`).
 
 ### Değerlendirme araçları

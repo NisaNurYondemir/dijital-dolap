@@ -9,6 +9,7 @@ import csv
 import hashlib
 import io
 import json
+import os
 import sys
 import time
 import urllib.parse
@@ -17,7 +18,8 @@ from pathlib import Path
 
 from PIL import Image
 
-OUT = Path(r"D:\dijital_dolap_hepsi\dijital-dolap-dev\datasets\shoe-subtypes\openverse")
+VERI_KOK = Path(os.environ.get("VERI_KOK", Path(__file__).resolve().parents[2] / "datasets"))
+OUT = VERI_KOK / "shoe-subtypes" / "openverse"
 UA = "dijital-dolap-research/1.0 (student project)"
 QUERIES = {
     "terlik": ["house slippers", "flip flops", "slide sandals", "bedroom slippers"],

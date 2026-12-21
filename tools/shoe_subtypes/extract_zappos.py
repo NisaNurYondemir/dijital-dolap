@@ -1,13 +1,15 @@
 """UT Zappos50K (Yu & Grauman, CVPR 2014; yalnızca akademik, ticari olmayan kullanım)
 zip'inden ayakkabı alt türü başına örnek çıkarır."""
 import csv
+import os
 import random
 import zipfile
 from collections import defaultdict
 from pathlib import Path
 
-ZIP = Path(r"D:\dijital_dolap_hepsi\dijital-dolap-dev\datasets\internet\_zappos\ut-zap50k-images-square.zip")
-OUT = Path(r"D:\dijital_dolap_hepsi\dijital-dolap-dev\datasets\shoe-subtypes\zappos")
+VERI_KOK = Path(os.environ.get("VERI_KOK", Path(__file__).resolve().parents[2] / "datasets"))
+ZIP = VERI_KOK / "internet" / "_zappos" / "ut-zap50k-images-square.zip"
+OUT = VERI_KOK / "shoe-subtypes" / "zappos"
 PLAN = {
     "sneaker": [("Shoes/Sneakers and Athletic Shoes", 300)],
     "ayakkabi": [("Shoes/Oxfords", 300)],

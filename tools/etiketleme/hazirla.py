@@ -1,6 +1,6 @@
 """Kendi çekilen fotoğrafları kontrol sayfası için hazırlar (yalnızca yerel).
 
-Klasör düzeni (KOK = D:\\dijital_dolap_hepsi\\kendi_fotograflar):
+Klasör düzeni (KOK = ETIKET_KOK ortam değişkeni, varsayılan datasets/kendi_fotograflar):
   kombin/   boydan kombin fotoğrafları  -> uygulamadaki "toplu analiz" akışı
                                             (SegFormer parçalara ayırır, her parça CLIP ile)
   ayakkabi/ tek ayakkabı fotoğrafları    -> tek parça akışı
@@ -8,8 +8,7 @@ Klasör düzeni (KOK = D:\\dijital_dolap_hepsi\\kendi_fotograflar):
 Çıktı: KOK/_kontrol/  (kontrol.html, veri.js, kirpilar/, kucuk/, ozellik.pt)
 Tekrar çalıştırılınca yalnızca yeni fotoğraflar işlenir.
 
-    set HF_HOME=D:\\caches\\hf
-    D:\\miniforge3\\envs\\dolap\\python.exe hazirla.py
+    python hazirla.py
 """
 import hashlib
 import io
@@ -19,7 +18,6 @@ import shutil
 import sys
 from pathlib import Path
 
-os.environ.setdefault("HF_HOME", r"D:\caches\hf")
 BACKEND = Path(__file__).resolve().parents[2] / "backend"
 sys.path.insert(0, str(BACKEND))
 
@@ -31,7 +29,8 @@ import clip_category as cc  # noqa: E402
 import outfit_segmentation as seg  # noqa: E402
 from taxonomy import MAIN_CATEGORIES, SUBTYPES  # noqa: E402
 
-KOK = Path(os.environ.get("ETIKET_KOK", r"D:\dijital_dolap_hepsi\kendi_fotograflar"))
+KOK = Path(os.environ.get(
+    "ETIKET_KOK", Path(__file__).resolve().parents[2] / "datasets" / "kendi_fotograflar"))
 OUT = KOK / "_kontrol"
 EXTS = {".jpg", ".jpeg", ".png", ".webp", ".heic"}
 

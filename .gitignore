@@ -37,3 +37,4 @@ backend/katki_verisi/
 *.jks
 *.keystore
 mobile/android/key.properties
+*.log

@@ -14,7 +14,8 @@ BACKEND = Path(__file__).resolve().parents[2] / "backend"
 sys.path.insert(0, str(BACKEND))
 from taxonomy import SUBTYPES, main_of  # noqa: E402
 
-KOK = Path(os.environ.get("ETIKET_KOK", r"D:\dijital_dolap_hepsi\kendi_fotograflar"))
+KOK = Path(os.environ.get(
+    "ETIKET_KOK", Path(__file__).resolve().parents[2] / "datasets" / "kendi_fotograflar"))
 
 
 def is_test(photo_id):
