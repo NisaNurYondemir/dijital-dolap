@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Optional
 
 from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
-from PIL import Image, UnidentifiedImageError
+from PIL import Image, ImageOps, UnidentifiedImageError
 from sqlalchemy.orm import Session
 
 from analysis import color_name, suggest_season
@@ -44,6 +44,25 @@ def _detect_format(data: bytes):
             return img.format
     except (UnidentifiedImageError, OSError):
         return None
+
+def _upright(data: bytes) -> bytes:
+    """Telefon fotoğrafının EXIF yön bilgisini piksellere uygular.
+
+    Telefonlar dikey fotoğrafı çoğu zaman yatay piksel + "90° döndür" etiketi
+    olarak kaydeder. Etiket uygulanmazsa fotoğraf yan yatmış işlenir: parçalar
+    yatay kaydedilir ve kişi yan yattığı için ayrıştırma/tanıma bozulur.
+    """
+    try:
+        with Image.open(BytesIO(data)) as img:
+            if img.getexif().get(0x0112, 1) in (1, None):
+                return data
+            fixed = ImageOps.exif_transpose(img)
+            out = BytesIO()
+            fixed.convert("RGB").save(out, format="JPEG", quality=95)
+            return out.getvalue()
+    except (UnidentifiedImageError, OSError):
+        return data
+
 
 def _flatten_on_white(png_bytes: bytes) -> bytes:
     """Şeffaf arka planlı PNG'yi beyaz zemine oturtur (CLIP siyah zeminde yanılır)."""
@@ -152,6 +171,7 @@ def analyze_clothing_image(
         raise HTTPException(413, "Dosya çok büyük (en fazla 10 MB)")
     if _detect_format(image_bytes) not in ALLOWED_FORMATS:
         raise HTTPException(415, "Desteklenmeyen dosya formatı. JPEG, PNG veya WEBP gönderin.")
+    image_bytes = _upright(image_bytes)
 
     try:
         result = process_clothing_image(image_bytes)
@@ -244,6 +264,7 @@ def analyze_outfit_photo(
         raise HTTPException(413, "Dosya çok büyük (en fazla 10 MB)")
     if _detect_format(image_bytes) not in ALLOWED_FORMATS:
         raise HTTPException(415, "Desteklenmeyen dosya formatı. JPEG, PNG veya WEBP gönderin.")
+    image_bytes = _upright(image_bytes)
 
     try:
         parts = split_outfit_photo(image_bytes)
@@ -551,6 +572,7 @@ def upload_clothing_image(
     
     if _detect_format(image_bytes) not in ALLOWED_FORMATS:
         raise HTTPException(415, "Desteklenmeyen dosya formatı. JPEG, PNG veya WEBP gönderin.")
+    image_bytes = _upright(image_bytes)
 
     try:
         result = process_clothing_image(image_bytes)

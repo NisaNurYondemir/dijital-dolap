@@ -26,7 +26,7 @@ from io import BytesIO
 from typing import Optional, Sequence
 
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageOps
 
 from taxonomy import hierarchical_prediction, main_of
 
@@ -213,7 +213,8 @@ def segment(image: Image.Image) -> np.ndarray:  # pragma: no cover - model gerek
 def split_outfit_photo(image_bytes: bytes) -> list[Part]:  # pragma: no cover
     """Fotoğrafı açar, ayrıştırır, parçaları döner."""
     with Image.open(BytesIO(image_bytes)) as img:
-        img = img.convert("RGB")
+        # EXIF yönü: dikey telefon fotoğrafı yan yatmış işlenmesin.
+        img = ImageOps.exif_transpose(img).convert("RGB")
         img.thumbnail((1024, 1024))
         label_map = segment(img)
         return parts_from_label_map(label_map, np.asarray(img, dtype=np.uint8))
