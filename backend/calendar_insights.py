@@ -6,10 +6,27 @@ hazırlık sinyali üretir ve Türkçe ipucu döner.
 """
 import random
 from dataclasses import dataclass
+import os
 from datetime import datetime
 from typing import Optional
+from zoneinfo import ZoneInfo
 
 from suggestion import suggest_outfits
+
+
+# Kullanıcıların saat dilimi: "yarın" ve "bugün" bu takvime göre hesaplanır.
+LOCAL_TZ = ZoneInfo(os.getenv("APP_TIMEZONE") or "Europe/Istanbul")
+
+
+def calendar_days(event_date: datetime, now: datetime) -> int:
+    """Bugünden etkinlik gününe kaç takvim günü var (saat farkı sayılmaz).
+
+    Yarın 18.00'deki etkinlik, şu an saat 20.00 olsa da 1 gün sonradır;
+    yalnızca saat farkına bakılsaydı 22 saat = 0 gün ("bugün") çıkardı.
+    """
+    if event_date.tzinfo is None or now.tzinfo is None:
+        return (event_date.date() - now.date()).days
+    return (event_date.astimezone(LOCAL_TZ).date() - now.astimezone(LOCAL_TZ).date()).days
 
 
 def days_phrase(days: int) -> str:
@@ -85,7 +102,7 @@ def event_insights(
     insights: list[EventInsight] = []
     for event in sorted(events, key=lambda e: e.event_date):
         delta = event.event_date - now
-        days = delta.days
+        days = calendar_days(event.event_date, now)
         if delta.total_seconds() < 0 or days > window_days:
             continue
 
