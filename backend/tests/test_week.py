@@ -153,3 +153,15 @@ def test_occasion_type_from_linked_group():
     assert occasion_type_of(event) == "sport"
     assert occasion_type_of(SimpleNamespace(title="Proje sunumu", kind="genel")) == "work"
     assert occasion_type_of(SimpleNamespace(title="Kahve", kind="genel")) is None
+
+
+def test_days_count_calendar_days_not_hours():
+    """Yarın 18.00'deki etkinlik bu akşam 20.00'de "yarın" sayılır."""
+    from calendar_insights import LOCAL_TZ, calendar_days, days_phrase
+    now = datetime(2026, 12, 21, 20, 0, tzinfo=LOCAL_TZ)
+    assert calendar_days(datetime(2026, 12, 22, 18, 0, tzinfo=LOCAL_TZ), now) == 1
+    assert calendar_days(datetime(2026, 12, 21, 23, 0, tzinfo=LOCAL_TZ), now) == 0
+    assert calendar_days(datetime(2026, 12, 23, 9, 0, tzinfo=LOCAL_TZ), now) == 2
+    assert days_phrase(0) == "bugün"
+    assert days_phrase(1) == "yarın"
+    assert days_phrase(2) == "2 gün sonra"

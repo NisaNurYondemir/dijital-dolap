@@ -9,7 +9,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Optional
 
-from calendar_insights import FORMAL_KINDS, days_phrase
+from calendar_insights import FORMAL_KINDS, calendar_days, days_phrase
 from suggestion import WeatherContext, group_of_item, suggest_outfits
 from weather import DayForecast
 from weather_rules import COLD_MAX_C
@@ -158,7 +158,7 @@ def build_week_plan(
 
     for event in sorted(events, key=lambda e: e.event_date):
         delta = event.event_date - now
-        days = delta.days
+        days = calendar_days(event.event_date, now)
         if delta.total_seconds() < 0 or days > window_days:
             continue
 

@@ -490,13 +490,19 @@ class _LastWornCard extends StatelessWidget {
     if (wornAt == null) {
       wornText = 'kaydedildi';
     } else {
-      final diff = DateTime.now().difference(wornAt);
-      if (diff.inDays == 0) {
+      // Saat farkına değil takvim gününe bakılır: dün 23.00'te giyilen
+      // kombin bu sabah "dün giyildi" görünür.
+      final now = DateTime.now();
+      final local = wornAt.toLocal();
+      final days = DateTime(now.year, now.month, now.day)
+          .difference(DateTime(local.year, local.month, local.day))
+          .inDays;
+      if (days <= 0) {
         wornText = 'bugün giyildi';
-      } else if (diff.inDays == 1) {
+      } else if (days == 1) {
         wornText = 'dün giyildi';
       } else {
-        wornText = '${diff.inDays} gün önce giyildi';
+        wornText = '$days gün önce giyildi';
       }
     }
 
