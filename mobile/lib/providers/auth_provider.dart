@@ -126,6 +126,17 @@ class AuthProvider extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Tüm cihazlardaki oturumları kapatır. Başarılıysa null, değilse hata metni.
+  Future<String?> logoutAllDevices() async {
+    final error = await _guard(_service.logoutAllDevices);
+    if (error == null) {
+      _user = null;
+      _status = AuthStatus.unauthenticated;
+      notifyListeners();
+    }
+    return error;
+  }
+
   Future<String?> changePassword({
   required String currentPassword,
   required String newPassword,
@@ -210,4 +221,19 @@ class AuthProvider extends ChangeNotifier {
   Future<String?> deleteAvatar() => _guard(() async {
         _user = await _service.deleteAvatar();
       });
+
+  /// Kayıt sonrası tanıtım akışı gösterilmeli mi? (Sunucu "onboarded"
+  /// göndermiyorsa, ör. eski sunucu, gösterilmez.)
+  bool get needsOnboarding => _user != null && _user!['onboarded'] == false;
+
+  /// Tanıtım akışı bitince/atlanınca çağrılır; ana ekrana geçilir.
+  void markOnboarded({bool? hijab}) {
+    if (_user == null) return;
+    _user = {
+      ..._user!,
+      'onboarded': true,
+      'hijab': ?hijab,
+    };
+    notifyListeners();
+  }
 }

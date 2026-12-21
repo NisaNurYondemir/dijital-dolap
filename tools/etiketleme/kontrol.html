@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<title>Dijital Dolap — Etiket kontrolü</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root { --bg:#f6f5f2; --card:#fff; --ink:#1f2328; --mut:#6b7078; --line:#e3e1dc;
+          --ok:#1f7a4d; --okbg:#e6f4ec; --warn:#a15c00; --warnbg:#fdf1dd; --bad:#b42318; --acc:#3d5afe; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; background:var(--bg); color:var(--ink); }
+  header { position:sticky; top:0; z-index:5; background:#fff; border-bottom:1px solid var(--line);
+           padding:10px 18px; display:flex; flex-wrap:wrap; gap:10px 18px; align-items:center; }
+  header h1 { font-size:17px; margin:0 8px 0 0; }
+  .tabs button, .btn { border:1px solid var(--line); background:#fff; padding:6px 12px; border-radius:8px; cursor:pointer; font:inherit; }
+  .tabs button.on { background:var(--ink); color:#fff; border-color:var(--ink); }
+  .btn.primary { background:var(--acc); color:#fff; border-color:var(--acc); }
+  .btn.ok { background:var(--ok); color:#fff; border-color:var(--ok); }
+  .bar { flex:1; min-width:160px; height:8px; background:var(--line); border-radius:4px; overflow:hidden; }
+  .bar i { display:block; height:100%; background:var(--ok); width:0; }
+  .stat { color:var(--mut); font-size:13px; white-space:nowrap; }
+  main { max-width:1180px; margin:18px auto; padding:0 16px 80px; }
+  .help { background:#fff; border:1px solid var(--line); border-radius:10px; padding:12px 16px; margin-bottom:16px; color:var(--mut); font-size:14px; }
+  .help b { color:var(--ink); }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; margin-bottom:16px; display:grid;
+          grid-template-columns: 300px 1fr; gap:16px; padding:14px; scroll-margin-top:80px; }
+  .card.done { border-color:#b7dcc6; background:#fbfefc; }
+  .card.cur { outline:3px solid var(--acc); outline-offset:-1px; }
+  .photo img { width:100%; border-radius:8px; cursor:zoom-in; background:#eee; }
+  .photo .meta { font-size:12px; color:var(--mut); margin-top:6px; word-break:break-all; }
+  .parts { display:flex; flex-direction:column; gap:10px; }
+  .part { display:grid; grid-template-columns: 96px 1fr; gap:12px; align-items:center; padding:8px; border:1px solid var(--line); border-radius:10px; }
+  .part.changed { background:var(--warnbg); border-color:#f0d39b; }
+  .part.removed { opacity:.55; }
+  .part img { width:96px; height:96px; object-fit:contain; background:
+      repeating-conic-gradient(#eee 0% 25%, #fff 0% 50%) 50% / 16px 16px; border-radius:6px; }
+  .part .noimg { width:96px; height:96px; border:2px dashed var(--line); border-radius:6px; display:grid; place-items:center; color:var(--mut); font-size:12px; text-align:center; }
+  .row1 { display:flex; flex-wrap:wrap; gap:6px 12px; align-items:center; }
+  .region { font-weight:600; }
+  .pred { font-size:13px; color:var(--mut); }
+  select { font:inherit; padding:5px 8px; border-radius:8px; border:1px solid var(--line); min-width:220px; }
+  .actions { display:flex; gap:8px; flex-wrap:wrap; margin-top:4px; }
+  .tag { font-size:12px; padding:2px 8px; border-radius:20px; background:var(--okbg); color:var(--ok); }
+  .tag.w { background:var(--warnbg); color:var(--warn); }
+  .x { border:none; background:none; color:var(--bad); cursor:pointer; font-size:13px; text-decoration:underline; padding:0; }
+  dialog { border:none; padding:0; background:transparent; max-width:95vw; }
+  dialog img { max-width:95vw; max-height:92vh; border-radius:8px; }
+  dialog::backdrop { background:rgba(0,0,0,.75); }
+  .empty { text-align:center; color:var(--mut); padding:60px 0; }
+  @media (max-width: 760px) { .card { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>Etiket kontrolü</h1>
+  <div class="tabs" id="tabs"></div>
+  <label class="stat"><input type="checkbox" id="onlyOpen"> Yalnızca kontrol edilmemişler</label>
+  <div class="bar"><i id="barFill"></i></div>
+  <span class="stat" id="stat"></span>
+  <button class="btn primary" id="export">Etiketleri kaydet (indir)</button>
+  <label class="btn">Kayıt yükle<input type="file" id="import" accept=".json" hidden></label>
+</header>
+<main>
+  <div class="help">
+    Her fotoğrafta modelin bulduğu parçalar ve tahmin ettiği tür, listede <b>seçili</b> gelir.
+    Doğruysa dokunma, yanlışsa listeden doğrusunu seç. Parça aslında kıyafet değilse ya da bölge yanlışsa
+    <b>“Parça değil / yanlış bölge”</b> seç. Modelin kaçırdığı parça varsa <b>“Eksik parça ekle”</b>.
+    Bitince <b>“Onayla”</b> (ya da Enter) → sıradaki fotoğrafa geçer.
+    Çalışman bu tarayıcıda otomatik saklanır; ara ara <b>“Etiketleri kaydet”</b> ile dosyayı indir
+    ve <code>etiketler.json</code> adıyla bu klasöre koy. Fotoğraflar hiçbir yere gönderilmez.
+  </div>
+  <div id="list"></div>
+</main>
+<dialog id="zoom"><img id="zoomImg" alt=""></dialog>
+<script src="veri.js"></script>
+<script>
+const KEY = "dolap-etiket-v1";
+const FOLDERS = { tum: "Tümü", kombin: "Boydan kombin", ayakkabi: "Ayakkabı", magaza: "Mağaza" };
+const SUB = Object.fromEntries(ALT_TURLER.map(s => [s.key, s]));
+let state = JSON.parse(localStorage.getItem(KEY) || "{}");
+let tab = "tum", cur = null;
+
+function save() { localStorage.setItem(KEY, JSON.stringify(state)); updateStats(); }
+function photoState(p) {
+  if (!state[p.id]) state[p.id] = { kontrol: false, parcalar: {}, eksik: [] };
+  return state[p.id];
+}
+function subtypeSelect(value, allowNone) {
+  const s = document.createElement("select");
+  if (allowNone) s.add(new Option("— Parça değil / yanlış bölge —", "yok"));
+  for (const [ana, adi] of Object.entries(ANA)) {
+    const g = document.createElement("optgroup"); g.label = adi;
+    ALT_TURLER.filter(t => t.ana === ana).forEach(t => g.appendChild(new Option(t.ad, t.key)));
+    if (g.children.length) s.appendChild(g);
+  }
+  s.value = value; return s;
+}
+function pct(x) { return Math.round(x * 100) + "%"; }
+
+function render() {
+  const list = document.getElementById("list"); list.innerHTML = "";
+  const only = document.getElementById("onlyOpen").checked;
+  const items = VERI.filter(p => (tab === "tum" || p.klasor === tab) && !(only && state[p.id]?.kontrol));
+  if (!items.length) { list.innerHTML = '<div class="empty">Burada gösterilecek fotoğraf yok.</div>'; return; }
+  items.forEach(p => list.appendChild(card(p)));
+}
+
+function card(p) {
+  const st = photoState(p);
+  const el = document.createElement("section");
+  el.className = "card" + (st.kontrol ? " done" : ""); el.id = "c_" + p.id;
+  el.innerHTML = `<div class="photo"><img loading="lazy" src="${p.kucuk}" alt="">
+      <div class="meta">${FOLDERS[p.klasor]} · ${p.dosya}</div></div><div class="parts"></div>`;
+  el.querySelector(".photo img").onclick = () => { zoomImg.src = p.kucuk; zoom.showModal(); };
+  el.addEventListener("click", () => setCur(p.id), true);
+  const parts = el.querySelector(".parts");
+  if (!p.parcalar.length) parts.insertAdjacentHTML("beforeend", '<div class="pred">Model bu fotoğrafta parça bulamadı. Varsa “Eksik parça ekle” ile ekle.</div>');
+  p.parcalar.forEach(part => {
+    const val = st.parcalar[part.pid] ?? part.tahmin;
+    const row = document.createElement("div"); row.className = "part";
+    const cands = part.adaylar.map(([c, pr]) => `${SUB[c]?.ad ?? c} ${pct(pr)}`).join(" · ");
+    row.innerHTML = `${p.klasor === "kombin" ? `<img src="${part.kirpi}" alt="">` : `<img src="${p.kucuk}" alt="">`}
+      <div><div class="row1"><span class="region">${part.bolge_ad}</span>
+      <span class="pred">Model: ${cands}</span></div><div class="actions"></div></div>`;
+    const sel = subtypeSelect(val, true);
+    const mark = () => { row.classList.toggle("changed", sel.value !== part.tahmin); row.classList.toggle("removed", sel.value === "yok"); };
+    sel.onchange = () => { st.parcalar[part.pid] = sel.value; mark(); save(); };
+    mark();
+    row.querySelector(".actions").appendChild(sel);
+    parts.appendChild(row);
+  });
+  const ex = document.createElement("div");
+  st.eksik.forEach((k, i) => {
+    const row = document.createElement("div"); row.className = "part changed";
+    row.innerHTML = `<div class="noimg">Eksik<br>parça</div><div><div class="row1"><span class="region">Modelin kaçırdığı parça</span></div><div class="actions"></div></div>`;
+    const sel = subtypeSelect(k, false);
+    sel.onchange = () => { st.eksik[i] = sel.value; save(); };
+    const rm = document.createElement("button"); rm.className = "x"; rm.textContent = "kaldır";
+    rm.onclick = () => { st.eksik.splice(i, 1); save(); rerender(p); };
+    row.querySelector(".actions").append(sel, rm); ex.appendChild(row);
+  });
+  parts.appendChild(ex);
+  const act = document.createElement("div"); act.className = "actions";
+  const add = document.createElement("button"); add.className = "btn"; add.textContent = "+ Eksik parça ekle";
+  add.onclick = () => { st.eksik.push(p.klasor === "ayakkabi" ? "sneaker" : "tshirt"); save(); rerender(p); };
+  const ok = document.createElement("button"); ok.className = "btn ok";
+  ok.textContent = st.kontrol ? "✓ Kontrol edildi (geri al)" : "Onayla → sıradaki";
+  ok.onclick = () => { st.kontrol = !st.kontrol; save(); rerender(p); if (st.kontrol) next(p.id); };
+  act.append(add, ok);
+  if (st.kontrol) act.insertAdjacentHTML("afterbegin", '<span class="tag">kontrol edildi</span>');
+  parts.appendChild(act);
+  if (cur === p.id) el.classList.add("cur");
+  return el;
+}
+function rerender(p) { const old = document.getElementById("c_" + p.id); if (old) old.replaceWith(card(p)); }
+function setCur(id) {
+  document.querySelectorAll(".card.cur").forEach(c => c.classList.remove("cur"));
+  cur = id; document.getElementById("c_" + id)?.classList.add("cur");
+}
+function next(id) {
+  const cards = [...document.querySelectorAll(".card")];
+  const i = cards.findIndex(c => c.id === "c_" + id);
+  const nxt = cards.slice(i + 1).find(c => !c.classList.contains("done")) || cards[i + 1];
+  if (nxt) { setCur(nxt.id.slice(2)); nxt.scrollIntoView({ behavior: "smooth", block: "start" }); }
+}
+document.addEventListener("keydown", e => {
+  if (e.key !== "Enter" || !cur || e.target.tagName === "SELECT") return;
+  const p = VERI.find(x => x.id === cur); const st = photoState(p);
+  st.kontrol = true; save(); rerender(p); next(p.id);
+});
+function updateStats() {
+  const n = VERI.length, done = VERI.filter(p => state[p.id]?.kontrol).length;
+  let changed = 0, total = 0;
+  VERI.forEach(p => p.parcalar.forEach(pt => { total++; const v = state[p.id]?.parcalar?.[pt.pid]; if (v && v !== pt.tahmin) changed++; }));
+  document.getElementById("stat").textContent = `${done}/${n} fotoğraf kontrol edildi · ${changed}/${total} parça düzeltildi`;
+  document.getElementById("barFill").style.width = (n ? 100 * done / n : 0) + "%";
+}
+function buildTabs() {
+  const t = document.getElementById("tabs");
+  Object.entries(FOLDERS).forEach(([k, v]) => {
+    const n = k === "tum" ? VERI.length : VERI.filter(p => p.klasor === k).length;
+    const b = document.createElement("button"); b.textContent = `${v} (${n})`; b.className = k === tab ? "on" : "";
+    b.onclick = () => { tab = k; t.querySelectorAll("button").forEach(x => x.className = ""); b.className = "on"; render(); };
+    t.appendChild(b);
+  });
+}
+document.getElementById("onlyOpen").onchange = render;
+document.getElementById("export").onclick = () => {
+  const out = VERI.map(p => {
+    const st = state[p.id] || { kontrol: false, parcalar: {}, eksik: [] };
+    return { id: p.id, klasor: p.klasor, dosya: p.dosya, kontrol: !!st.kontrol,
+      parcalar: p.parcalar.map(pt => ({ pid: pt.pid, bolge: pt.bolge, tahmin: pt.tahmin,
+        etiket: st.parcalar[pt.pid] ?? pt.tahmin })), eksik: st.eksik };
+  });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([JSON.stringify({ surum: 1, kayit: state, ozet: out }, null, 1)], { type: "application/json" }));
+  a.download = "etiketler.json"; a.click();
+};
+document.getElementById("import").onchange = async e => {
+  const f = e.target.files[0]; if (!f) return;
+  const j = JSON.parse(await f.text()); state = j.kayit || {}; save(); render();
+};
+buildTabs(); render(); updateStats();
+</script>
+</body>
+</html>

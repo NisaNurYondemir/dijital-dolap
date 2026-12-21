@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:dijital_dolap/data/app_refresh.dart';
+import 'package:dijital_dolap/widgets/rebuild_on_font_change.dart';
 import 'package:dijital_dolap/widgets/reservation_guard.dart';
 import 'package:provider/provider.dart';
 import 'package:dijital_dolap/models/occasion_group.dart';
@@ -16,6 +17,7 @@ import 'package:dijital_dolap/theme/app_theme.dart';
 import 'package:dijital_dolap/widgets/clothing_thumb.dart';
 import 'package:dijital_dolap/widgets/confirm_delete_dialog.dart';
 import 'package:dijital_dolap/widgets/occasion_picker_sheet.dart';
+import 'package:dijital_dolap/widgets/outfit_feedback_buttons.dart';
 import 'package:dijital_dolap/utils/error_text.dart';
 import 'package:dijital_dolap/widgets/wear_feedback_sheet.dart';
 
@@ -455,28 +457,32 @@ class _SuggestionsTabState extends State<_SuggestionsTab> {
           ),
         ),
         if (groups.isNotEmpty)
-          SizedBox(
-            height: 52,
-            child: ListView.separated(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-              itemCount: groups.length + 1,
-              separatorBuilder: (_, _) => const SizedBox(width: 8),
-              itemBuilder: (context, i) {
-                if (i == 0) {
+          // Web'de emoji yazı tipi sonradan inince çipler yeniden ölçülsün
+          // (yoksa "🎓 Ok" gibi adlar kesik kalıyordu).
+          RebuildOnFontChange(
+            child: SizedBox(
+              height: 52,
+              child: ListView.separated(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+                itemCount: groups.length + 1,
+                separatorBuilder: (_, _) => const SizedBox(width: 8),
+                itemBuilder: (context, i) {
+                  if (i == 0) {
+                    return ChoiceChip(
+                      label: const Text('Tümü'),
+                      selected: selectedId == null,
+                      onSelected: (_) => _selectGroup(null),
+                    );
+                  }
+                  final group = groups[i - 1];
                   return ChoiceChip(
-                    label: const Text('Tümü'),
-                    selected: selectedId == null,
-                    onSelected: (_) => _selectGroup(null),
+                    label: Text(group.label),
+                    selected: selectedId == group.id,
+                    onSelected: (_) => _selectGroup(group.id),
                   );
-                }
-                final group = groups[i - 1];
-                return ChoiceChip(
-                  label: Text(group.label),
-                  selected: selectedId == group.id,
-                  onSelected: (_) => _selectGroup(group.id),
-                );
-              },
+                },
+              ),
             ),
           ),
         Expanded(
@@ -651,14 +657,32 @@ class _SuggestionCard extends StatelessWidget {
               ),
             ],
           ),
-          const SizedBox(height: 6),
-          Text(
-            'Detay için dokun',
-            style: TextStyle(
-              fontSize: 11,
-              color: Colors.grey.shade500,
-              fontStyle: FontStyle.italic,
-            ),
+          const SizedBox(height: 2),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'Detay için dokun',
+                  style: TextStyle(
+                    fontSize: 11,
+                    color: Colors.grey.shade500,
+                    fontStyle: FontStyle.italic,
+                  ),
+                ),
+              ),
+              Text(
+                'Bu öneri nasıl?',
+                style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
+              ),
+              OutfitFeedbackButtons(
+                key: ValueKey(outfit.clothes.map((c) => c.id).join('-')),
+                clothingIds: [for (final c in outfit.clothes) c.id],
+                initiallyLiked: outfit.liked,
+                onDisliked: () => context
+                    .read<OutfitProvider>()
+                    .dismissSuggestion([for (final c in outfit.clothes) c.id]),
+              ),
+            ],
           ),
         ],
       ),
@@ -765,30 +789,34 @@ class _MyOutfitsTabState extends State<_MyOutfitsTab> {
     return Column(
       children: [
         if (groups.isNotEmpty)
-          SizedBox(
-            height: 52,
-            child: ListView.separated(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-              itemCount: groups.length + 1,
-              separatorBuilder: (_, _) => const SizedBox(width: 8),
-              itemBuilder: (context, i) {
-                if (i == 0) {
+          // Web'de emoji yazı tipi sonradan inince çipler yeniden ölçülsün
+          // (yoksa "🎓 Ok" gibi adlar kesik kalıyordu).
+          RebuildOnFontChange(
+            child: SizedBox(
+              height: 52,
+              child: ListView.separated(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+                itemCount: groups.length + 1,
+                separatorBuilder: (_, _) => const SizedBox(width: 8),
+                itemBuilder: (context, i) {
+                  if (i == 0) {
+                    return ChoiceChip(
+                      label: const Text('Tümü'),
+                      selected: selectedId == null,
+                      onSelected: (_) =>
+                          setState(() => _selectedGroupId = null),
+                    );
+                  }
+                  final group = groups[i - 1];
                   return ChoiceChip(
-                    label: const Text('Tümü'),
-                    selected: selectedId == null,
+                    label: Text(group.label),
+                    selected: selectedId == group.id,
                     onSelected: (_) =>
-                        setState(() => _selectedGroupId = null),
+                        setState(() => _selectedGroupId = group.id),
                   );
-                }
-                final group = groups[i - 1];
-                return ChoiceChip(
-                  label: Text(group.label),
-                  selected: selectedId == group.id,
-                  onSelected: (_) =>
-                      setState(() => _selectedGroupId = group.id),
-                );
-              },
+                },
+              ),
             ),
           ),
         Expanded(

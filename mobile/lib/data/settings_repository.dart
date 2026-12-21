@@ -1,4 +1,5 @@
 import 'package:dijital_dolap/data/api_client.dart';
+import 'package:dijital_dolap/models/preferences.dart';
 
 /// Gönüllü veri paylaşımı izninin durumu.
 class DataSharingStatus {
@@ -37,15 +38,26 @@ class SettingsRepository {
     return DataSharingStatus.fromJson(res as Map<String, dynamic>);
   }
 
-  /// Tesettür ayarı: açıksa öneriler her kombine bir şal ekler.
-  Future<bool> getTesettur() async {
-    final res = await _api.get('/settings/tesettur') as Map<String, dynamic>;
-    return res['enabled'] as bool? ?? false;
+  Future<UserPreferences> getPreferences() async {
+    final res = await _api.get('/settings/preferences');
+    return UserPreferences.fromJson(res as Map<String, dynamic>);
   }
 
-  Future<bool> setTesettur(bool enabled) async {
-    final res = await _api.put('/settings/tesettur', body: {'enabled': enabled})
-        as Map<String, dynamic>;
-    return res['enabled'] as bool? ?? false;
+  /// Tercihleri kaydeder. [completeOnboarding] tanıtım akışını kapatır
+  /// ("Şimdilik geç" de aynı şekilde kapatır).
+  Future<UserPreferences> savePreferences(
+    UserPreferences prefs, {
+    bool completeOnboarding = false,
+  }) async {
+    final res = await _api.put('/settings/preferences', body: {
+      ...prefs.toJson(),
+      'complete_onboarding': completeOnboarding,
+    });
+    return UserPreferences.fromJson(res as Map<String, dynamic>);
+  }
+
+  /// Hiçbir tercih değiştirmeden tanıtım akışını kapatır.
+  Future<void> skipOnboarding() async {
+    await _api.put('/settings/preferences', body: {'complete_onboarding': true});
   }
 }

@@ -23,7 +23,7 @@ const Map<String, ({String main, String label})> kSubtypes = {
   'tshirt': (main: 'ust', label: 'Tişört'),
   'uzunkollu': (main: 'ust', label: 'Uzun kollu tişört'),
   'polo': (main: 'ust', label: 'Polo'),
-  'atlet': (main: 'ust', label: 'Atlet'),
+  'atlet': (main: 'ust', label: 'Kolsuz bluz'), // anahtar eski kayıtlar için 'atlet' kalır
   'gomlek': (main: 'ust', label: 'Gömlek'),
   'bluz': (main: 'ust', label: 'Bluz'),
   'kazak': (main: 'ust', label: 'Kazak'),
@@ -61,8 +61,10 @@ const Map<String, ({String main, String label})> kSubtypes = {
   // Aksesuar
   'sapka': (main: 'aksesuar', label: 'Şapka'),
   'bere': (main: 'aksesuar', label: 'Bere'),
-  'sal': (main: 'aksesuar', label: 'Şal'),
+  // Atkı kışlık atkı; şal tesettür şalı/eşarbı (tesettür ayarında her
+  // kombine eklenir). Eski 'sal' kayıtları sunucuda 'atki'ya taşındı.
   'atki': (main: 'aksesuar', label: 'Atkı'),
+  'sal': (main: 'aksesuar', label: 'Şal'),
   'kemer': (main: 'aksesuar', label: 'Kemer'),
   'canta': (main: 'aksesuar', label: 'Çanta'),
   // İç giyim

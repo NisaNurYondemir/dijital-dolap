@@ -72,6 +72,14 @@ class StyleOutfit:
     is_favorite: bool = False
 
 
+@dataclass
+class StyleFeedback:
+    """Öneri kartındaki beğendim (liked=True) / beğenmedim (False)."""
+
+    clothing_ids: list[int] = field(default_factory=list)
+    liked: bool = True
+
+
 # ---- Profil ----------------------------------------------------------------
 
 @dataclass
@@ -99,10 +107,23 @@ class StyleProfile:
     contrast: Optional[float] = None      # 0 monokrom .. 1 yüksek kontrast
     signature_pair: Optional[dict] = None # {"top", "alt", "count"}
     summary: list[str] = field(default_factory=list)
+    liked_total: int = 0                  # beğendim denen kombin sayısı
+    disliked_total: int = 0
+
+    @property
+    def evidence(self) -> float:
+        """Profil için toplam kanıt: her giyim 1, her beğeni yarım sayılır."""
+        return self.wear_total + self.liked_total / 2
 
 
 MIN_WEAR_FOR_WEIGHTS = 3     # bundan az giyimde kisisellestirme kapali
 MIN_PAIRS_FOR_CONTRAST = 3   # kontrast tahmini icin en az birlikte-giyim ikilisi
+# Beğeni geri bildiriminin kategori/renk payına katkısı. Beğenilen kombin
+# orta puanlı bir giyim kadar sayılır; beğenilmeyen kombindeki parçalar
+# hafifçe düşer (asla sıfırın altına inmez). Kayıtta beyan edilen tarz bu
+# sinyallerle harmanlanır, silinmez (bkz. user_prefs.merge_style_weights).
+LIKE_WEIGHT = 1.0
+DISLIKE_WEIGHT = 0.4
 
 
 def build_style_profile(
@@ -110,6 +131,7 @@ def build_style_profile(
     wears: list[StyleWear],
     outfits: list[StyleOutfit],
     now: Optional[datetime] = None,
+    feedback: Optional[list[StyleFeedback]] = None,
 ) -> StyleProfile:
     now = now or datetime.now(timezone.utc)
     by_id = {i.id: i for i in items}
@@ -167,6 +189,25 @@ def build_style_profile(
                 bucket = hue_bucket(item.hue, item.saturation)
                 bucket_counts[bucket] = bucket_counts.get(bucket, 0) + weight
 
+    liked_total = disliked_total = 0
+    for fb in feedback or []:
+        chosen = [by_id[cid] for cid in fb.clothing_ids if cid in by_id]
+        if not chosen:
+            continue
+        if fb.liked:
+            liked_total += 1
+        else:
+            disliked_total += 1
+        delta = LIKE_WEIGHT if fb.liked else -DISLIKE_WEIGHT
+        for item in chosen:
+            wear_counts[item.category] = max(
+                0.0, wear_counts.get(item.category, 0) + delta
+            )
+            bucket = hue_bucket(item.hue, item.saturation)
+            bucket_counts[bucket] = max(0.0, bucket_counts.get(bucket, 0) + delta)
+    wear_counts = {k: v for k, v in wear_counts.items() if v > 0}
+    bucket_counts = {k: v for k, v in bucket_counts.items() if v > 0}
+
     total_cat_weight = sum(wear_counts.values())
     total_bucket_weight = sum(bucket_counts.values())
 
@@ -211,10 +252,16 @@ def build_style_profile(
         if count >= 2:
             signature_pair = {"top": top_cat, "alt": alt_cat, "count": count}
 
-    confidence = _confidence(wear_total)
+    evidence = wear_total + liked_total / 2
+    confidence = _confidence(evidence)
     summary = _summary(
-        wear_total, top_categories, hue_buckets, contrast, signature_pair
+        evidence, top_categories, hue_buckets, contrast, signature_pair
     )
+    if liked_total or disliked_total:
+        summary.append(
+            f"Kombin önerilerine verdiğin {liked_total + disliked_total} "
+            "beğeni/beğenmeme bu profili besliyor."
+        )
 
     return StyleProfile(
         wear_total=wear_total,
@@ -225,6 +272,8 @@ def build_style_profile(
         contrast=contrast,
         signature_pair=signature_pair,
         summary=summary,
+        liked_total=liked_total,
+        disliked_total=disliked_total,
     )
 
 
@@ -237,7 +286,7 @@ _ALT_CATEGORIES = {
 }
 
 
-def _confidence(wear_total: int) -> int:
+def _confidence(wear_total: float) -> int:
     if wear_total < MIN_WEAR_FOR_WEIGHTS:
         return 0
     if wear_total < 8:
@@ -248,7 +297,7 @@ def _confidence(wear_total: int) -> int:
 
 
 def _summary(
-    wear_total: int,
+    wear_total: float,
     top_categories: list[CategoryShare],
     hue_buckets: list[BucketShare],
     contrast: Optional[float],
@@ -304,7 +353,7 @@ class StyleWeights:
 
 def build_style_weights(profile: StyleProfile) -> Optional[StyleWeights]:
     """Profil yeterli degilse None doner (oneriler tarzsiz calisir)."""
-    if profile.wear_total < MIN_WEAR_FOR_WEIGHTS:
+    if profile.evidence < MIN_WEAR_FOR_WEIGHTS:
         return None
 
     category_weights = {

@@ -35,6 +35,27 @@ def test_subtypes_of_and_labels():
     assert taxonomy.label_of("ayakkabi") == "Ayakkabı"  # ana kategori önce
 
 
+def test_atlet_shown_as_kolsuz_bluz():
+    # Anahtar eski kayıtlar için "atlet"; görünen ad ve yeni yazım aynı alt türe bağlanır.
+    assert taxonomy.label_of("atlet") == "Kolsuz bluz"
+    assert taxonomy.subtype_key("Kolsuz bluz") == "atlet"
+    assert taxonomy.main_of("kolsuz bluz") == "ust"
+
+
+def test_atki_ve_sal_ayri_alt_turler():
+    # Atkı kışlık atkı, şal tesettür şalı/eşarbı; ikisi de aksesuar.
+    assert taxonomy.label_of("atki") == "Atkı"
+    assert taxonomy.label_of("sal") == "Şal"
+    assert taxonomy.main_of("atki") == taxonomy.main_of("sal") == "aksesuar"
+    # Eski birleşik etiket atkıya, eşarp şala bağlanır.
+    assert taxonomy.subtype_key("Şal/atkı") == "atki"
+    assert taxonomy.subtype_key("Eşarp") == "sal"
+    # CLIP karşılıkları ayrışır: şal başörtüsü, atkı kışlık atkı.
+    assert "hijab" in taxonomy.english_labels("sal")
+    assert "knitted winter scarf" in taxonomy.english_labels("atki")
+    assert not set(taxonomy.english_labels("sal")) & set(taxonomy.english_labels("atki"))
+
+
 def test_accessory_subtypes():
     assert {"sapka", "bere", "sal", "kemer", "canta"} <= taxonomy.ACCESSORY_SUBTYPES
     assert {"atki", "taki", "gozluk"} <= taxonomy.ACCESSORY_SUBTYPES

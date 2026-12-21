@@ -74,7 +74,7 @@ class _LaundryScreenState extends State<LaundryScreen> {
               style: TextStyle(fontSize: 13, color: AppColors.slate),
             ),
             const SizedBox(height: 12),
-            _RulesPanel(rules: laundry.rules),
+            LaundryRulesPanel(rules: laundry.rules),
           ],
         ),
       ),
@@ -271,8 +271,10 @@ class _DirtyTile extends StatelessWidget {
 
 // ── Otomatik kirli kuralları ─────────────────────────────────────────────────
 
-class _RulesPanel extends StatelessWidget {
-  const _RulesPanel({required this.rules});
+/// Kategori bazlı otomatik kirli kuralları (Çamaşır ekranı ve kayıt
+/// sonrası tanıtım akışı ortak kullanır). Her değişiklik hemen kaydedilir.
+class LaundryRulesPanel extends StatelessWidget {
+  const LaundryRulesPanel({super.key, required this.rules});
 
   final List<LaundryRule> rules;
 

@@ -28,8 +28,9 @@ from models.occasion import OccasionGroup
 from models.outfit import Outfit, WearHistory
 from models.user import User
 from laundry import rule_for
-from occasion_types import infer_occasion_type
+from occasion_types import OCCASION_TYPE_LABELS, infer_occasion_type
 from reservations import MONTHS_TR, build_reservations
+from user_prefs import prefs_of_user, schedule_for
 from week import occasion_type_of
 from schemas.clothing import ClothingOut
 from weekly_planner import (
@@ -293,6 +294,7 @@ def get_week(
 ):
     """Haftanın takvim olayları (ön doldurma için) ve varsa ayrılmış plan."""
     _check_start(start)
+    prefs = prefs_of_user(current_user)
     events = _week_events(db, current_user, start)
     outfits = _plan_outfits(db, current_user, [e.id for e in events])
     by_event = {o.reserved_event_id: o for o in outfits}
@@ -330,6 +332,17 @@ def get_week(
                     "occasion_group_id": e.occasion_group_id,
                     "occasion_type": None,
                     "event_id": e.id,
+                })
+        if not prefill:
+            # Takvimde bu güne olay yoksa haftalık programdan (kayıtta /
+            # Ayarlar'da girilen "Pazartesi okul" gibi) doldurulur.
+            for t in schedule_for(prefs, day.weekday()):
+                prefill.append({
+                    "title": OCCASION_TYPE_LABELS.get(t, t),
+                    "occasion_group_id": None,
+                    "occasion_type": t,
+                    "event_id": None,
+                    "from_schedule": True,
                 })
         days.append({
             "date": day.isoformat(),
@@ -434,7 +447,7 @@ def plan_week(
         wear_budget=_wear_budget(clothes, current_user),
         holds=holds,
         locked={s.key: s.item_ids for s in req.locked},
-        tesettur=bool(current_user.tesettur),
+        prefs=prefs_of_user(current_user),
     )
 
     used_ids: set[int] = set()

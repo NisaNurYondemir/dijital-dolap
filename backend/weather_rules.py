@@ -18,7 +18,9 @@ OPEN_SHOES = {"sandalet", "terlik", "loafer"}
 SNOW_SHOES = {"bot", "cizme"}
 WARM_OUTER = {"mont", "kaban"}
 WET_OUTER = {"mont", "kaban", "trenckot"}
-LAYER_ACCESSORIES = {"sal", "atki", "bere"}
+# Soğukta eklenen katmanlar. Şal (tesettür) burada değil: tesettür
+# ayarında her kombine zaten eklenir (bkz. suggestion.suggest_outfits).
+LAYER_ACCESSORIES = {"atki", "bere"}
 LIGHT_IN_COLD = {"tshirt", "tisort", "atlet", "polo", "top", "sort"}
 
 LIGHT_COLOR_MIN = 80          # bu açıklıktan (lightness) sonrası "açık renk"
@@ -85,16 +87,19 @@ def outer_pool(outer: list, weather) -> list:
     return pool
 
 
-def layer_accessories(accessories: list, weather) -> list:
-    """Soğuk/karda kombine eklenecek atkı/şal ve (karda) bere."""
+def layer_accessories(accessories: list, weather, hijab: bool = False) -> list:
+    """Soğuk/karda kombine eklenecek atkı ve (karda) bere.
+
+    Tesettürde bere önerilmez (şalın üstüne giyilmez).
+    """
     if not is_cold(weather):
         return []
     usable = without_rain_sensitive(accessories, weather)
     picks = []
-    scarf = next((a for a in usable if _name(a) in ("sal", "atki")), None)
+    scarf = next((a for a in usable if _name(a) == "atki"), None)
     if scarf is not None:
         picks.append(scarf)
-    if is_snowy(weather):
+    if is_snowy(weather) and not hijab:
         hat = next((a for a in usable if _name(a) == "bere"), None)
         if hat is not None:
             picks.append(hat)

@@ -15,6 +15,7 @@ def build_wardrobe_insights(
     never_worn: list[dict],
     top_worn: list[dict],
     occasion_usage: list[dict],
+    long_unworn_count: int = 0,
 ) -> list[str]:
     """Dolap durumu + giyim geçmişinden en fazla 4 ipucu cümlesi üretir."""
     lines: list[str] = []
@@ -33,6 +34,13 @@ def build_wardrobe_insights(
             lines.append(
                 f"En sevdiğin parça: {label} ({top['wear_count']} kez giyildi)."
             )
+
+    # 3 aydır giyilmeyenler (hiç giyilmeyen ama yeni eklenenler hariç)
+    if long_unworn_count:
+        lines.append(
+            f"{long_unworn_count} parçayı 3 aydır giymedin; "
+            "Elden çıkar bölümüne göz atabilirsin."
+        )
 
     # Hiç giyilmeyenler: kullanıcıya "terk edilmiş" hissi verir
     unused = [i for i in never_worn if not i.get("dirty_or_ironing")]

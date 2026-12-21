@@ -13,6 +13,7 @@ from datetime import datetime, timezone
 from typing import Optional
 
 from category_utils import normalize_category
+from feedback import feedback_shift, pair_feedback_value
 from color_engine import ItemProfile, evaluate_outfit
 from seasons import season_matches
 from occasion_rules import (
@@ -20,6 +21,7 @@ from occasion_rules import (
     item_occasion_fit, occasion_label, outfit_occasion_fit,
 )
 from style_profile import StyleWeights, hue_bucket, style_affinity
+from user_prefs import HIJAB_SCARF, NO_SCARF_REASON, OutfitPrefs, prefs_or_default
 import weather_rules
 from taxonomy import (
     ACCESSORY_SUBTYPES, FALLBACK_MAIN, SHOE_SUBTYPES, SUBTYPES, is_valid_main, main_of,
@@ -53,12 +55,6 @@ for _key in SUBTYPES:
 # giyilmez: altına gömlek benzeri bir üst eklenir, üstüne ikinci bir
 # ceket (blazer/ceket/hırka/yelek) eklenmez, terlikle önerilmez.
 SUIT = normalize_category("takim elbise")
-
-# Tesettür ayarı açıkken her kombine bir şal eklenir. Şal örtü olduğu için
-# mevsim ve etkinlik kurallarından muaftır (spor için de şal gerekir);
-# atkı ise eskisi gibi yalnızca soğukta katman olarak eklenir.
-SHAWL = "sal"
-NO_SHAWL_REASON = "Dolabına şal eklersen her kombine uyumlu bir şal önerilir"
 SUIT_SHIRTS = {
     "gomlek", "bluz", "polo", "tshirt", "tisort", "uzunkollu", "kazak",
     "body", "top",
@@ -133,6 +129,10 @@ class ItemHistory:
     occasion_rating_count: int = 0
     occasion_outfit_count: int = 0   # o amaçla kaydedilmiş kombinlerde geçme
 
+    # Öneri kartındaki beğendim/beğenmedim (parçanın yer aldığı kombinler)
+    like_count: int = 0
+    dislike_count: int = 0
+
     @property
     def rating_avg(self) -> Optional[float]:
         if not self.rating_count:
@@ -153,12 +153,20 @@ class PairHistory:
     count: int = 0
     rating_sum: float = 0.0
     rating_count: int = 0
+    like_count: int = 0
+    dislike_count: int = 0
 
     @property
     def rating_avg(self) -> Optional[float]:
         if not self.rating_count:
             return None
         return self.rating_sum / self.rating_count
+
+
+# Beğeni başına parça tercihine eklenen kayma (en fazla 3 beğeni sayılır).
+ITEM_FEEDBACK_STEP = 0.06
+# "Beğendim" denen kombinin aynısına eklenen skor.
+LIKED_BONUS = 0.06
 
 
 @dataclass
@@ -213,8 +221,11 @@ def _is_candidate(
     item,
     season: Optional[str],
     occasion_type: Optional[str] = None,
+    excluded: frozenset = frozenset(),
 ) -> bool:
     if not item.is_wearable:
+        return False
+    if normalize(item.category) in excluded:
         return False
     if occasion_type and is_blocked(item.category, occasion_type):
         return False
@@ -272,6 +283,10 @@ def _item_preference(
         base = min(0.5 + 0.05 * history.wear_count, 0.75)
     else:
         base = 0.5
+    if history.like_count or history.dislike_count:
+        base = max(0.0, min(1.0, base + feedback_shift(
+            history.like_count, history.dislike_count, ITEM_FEEDBACK_STEP,
+        )))
 
     if use_occasion:
         if history.occasion_rating_count:
@@ -296,6 +311,10 @@ def _pair_preference(
             pair = pair_history.get(key)
             if pair and pair.rating_count:
                 values.append(_rating_pref(pair.rating_avg))
+            if pair:
+                liked = pair_feedback_value(pair.like_count, pair.dislike_count)
+                if liked is not None:
+                    values.append(liked)
     if not values:
         return 0.5
     return sum(values) / len(values)
@@ -314,13 +333,20 @@ def _days_since(worn_at: Optional[datetime], now: datetime) -> Optional[float]:
 def _rotation_score(
     history: Optional[ItemHistory],
     now: datetime,
+    repeat_days: Optional[int] = None,
 ) -> float:
-    """Yeni/uzun süredir giyilmeyen parçalara küçük bir dolaşım bonusu."""
+    """Yeni/uzun süredir giyilmeyen parçalara küçük bir dolaşım bonusu.
+
+    repeat_days: kullanıcının "aynı parçayı kaç günde bir giyerim" beyanı.
+    Verilmişse puan, son giyimden geçen günün bu aralığa oranıdır.
+    """
     if history is None or history.last_worn is None:
         return 1.0
     days = _days_since(history.last_worn, now)
     if days is None:
         return 1.0
+    if repeat_days:
+        return min(1.0, days / repeat_days)
     if days < 3:
         return 0.0
     if days < 7:
@@ -345,6 +371,17 @@ def _pair_average_rating(
     if not values:
         return None
     return sum(values) / len(values)
+
+
+def _has_liked_pair(items: list, pair_history) -> bool:
+    if not pair_history:
+        return False
+    for i, first in enumerate(items):
+        for second in items[i + 1:]:
+            pair = pair_history.get(tuple(sorted((first.id, second.id))))
+            if pair and pair.like_count > pair.dislike_count:
+                return True
+    return False
 
 
 def _reasons(
@@ -405,6 +442,8 @@ def _reasons(
     pair_avg = _pair_average_rating(items, pair_history)
     if pair_avg is not None and pair_avg >= 4:
         reasons.append("Birlikte iyi puanladığın bir ikili")
+    elif _has_liked_pair(items, pair_history):
+        reasons.append("Beğendiğin kombinlere benziyor")
 
     rated = [h.rating_avg for h in histories if h.rating_count]
     if rated and sum(rated) / len(rated) >= 4:
@@ -439,11 +478,6 @@ def _reasons(
     return unique[:3]
 
 
-def without_shawls(items) -> list:
-    """Etkinlik uygunluğu hesabı için şalsız parça listesi (tesettür)."""
-    return [i for i in items if normalize(getattr(i, "category", "")) != SHAWL]
-
-
 def suggest_outfits(
     clothes,
     season: Optional[str] = None,
@@ -459,38 +493,61 @@ def suggest_outfits(
     weather: Optional[WeatherContext] = None,
     style: Optional[StyleWeights] = None,
     offset: int = 0,
-    tesettur: bool = False,
+    prefs: Optional[OutfitPrefs] = None,
+    disliked: Optional[set[frozenset[int]]] = None,
+    liked: Optional[set[frozenset[int]]] = None,
 ) -> list[Suggestion]:
+    """Kombin önerileri.
+
+    disliked: kullanıcının "beğenmedim" dediği kombinlerin parça id
+    kümeleri; aynısı bir daha önerilmez.
+    liked: "beğendim" denen kombinler; aynısı LIKED_BONUS kadar öne çıkar
+    (benzerleri ikili sinyaliyle zaten yükselir).
+
+    prefs: kullanıcı tercihleri (tesettür, etkinliğe göre istenmeyen
+    parçalar). None ise varsayılanlar (tesettür kapalı, okulda eşofman/tayt
+    yok) uygulanır.
+    """
     rng = rng or random.Random()
     now = now or datetime.now(timezone.utc)
     use_occasion = bool(occasion_name)
     history = history or None
+    prefs = prefs_or_default(prefs)
+    excluded = prefs.excluded_names(occasion_type)
 
     groups: dict[str, list] = {g: [] for g in CATEGORY_GROUPS}
-    layer_candidates: list = []     # soğukta eklenecek atkı/şal/bere
+    layer_candidates: list = []     # soğukta eklenecek atkı/bere
     tights: list = []               # soğukta etek/elbise altına külotlu çorap
-    shawls: list = []               # tesettür: her kombine eklenecek şallar
+    scarves: list = []              # tesettürde her kombine eklenen şal
     for item in clothes:
-        if tesettur and normalize(item.category) == SHAWL:
-            if item.is_wearable:
-                shawls.append(item)
+        name = normalize(item.category)
+        if prefs.hijab and name == HIJAB_SCARF:
+            # Şal tesettürde etkinlik kuralına takılmaz (spor dahil);
+            # yalnızca temiz olmalı. Mevsim filtresi uygulanmaz: kışın da
+            # yazın da şal takılır.
+            if item.is_wearable and not prefs.dislikes(item):
+                scarves.append(item)
             continue
-        if not _is_candidate(item, season, occasion_type):
+        if not _is_candidate(item, season, occasion_type, excluded):
+            continue
+        if prefs.dislikes(item):
+            # Sevmediği renk tonu/desen: kesin kural, hiç önerilmez.
             continue
         group = group_of_item(item)
         if group:
             groups[group].append(item)
-        elif normalize(item.category) in weather_rules.LAYER_ACCESSORIES:
+        elif name in weather_rules.LAYER_ACCESSORIES:
             layer_candidates.append(item)
-        elif normalize(item.category) == TIGHTS:
+        elif name == TIGHTS:
             tights.append(item)
+    scarves = weather_rules.without_rain_sensitive(scarves, weather)
 
     # Islak havada "yağmura dayanıksız" işaretli parçalar (alternatif varsa)
     # elenir; dış giyimde havaya uygun olanlar öne alınır.
     for group in ("ust", "alt", "elbise"):
         groups[group] = weather_rules.without_rain_sensitive(groups[group], weather)
     groups["dis"] = weather_rules.outer_pool(groups["dis"], weather)
-    layers = weather_rules.layer_accessories(layer_candidates, weather)
+    layers = weather_rules.layer_accessories(layer_candidates, weather, hijab=prefs.hijab)
 
     for items in groups.values():
         rng.shuffle(items)          # eşit skorlarda her seferinde farklı sonuç
@@ -546,12 +603,12 @@ def suggest_outfits(
                 outfit, shoe_pool, profile_cache, occasion_type, weather
             ))
 
-        shawl = None
-        if shawls:
-            # Etkinlik filtresi verilmez: şal her etkinlikte giyilir.
-            shawl = _best_addition(outfit, shawls, profile_cache, None, weather)
-            outfit.append(shawl)
         outfit.extend(layers)
+        if scarves:
+            # Tesettür: renk/desen uyumu en iyi şal (kesinlikle eklenir).
+            outfit.append(_best_addition(
+                outfit, scarves, profile_cache, None, weather
+            ))
         if (
             tights
             and weather_rules.is_cold(weather)
@@ -560,6 +617,13 @@ def suggest_outfits(
             outfit.append(_best_addition(
                 outfit, tights, profile_cache, occasion_type, weather
             ))
+
+        is_liked = False
+        if disliked or liked:
+            outfit_ids = frozenset(i.id for i in outfit)
+            if disliked and outfit_ids in disliked:
+                continue
+            is_liked = bool(liked and outfit_ids in liked)
 
         compat, color, pattern_score, pattern_reasons = evaluate_outfit(
             _profiles(outfit, profile_cache)
@@ -575,9 +639,7 @@ def suggest_outfits(
         if formality < 1.0:
             compat *= formality
             pattern_reasons = [FORMALITY_CLASH_REASON, *pattern_reasons]
-        occasion_fit = outfit_occasion_fit(
-            [i for i in outfit if i is not shawl], occasion_type
-        )
+        occasion_fit = outfit_occasion_fit(outfit, occasion_type)
         if occasion_fit <= 0:
             continue
         item_histories = [
@@ -614,7 +676,7 @@ def suggest_outfits(
                 score = compat
         else:
             rotation = (
-                sum(_rotation_score(h, now) for h in item_histories)
+                sum(_rotation_score(h, now, prefs.repeat_days) for h in item_histories)
                 / len(outfit)
                 if history
                 else 0.5
@@ -639,8 +701,26 @@ def suggest_outfits(
             # Yumuşak uyuşmazlıklar skoru düşürsün; sert olanlar zaten
             # aday listesinden çıkarıldı.
             score *= 0.75 + 0.25 * occasion_fit
+        if is_liked:
+            score += LIKED_BONUS
         score = min(score, 1.0)
 
+        reasons = _reasons(
+            outfit,
+            color,
+            history,
+            pair_history,
+            occasion_name,
+            now,
+            weather=weather,
+            style_aff=style_aff,
+            pattern_reasons=pattern_reasons,
+            occasion_type=occasion_type,
+        )
+        if is_liked:
+            reasons = ["Daha önce beğendiğin kombin", *reasons][:3]
+        if prefs.hijab and not scarves:
+            reasons = [NO_SCARF_REASON, *reasons][:3]
         suggestions.append(
             Suggestion(
                 items=outfit,
@@ -648,22 +728,9 @@ def suggest_outfits(
                 color_score=color,
                 pattern_score=pattern_score,
                 occasion_score=occasion_fit,
-                reasons=_reasons(
-                    outfit,
-                    color,
-                    history,
-                    pair_history,
-                    occasion_name,
-                    now,
-                    weather=weather,
-                    style_aff=style_aff,
-                    pattern_reasons=pattern_reasons,
-                    occasion_type=occasion_type,
-                ),
+                reasons=reasons,
             )
         )
-        if tesettur and not shawls:
-            suggestions[-1].reasons = [NO_SHAWL_REASON, *suggestions[-1].reasons][:3]
 
     suggestions.sort(key=lambda s: s.score, reverse=True)
     # offset: "Başka öneriler" sayfası. Çeşitlilik seçimi tüm pencere

@@ -80,7 +80,7 @@ def test_non_formal_event_message():
     plans = build_week_plan(
         [_event("Sınav", "sinav", 1)], _formal_wardrobe(), NOW
     )
-    assert plans[0].message == "Sınav 1 gün sonra."
+    assert plans[0].message == "Sınav yarın."
 
 
 def test_formal_plan_skips_sweatpants_and_uses_engine():

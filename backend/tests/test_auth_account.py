@@ -20,7 +20,8 @@ import email_codes
 import mailer
 from database import Base
 from models import calendar_event, clothing, occasion, outfit  # noqa: F401 (mapper)
-from models.user import EmailCode, User
+import refresh_tokens
+from models.user import EmailCode, RefreshToken, User
 from routers import auth_router as ar
 
 
@@ -32,7 +33,7 @@ def env(monkeypatch, tmp_path):
         "sqlite://", connect_args={"check_same_thread": False},
         poolclass=StaticPool,
     )
-    Base.metadata.create_all(engine, tables=[User.__table__, EmailCode.__table__])
+    Base.metadata.create_all(engine, tables=[User.__table__, EmailCode.__table__, RefreshToken.__table__])
     Session = sessionmaker(bind=engine, autoflush=False, autocommit=False)
 
     def _db():
@@ -231,14 +232,193 @@ def test_mailer_without_smtp_prints_message(monkeypatch, capsys):
     assert "123456" in capsys.readouterr().out
 
 
-def test_token_has_no_expiry_by_default(monkeypatch):
+def test_access_token_always_expires(monkeypatch):
     from jose import jwt
     monkeypatch.setattr(auth, "SECRET_KEY", "test-secret")
-    monkeypatch.setattr(auth, "EXPIRE_MIN", 0)
-    claims = jwt.decode(auth.create_access_token({"sub": "1"}), "test-secret",
-                        algorithms=["HS256"])
-    assert "exp" not in claims
     monkeypatch.setattr(auth, "EXPIRE_MIN", 60)
     claims = jwt.decode(auth.create_access_token({"sub": "1"}), "test-secret",
                         algorithms=["HS256"])
-    assert "exp" in claims
+    assert claims["exp"] - claims["iat"] == 3600
+    assert claims["typ"] == "access"
+
+
+# ---------- Süreli oturum: erişim + yenileme anahtarı ----------
+
+def _bearer(tokens):
+    return {"Authorization": f"Bearer {tokens['access_token']}"}
+
+
+def _session(c):
+    _register(c)
+    r = c.post("/auth/verify-email", json={
+        "email": "ayse@ornek.com", "code": _last_code(c, "verify"),
+    })
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+def test_login_returns_access_and_refresh_token(env):
+    _session(env)
+    r = _login(env)
+    assert r.status_code == 200
+    body = r.json()
+    assert body["refresh_token"] and body["access_token"]
+    assert body["expires_in"] == auth.EXPIRE_MIN * 60
+    # Yenileme anahtarı veritabanında açık metin olarak tutulmaz.
+    db = env.Session()
+    hashes = [t.token_hash for t in db.query(RefreshToken).all()]
+    db.close()
+    assert body["refresh_token"] not in hashes
+    assert refresh_tokens.hash_token(body["refresh_token"]) in hashes
+
+
+def test_expired_access_token_is_rejected(env, monkeypatch):
+    tokens = _session(env)
+    monkeypatch.setattr(auth, "EXPIRE_MIN", -1)  # anında süresi dolmuş
+    expired = auth.create_access_token({"sub": "1", "ver": 1})
+    r = env.get("/auth/me", headers={"Authorization": f"Bearer {expired}"})
+    assert r.status_code == 401
+    assert env.get("/auth/me", headers=_bearer(tokens)).status_code == 200
+
+
+def test_legacy_token_without_expiry_is_rejected(env):
+    from jose import jwt
+    _session(env)
+    legacy = jwt.encode({"sub": "1"}, "test-secret", algorithm="HS256")
+    r = env.get("/auth/me", headers={"Authorization": f"Bearer {legacy}"})
+    assert r.status_code == 401
+
+
+def test_refresh_rotates_and_keeps_user_logged_in(env):
+    first = _session(env)
+    r = env.post("/auth/refresh", json={"refresh_token": first["refresh_token"]})
+    assert r.status_code == 200, r.text
+    second = r.json()
+    assert second["refresh_token"] != first["refresh_token"]
+    assert env.get("/auth/me", headers=_bearer(second)).json()["username"] == "ayse"
+    # Yeni anahtar da yenilenebilir.
+    r = env.post("/auth/refresh", json={"refresh_token": second["refresh_token"]})
+    assert r.status_code == 200
+
+
+def test_unknown_refresh_token_is_rejected(env):
+    _session(env)
+    r = env.post("/auth/refresh", json={"refresh_token": "uydurma"})
+    assert r.status_code == 401
+    assert "giriş" in r.json()["detail"]
+
+
+def test_expired_refresh_token_is_rejected(env):
+    tokens = _session(env)
+    from datetime import datetime, timedelta, timezone
+    db = env.Session()
+    row = db.query(RefreshToken).first()
+    row.expires_at = datetime.now(timezone.utc) - timedelta(minutes=1)
+    db.commit()
+    db.close()
+    r = env.post("/auth/refresh", json={"refresh_token": tokens["refresh_token"]})
+    assert r.status_code == 401
+
+
+def test_reused_refresh_token_within_grace_is_tolerated(env):
+    # Ağ koptu, uygulama cevabı alamadı ve aynı anahtarı yeniden gönderdi.
+    first = _session(env)
+    assert env.post("/auth/refresh", json={"refresh_token": first["refresh_token"]}).status_code == 200
+    r = env.post("/auth/refresh", json={"refresh_token": first["refresh_token"]})
+    assert r.status_code == 200
+    assert env.get("/auth/me", headers=_bearer(r.json())).status_code == 200
+
+
+def test_reused_old_refresh_token_logs_out_everywhere(env):
+    from datetime import datetime, timedelta, timezone
+    first = _session(env)
+    second = env.post("/auth/refresh", json={"refresh_token": first["refresh_token"]}).json()
+    db = env.Session()
+    row = db.query(RefreshToken).filter(
+        RefreshToken.token_hash == refresh_tokens.hash_token(first["refresh_token"])).one()
+    row.rotated_at = datetime.now(timezone.utc) - timedelta(
+        seconds=refresh_tokens.ROTATION_GRACE_SECONDS + 5)
+    db.commit()
+    db.close()
+    # Çalınmış eski anahtar kullanılmaya çalışılıyor.
+    r = env.post("/auth/refresh", json={"refresh_token": first["refresh_token"]})
+    assert r.status_code == 401
+    # Güvenlik için gerçek kullanıcının oturumu da kapanır.
+    assert env.post("/auth/refresh", json={"refresh_token": second["refresh_token"]}).status_code == 401
+    assert env.get("/auth/me", headers=_bearer(second)).status_code == 401
+
+
+def test_logout_revokes_only_this_device(env):
+    phone = _session(env)
+    tablet = _login(env).json()
+    r = env.post("/auth/logout", json={"refresh_token": phone["refresh_token"]})
+    assert r.status_code == 200
+    assert env.post("/auth/refresh", json={"refresh_token": phone["refresh_token"]}).status_code == 401
+    assert env.post("/auth/refresh", json={"refresh_token": tablet["refresh_token"]}).status_code == 200
+    # Bilinmeyen anahtarla çıkış da sessizce başarılı.
+    assert env.post("/auth/logout", json={"refresh_token": "yok"}).status_code == 200
+
+
+def test_logout_all_devices(env):
+    phone = _session(env)
+    tablet = _login(env).json()
+    assert env.post("/auth/logout-all").status_code == 401  # giriş gerekir
+    r = env.post("/auth/logout-all", headers=_bearer(phone))
+    assert r.status_code == 200
+    for t in (phone, tablet):
+        # Erişim anahtarları süreleri dolmadan da geçersiz olur.
+        assert env.get("/auth/me", headers=_bearer(t)).status_code == 401
+        assert env.post("/auth/refresh", json={"refresh_token": t["refresh_token"]}).status_code == 401
+    # Yeniden giriş normal çalışır.
+    again = _login(env).json()
+    assert env.get("/auth/me", headers=_bearer(again)).status_code == 200
+
+
+def test_change_password_logs_out_other_devices(env):
+    phone = _session(env)
+    tablet = _login(env).json()
+    r = env.post("/auth/change-password", headers=_bearer(phone), json={
+        "current_password": "sifre123", "new_password": "yeniSifre1",
+    })
+    assert r.status_code == 200, r.text
+    fresh = r.json()
+    # Bu cihaz yeni anahtarlarla oturumda kalır.
+    assert env.get("/auth/me", headers=_bearer(fresh)).status_code == 200
+    assert env.post("/auth/refresh", json={"refresh_token": fresh["refresh_token"]}).status_code == 200
+    # Diğer cihaz düşer.
+    assert env.get("/auth/me", headers=_bearer(tablet)).status_code == 401
+    assert env.post("/auth/refresh", json={"refresh_token": tablet["refresh_token"]}).status_code == 401
+
+
+def test_reset_password_logs_out_everywhere(env):
+    tokens = _session(env)
+    env.post("/auth/forgot-password", json={"email": "ayse@ornek.com"})
+    r = env.post("/auth/reset-password", json={
+        "email": "ayse@ornek.com", "code": _last_code(env, "reset"),
+        "new_password": "yeniSifre1",
+    })
+    assert r.status_code == 200
+    assert env.get("/auth/me", headers=_bearer(tokens)).status_code == 401
+    assert env.post("/auth/refresh", json={"refresh_token": tokens["refresh_token"]}).status_code == 401
+
+
+def test_verify_email_does_not_open_session_for_verified_account(env):
+    # Önceden doğrulanmış hesaba kod sorulmadan oturum açılabiliyordu.
+    _session(env)
+    r = env.post("/auth/verify-email", json={"email": "ayse@ornek.com", "code": "000000"})
+    assert r.status_code == 400
+    assert "access_token" not in r.json()
+
+
+def test_old_refresh_rows_are_cleaned_up(env):
+    from datetime import datetime, timedelta, timezone
+    _session(env)
+    db = env.Session()
+    row = db.query(RefreshToken).first()
+    row.expires_at = datetime.now(timezone.utc) - timedelta(days=1)
+    db.commit()
+    db.close()
+    _login(env)  # yeni oturum açılırken eskiler temizlenir
+    db = env.Session()
+    assert db.query(RefreshToken).count() == 1
+    db.close()
