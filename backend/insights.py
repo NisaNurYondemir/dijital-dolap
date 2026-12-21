@@ -5,6 +5,8 @@ Türkçe kısa içgörü cümleleri üretir.
 """
 from typing import Optional
 
+from taxonomy import label_of
+
 
 def build_wardrobe_insights(
     items: int,
@@ -30,7 +32,7 @@ def build_wardrobe_insights(
     else:
         top = top_worn[0] if top_worn else None
         if top and top.get("wear_count", 0) > 0:
-            label = top.get("category", "")
+            label = label_of(top.get("category", "") or "")
             lines.append(
                 f"En sevdiğin parça: {label} ({top['wear_count']} kez giyildi)."
             )
