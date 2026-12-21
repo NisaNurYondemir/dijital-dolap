@@ -76,6 +76,8 @@ class OutfitOut(BaseModel):
     created_at: datetime
     name: Optional[str] = None
     description: Optional[str] = None
+    # Kombinin parçalar bir aradayken çekilmiş fotoğrafı
+    photo_path: Optional[str] = None
     clothes: list[ClothingOut]
     groups: list[OccasionGroupOut] = []
     score: Optional[float] = None

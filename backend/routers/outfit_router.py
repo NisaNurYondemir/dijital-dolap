@@ -3,7 +3,7 @@ from datetime import date, datetime, timedelta, timezone
 from itertools import combinations
 from typing import Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
 from sqlalchemy.orm import Session, selectinload
 
 from auth import get_db, get_current_user
@@ -12,6 +12,7 @@ from models.occasion import OccasionGroup
 from models.outfit import Outfit, WearHistory
 from models.user import User
 from outfit_scoring import score_outfit
+from photo_store import remove_photo, save_photo
 from schemas.clothing import ClothingOut, Season
 from models.calendar_event import CalendarEvent
 from outfit_improve import improve_outfit
@@ -939,8 +940,42 @@ def delete_outfit(
     current_user: User = Depends(get_current_user),
 ):
     outfit = get_owned_outfit(outfit_id, db, current_user)
+    photo = outfit.photo_path
     db.delete(outfit)
     db.commit()
+    remove_photo(photo)
+
+
+@router.post("/{outfit_id}/photo", response_model=OutfitOut)
+async def upload_outfit_photo(
+    outfit_id: int,
+    file: UploadFile = File(...),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Kombinin parçalar bir aradayken çekilmiş fotoğrafını ekler (ör. boydan
+    fotoğraftan parça eklerken kullanılan fotoğraf). Eskisinin yerine geçer."""
+    outfit = get_owned_outfit(outfit_id, db, current_user)
+    path = save_photo(current_user.id, await file.read())
+    old = outfit.photo_path
+    outfit.photo_path = path
+    db.commit()
+    remove_photo(old)
+    return _outfit_out(get_owned_outfit(outfit.id, db, current_user))
+
+
+@router.delete("/{outfit_id}/photo", response_model=OutfitOut)
+def delete_outfit_photo(
+    outfit_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    outfit = get_owned_outfit(outfit_id, db, current_user)
+    old = outfit.photo_path
+    outfit.photo_path = None
+    db.commit()
+    remove_photo(old)
+    return _outfit_out(get_owned_outfit(outfit.id, db, current_user))
 
 
 @router.get("/{outfit_id}/score")

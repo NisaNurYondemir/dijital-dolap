@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:dijital_dolap/data/api_client.dart';
 import 'package:dijital_dolap/data/app_refresh.dart';
 import 'package:dijital_dolap/widgets/reservation_guard.dart';
 import 'package:provider/provider.dart';
@@ -829,6 +830,7 @@ class _SavedOutfitCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
     final p = context.read<OutfitProvider>();
+    final photoUrl = outfit.photoUrlFor(ApiClient.baseUrl);
 
     return InkWell(
       borderRadius: BorderRadius.circular(18),
@@ -853,9 +855,26 @@ class _SavedOutfitCard extends StatelessWidget {
             height: 100,
             child: ListView.separated(
               scrollDirection: Axis.horizontal,
-              itemCount: outfit.clothes.length,
+              itemCount: outfit.clothes.length + (photoUrl != null ? 1 : 0),
               separatorBuilder: (_, _) => const SizedBox(width: 8),
-              itemBuilder: (_, i) => ClothingThumb(item: outfit.clothes[i]),
+              // Varsa önce kombinin bir arada (giyilmiş) fotoğrafı gelir.
+              itemBuilder: (_, i) => photoUrl != null
+                  ? (i == 0
+                      ? ClipRRect(
+                          borderRadius: BorderRadius.circular(12),
+                          child: Image.network(
+                            photoUrl,
+                            width: 76,
+                            height: 100,
+                            fit: BoxFit.cover,
+                            errorBuilder: (_, _, _) => Container(
+                              width: 76,
+                              color: AppColors.line,
+                            ),
+                          ),
+                        )
+                      : ClothingThumb(item: outfit.clothes[i - 1]))
+                  : ClothingThumb(item: outfit.clothes[i]),
             ),
           ),
           const SizedBox(height: 10),

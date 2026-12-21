@@ -134,6 +134,18 @@ class OutfitRepository {
     await _api.delete('/outfits/$id');
   }
 
+  /// Kombinin parçalar bir aradayken çekilmiş fotoğrafını yükler.
+  Future<Outfit> uploadPhoto(int id, List<int> bytes, String filename) async {
+    final res =
+        await _api.uploadFile('/outfits/$id/photo', 'file', bytes, filename);
+    return Outfit.fromJson(res as Map<String, dynamic>);
+  }
+
+  Future<Outfit> deletePhoto(int id) async {
+    final res = await _api.delete('/outfits/$id/photo');
+    return Outfit.fromJson(res as Map<String, dynamic>);
+  }
+
   /// Kombini bir etkinlik için ayırır; eventId null ise ayırmayı kaldırır.
   Future<Outfit> setReservation(int id, int? eventId) async {
     final res = await _api.patch('/outfits/$id', {'reserved_event_id': eventId});

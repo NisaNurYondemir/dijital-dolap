@@ -227,6 +227,26 @@ class OutfitProvider extends ChangeNotifier {
     }
   }
 
+  /// Kombin fotoğrafını yükler; [bytes] boşsa fotoğrafı kaldırır.
+  /// Başarısızsa null döner, hata [error] içindedir.
+  Future<Outfit?> setPhoto(Outfit outfit, List<int> bytes, String filename) async {
+    if (outfit.id == null) return null;
+    try {
+      final updated = bytes.isEmpty
+          ? await _repo.deletePhoto(outfit.id!)
+          : await _repo.uploadPhoto(outfit.id!, bytes, filename);
+      final i = _outfits.indexWhere((o) => o.id == outfit.id);
+      if (i != -1) _outfits[i] = updated;
+      _mutationError = null;
+      notifyListeners();
+      return updated;
+    } catch (e) {
+      _mutationError = e.toString();
+      notifyListeners();
+      return null;
+    }
+  }
+
   /// Kombini etkinlik için ayırır (eventId null: ayırmayı kaldırır).
   Future<Outfit?> setReservation(Outfit outfit, int? eventId) async {
     if (outfit.id == null) return null;
