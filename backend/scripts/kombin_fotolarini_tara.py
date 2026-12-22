@@ -73,6 +73,20 @@ def photo_kind(relative: Path) -> str:
     return SINGLE if relative.parts and relative.parts[0].lower() == SINGLE else "kombin"
 
 
+def app_view(photo_bytes: bytes) -> tuple[bytes, bytes]:  # pragma: no cover
+    """Tek parça fotoğrafını uygulamanın gördüğü hâle getirir.
+
+    Uygulama ("kıyafet ekle") önce arka planı siler, sonra beyaz zemine
+    oturtup sınıflandırır. Tarama ve eğitim de aynısını yapmalı; yoksa model
+    parçayı değil zemini (ör. aynı örtüde çekilen şallar) öğrenir.
+    Dönen: (arka planı şeffaf PNG, beyaz zeminli JPEG)
+    """
+    from image_processing import remove_background
+
+    cleaned = remove_background(photo_bytes)
+    return cleaned, _flatten_on_white(cleaned)
+
+
 def choices_for(kind: str) -> list[str]:
     """Bölge türü için incelemede sunulan alt türler (+ yanlış bölge)."""
     from outfit_segmentation import PART_RULES
@@ -108,8 +122,8 @@ def scan(folder: Path, out: Path) -> list[dict]:  # pragma: no cover - model ger
         try:
             if photo_kind(relative) == SINGLE:
                 # (bölge, görsel baytları, CLIP'e verilecek baytlar, uzantı)
-                data = photo.read_bytes()
-                pieces = [(SINGLE, data, data, photo.suffix.lower())]
+                cleaned, flat = app_view(photo.read_bytes())
+                pieces = [(SINGLE, cleaned, flat, ".png")]
             else:
                 pieces = [
                     (p.kind, p.png_bytes, _flatten_on_white(p.png_bytes), ".png")

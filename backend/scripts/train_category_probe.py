@@ -17,6 +17,9 @@ olarak çok benzeyen fotoğraflar tek grup sayılır.
 --olc: kaydetmeden önce fotoğraf bazlı 5 katlı çapraz doğrulamayla
 zero-shot ile birleşik yöntemi karşılaştırır.
 
+Tek parça fotoğraflarının (JPEG) arka planı uygulamadaki gibi silinir ve
+beyaz zemine oturtulur; kombinden kesilen PNG parçalar zaten zeminsizdir.
+
 "Yanlış bölge" ve "Birden fazla parça" işaretli satırlar eğitime girmez.
 """
 import argparse
@@ -87,7 +90,14 @@ def main(argv=None):  # pragma: no cover - model gerekir
     from sklearn.linear_model import LogisticRegression
 
     import clip_category as cc
-    from scripts.kombin_fotolarini_tara import _flatten_on_white
+    from scripts.kombin_fotolarini_tara import _flatten_on_white, app_view
+
+    def prepared(path: Path) -> bytes:
+        """PNG parça zaten şeffaf zeminli; fotoğrafın arka planı silinir."""
+        data = path.read_bytes()
+        if path.suffix.lower() == ".png":
+            return _flatten_on_white(data)
+        return app_view(data)[1]
 
     with open(args.tarama / "sonuclar.csv", newline="", encoding="utf-8") as f:
         image_of = {r["parca_id"]: r["gorsel"] for r in csv.DictReader(f)}
@@ -105,9 +115,7 @@ def main(argv=None):  # pragma: no cover - model gerekir
             zero_shot.append(logits.softmax(dim=-1)[0].cpu().numpy())
 
     for r in rows:
-        path = args.tarama / image_of[r["parca_id"]]
-        data = path.read_bytes()
-        add(_flatten_on_white(data) if path.suffix.lower() == ".png" else data)
+        add(prepared(args.tarama / image_of[r["parca_id"]]))
     labels = [r["dogru"] for r in rows]
     groups = [r["foto"] for r in rows]
 
@@ -115,7 +123,7 @@ def main(argv=None):  # pragma: no cover - model gerekir
         extra = labeled_images(folder, cc.CATEGORIES)
         start = len(feats)
         for path, label in extra:
-            add(path.read_bytes())
+            add(prepared(path))
             labels.append(label)
         groups += same_item_groups(np.array(feats[start:]), f"ek{n}_")
         print(f"{folder}: {len(extra)} ek fotoğraf", file=sys.stderr)
