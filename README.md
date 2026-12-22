@@ -183,6 +183,21 @@ flutter build apk --release --dart-define=API_BASE_URL=http://192.168.1.20:8000 
 derlemek gerekmez: giriş ekranındaki **Sunucu** düğmesinden yeni adres girilebilir.
 Windows Güvenlik Duvarı 8000 numaralı porta gelen bağlantıyı sorarsa izin verin.
 
+#### Her ağdan erişim (Tailscale Funnel)
+
+Bilgisayar açıkken sunucuya her ağdan, sabit bir `https://` adresiyle ulaşılabilir.
+Uygulamayı kullananların Tailscale kurması gerekmez.
+
+1. `backend/.env` içinde `PUBLIC_SERVER=true` yapın ve güçlü bir `SECRET_KEY` kullanın.
+   `/docs` ve `/db-test` kapanır, zayıf anahtarla sunucu başlamaz.
+2. Sunucuyu başlatın, sonra tüneli açın: `tailscale funnel --bg 8000`
+   (kapatmak için `tailscale funnel reset`).
+3. APK'yı bu adresle derleyin; `allowHttp` gerekmez:
+   `flutter build apk --release --dart-define=API_BASE_URL=https://<bilgisayar>.<tailnet>.ts.net`
+
+Fotoğraflar yalnızca sunucunun giriş yapmış kullanıcıya verdiği süreli, imzalı
+bağlantılarla açılır (`backend/photo_links.py`).
+
 ## API
 
 | Router | Açıklama |

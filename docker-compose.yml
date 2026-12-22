@@ -8,7 +8,7 @@ services:
       POSTGRES_PASSWORD: dolap123
       POSTGRES_DB: dolap
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"   # yalnızca bu bilgisayardan
     volumes:
       - pgdata:/var/lib/postgresql/data
 
