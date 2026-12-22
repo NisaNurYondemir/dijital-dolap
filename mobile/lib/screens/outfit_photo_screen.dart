@@ -484,7 +484,7 @@ class _OutfitPhotoScreenState extends State<OutfitPhotoScreen> {
             title: const Text('Bu kombini bugün giydim'),
             subtitle: Text(_wornToday
                 ? 'Bugünün giyim geçmişine eklenecek'
-                : 'Sadece dolaba eklenir, giyim geçmişine yazılmaz'),
+                : 'Açarsan bugünün giyim geçmişine eklenir'),
             secondary: const Icon(Icons.today_outlined),
           ),
           if (_saveAsOutfit && groups.isNotEmpty)
