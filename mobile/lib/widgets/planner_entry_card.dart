@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'package:dijital_dolap/models/weekly_plan.dart';
 import 'package:dijital_dolap/screens/weekly_planner_screen.dart';
+import 'package:dijital_dolap/theme/app_palette.dart';
 import 'package:dijital_dolap/theme/app_theme.dart';
 import 'package:dijital_dolap/widgets/sparkle.dart';
 
@@ -20,7 +21,7 @@ const _months = [
   'Aralık',
 ];
 
-/// "Bu hafta ne giysem?" giriş kartı. Planlı bir hafta varsa altın
+/// "Bu hafta ne giysem?" giriş kartı. Planlı bir hafta varsa
 /// parıltıyla "haftan hazır" der.
 class PlannerEntryCard extends StatelessWidget {
   const PlannerEntryCard({
@@ -42,6 +43,7 @@ class PlannerEntryCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final week = planned.upcoming;
     final ready = week != null;
+    final onCard = ready ? context.colors.onPlan : Colors.white;
     final title = ready ? 'Haftan mükemmel planlandı' : 'Bu hafta ne giysem?';
     final subtitle = ready
         ? '${_range(week)} için kombinlerin ayrıldı ✨'
@@ -58,12 +60,12 @@ class PlannerEntryCard extends StatelessWidget {
           padding: EdgeInsets.all(compact ? 12 : 16),
           decoration: BoxDecoration(
             gradient: ready
-                ? SparkleColors.gradient
-                : AppColors.weatherGradient,
+                ? context.colors.planGradient
+                : context.colors.heroGradient,
             borderRadius: BorderRadius.circular(18),
             boxShadow: [
               BoxShadow(
-                color: ready ? SparkleColors.glow : AppColors.shadow,
+                color: ready ? context.colors.planGlow : context.colors.shadow,
                 blurRadius: 12,
                 offset: const Offset(0, 4),
               ),
@@ -73,7 +75,7 @@ class PlannerEntryCard extends StatelessWidget {
             children: [
               Icon(
                 ready ? Icons.auto_awesome : Icons.calendar_view_week,
-                color: ready ? AppColors.ink : Colors.white,
+                color: onCard,
                 size: compact ? 24 : 30,
               ),
               const SizedBox(width: 12),
@@ -84,9 +86,10 @@ class PlannerEntryCard extends StatelessWidget {
                     Text(
                       title,
                       style: TextStyle(
-                        fontWeight: FontWeight.w900,
-                        fontSize: compact ? 14 : 16,
-                        color: ready ? AppColors.ink : Colors.white,
+                        fontFamily: AppFonts.heading,
+                        fontWeight: FontWeight.w700,
+                        fontSize: compact ? 16 : 18,
+                        color: onCard,
                       ),
                     ),
                     const SizedBox(height: 2),
@@ -95,18 +98,13 @@ class PlannerEntryCard extends StatelessWidget {
                       style: TextStyle(
                         fontSize: 12.5,
                         height: 1.3,
-                        color: ready
-                            ? AppColors.ink
-                            : Colors.white.withValues(alpha: 0.9),
+                        color: onCard,
                       ),
                     ),
                   ],
                 ),
               ),
-              Icon(
-                Icons.chevron_right,
-                color: ready ? AppColors.ink : Colors.white,
-              ),
+              Icon(Icons.chevron_right, color: onCard),
             ],
           ),
         ),

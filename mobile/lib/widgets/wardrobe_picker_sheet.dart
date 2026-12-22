@@ -3,7 +3,7 @@ import 'package:provider/provider.dart';
 import 'package:dijital_dolap/models/clothing_categories.dart';
 import 'package:dijital_dolap/models/clothing_item.dart';
 import 'package:dijital_dolap/providers/clothing_provider.dart';
-import 'package:dijital_dolap/theme/app_theme.dart';
+import 'package:dijital_dolap/theme/app_palette.dart';
 import 'package:dijital_dolap/widgets/category_filter.dart';
 import 'package:dijital_dolap/widgets/clothing_thumb.dart';
 
@@ -26,7 +26,7 @@ Future<List<ClothingItem>?> showWardrobePickerSheet(
   return showModalBottomSheet<List<ClothingItem>>(
     context: context,
     isScrollControlled: true,
-    backgroundColor: Colors.white,
+    backgroundColor: context.colors.card,
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
     ),
@@ -66,7 +66,7 @@ class _WardrobePickerState extends State<WardrobePicker> {
             width: 40,
             height: 4,
             decoration: BoxDecoration(
-              color: AppColors.line,
+              color: context.colors.line,
               borderRadius: BorderRadius.circular(2),
             ),
           ),
@@ -76,10 +76,10 @@ class _WardrobePickerState extends State<WardrobePicker> {
               children: [
                 Expanded(
                   child: Text(widget.title,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 18,
                         fontWeight: FontWeight.w800,
-                        color: AppColors.ink,
+                        color: context.colors.ink,
                       )),
                 ),
                 FilledButton(
@@ -91,7 +91,7 @@ class _WardrobePickerState extends State<WardrobePicker> {
                               if (_selected.contains(c.id)) c,
                           ]),
                   style: FilledButton.styleFrom(
-                    backgroundColor: AppColors.ink,
+                    backgroundColor: context.colors.primary,
                   ),
                   child: Text(_selected.isEmpty
                       ? 'Ekle'
@@ -109,12 +109,12 @@ class _WardrobePickerState extends State<WardrobePicker> {
           const SizedBox(height: 8),
           Expanded(
             child: visible.isEmpty
-                ? const Center(
+                ? Center(
                     child: Padding(
                       padding: EdgeInsets.all(24),
                       child: Text(
                         'Eklenebilecek parça yok.',
-                        style: TextStyle(color: AppColors.slate),
+                        style: TextStyle(color: context.colors.slate),
                       ),
                     ),
                   )
@@ -156,14 +156,14 @@ class _WardrobePickerState extends State<WardrobePicker> {
                                         borderRadius:
                                             BorderRadius.circular(12),
                                         border: Border.all(
-                                          color: AppColors.thread,
+                                          color: context.colors.accent,
                                           width: 3,
                                         ),
                                       ),
                                       alignment: Alignment.topRight,
                                       padding: const EdgeInsets.all(4),
-                                      child: const Icon(Icons.check_circle,
-                                          color: AppColors.thread),
+                                      child: Icon(Icons.check_circle,
+                                          color: context.colors.accent),
                                     ),
                                 ],
                               ),
@@ -173,9 +173,9 @@ class _WardrobePickerState extends State<WardrobePicker> {
                               categoryLabel(item.category),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 12,
-                                color: AppColors.ink,
+                                color: context.colors.ink,
                               ),
                             ),
                           ],

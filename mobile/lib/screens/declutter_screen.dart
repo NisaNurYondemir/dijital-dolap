@@ -3,7 +3,7 @@ import 'package:dijital_dolap/data/api_client.dart';
 import 'package:dijital_dolap/data/insights_repository.dart';
 import 'package:dijital_dolap/models/clothing_categories.dart';
 import 'package:dijital_dolap/models/declutter.dart';
-import 'package:dijital_dolap/theme/app_theme.dart';
+import 'package:dijital_dolap/theme/app_palette.dart';
 import 'package:dijital_dolap/utils/error_text.dart';
 import 'package:dijital_dolap/widgets/item_outfits_sheet.dart';
 
@@ -67,12 +67,12 @@ class _DeclutterScreenState extends State<DeclutterScreen> {
       });
       final text = switch (action) {
         'tut' => 'Tamam, ${data.snoozeDays} gün bu parçayı önermeyeceğim.',
-        'bagis' => 'Teşekkürler! Parça dolabından çıkarıldı; bağış sayacına eklendi.',
+        'bagis' =>
+          'Teşekkürler! Parça dolabından çıkarıldı; bağış sayacına eklendi.',
         'satis' => 'Parça dolabından çıkarıldı; ikinci el sayacına eklendi.',
         _ => 'Parça dolabından çıkarıldı; geri dönüşüm sayacına eklendi.',
       };
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(text)));
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context)
@@ -128,56 +128,56 @@ class _DeclutterScreenState extends State<DeclutterScreen> {
       body: _loading && data == null
           ? const Center(child: CircularProgressIndicator())
           : _error != null && data == null
-              ? Center(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(_error!, textAlign: TextAlign.center),
-                      const SizedBox(height: 8),
-                      OutlinedButton.icon(
-                        onPressed: _load,
-                        icon: const Icon(Icons.refresh_outlined),
-                        label: const Text('Tekrar dene'),
+          ? Center(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(_error!, textAlign: TextAlign.center),
+                  const SizedBox(height: 8),
+                  OutlinedButton.icon(
+                    onPressed: _load,
+                    icon: const Icon(Icons.refresh_outlined),
+                    label: const Text('Tekrar dene'),
+                  ),
+                ],
+              ),
+            )
+          : RefreshIndicator(
+              onRefresh: _load,
+              child: ListView(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+                children: [
+                  _ImpactCard(data!.removed),
+                  const SizedBox(height: 18),
+                  if (data.candidates.isEmpty)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 24),
+                      child: Text(
+                        'Şu an elden çıkarmanı önereceğim bir parça yok. '
+                        'Uzun süre giymediğin parçalar burada görünecek '
+                        '(tüm mevsim parçalar için 6 ay, mevsimlik '
+                        'parçalar için 1 yıl).',
+                        textAlign: TextAlign.center,
+                        style: Theme.of(context).textTheme.bodyMedium,
                       ),
-                    ],
-                  ),
-                )
-              : RefreshIndicator(
-                  onRefresh: _load,
-                  child: ListView(
-                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
-                    children: [
-                      _ImpactCard(data!.removed),
-                      const SizedBox(height: 18),
-                      if (data.candidates.isEmpty)
-                        Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 24),
-                          child: Text(
-                            'Şu an elden çıkarmanı önereceğim bir parça yok. '
-                            'Uzun süre giymediğin parçalar burada görünecek '
-                            '(tüm mevsim parçalar için 6 ay, mevsimlik '
-                            'parçalar için 1 yıl).',
-                            textAlign: TextAlign.center,
-                            style: Theme.of(context).textTheme.bodyMedium,
-                          ),
-                        )
-                      else ...[
-                        Text(
-                          'Önerilen ${data.candidates.length} parça',
-                          style: Theme.of(context).textTheme.titleLarge,
-                        ),
-                        const SizedBox(height: 10),
-                        for (final c in data.candidates)
-                          _CandidateCard(
-                            item: c,
-                            busy: _busy.contains(c.id),
-                            onRemove: () => _askRemove(c),
-                            onKeep: () => _act(c, 'tut'),
-                          ),
-                      ],
-                    ],
-                  ),
-                ),
+                    )
+                  else ...[
+                    Text(
+                      'Önerilen ${data.candidates.length} parça',
+                      style: Theme.of(context).textTheme.titleLarge,
+                    ),
+                    const SizedBox(height: 10),
+                    for (final c in data.candidates)
+                      _CandidateCard(
+                        item: c,
+                        busy: _busy.contains(c.id),
+                        onRemove: () => _askRemove(c),
+                        onKeep: () => _act(c, 'tut'),
+                      ),
+                  ],
+                ],
+              ),
+            ),
     );
   }
 }
@@ -192,23 +192,23 @@ class _ImpactCard extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: const Color(0xFFEAF3E6),
+        color: context.colors.successSurface,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: const Color(0xFFCFE1C7)),
+        border: Border.all(
+          color: context.colors.success.withValues(alpha: 0.45),
+        ),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              const Icon(Icons.eco_outlined, color: Color(0xFF3E7A35)),
+              Icon(Icons.eco_outlined, color: context.colors.success),
               const SizedBox(width: 8),
               Text(
                 'Sürdürülebilir dolap',
-                style: Theme.of(context)
-                    .textTheme
-                    .titleMedium
-                    ?.copyWith(color: const Color(0xFF2F5E28)),
+                style: Theme.of(context).textTheme.titleMedium
+                    ?.copyWith(color: context.colors.success),
               ),
             ],
           ),
@@ -242,11 +242,13 @@ class _Badge extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: context.colors.card,
         borderRadius: BorderRadius.circular(20),
       ),
-      child: Text('$label: $count',
-          style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+      child: Text(
+        '$label: $count',
+        style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+      ),
     );
   }
 }
@@ -271,11 +273,15 @@ class _CandidateCard extends StatelessWidget {
       margin: const EdgeInsets.only(bottom: 12),
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: context.colors.card,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppColors.line.withValues(alpha: 0.7)),
-        boxShadow: const [
-          BoxShadow(color: AppColors.shadow, blurRadius: 10, offset: Offset(0, 4)),
+        border: Border.all(color: context.colors.line.withValues(alpha: 0.7)),
+        boxShadow: [
+          BoxShadow(
+            color: context.colors.shadow,
+            blurRadius: 10,
+            offset: Offset(0, 4),
+          ),
         ],
       ),
       child: Column(
@@ -295,8 +301,10 @@ class _CandidateCard extends StatelessWidget {
                     for (final r in item.reasons)
                       Padding(
                         padding: const EdgeInsets.only(top: 2),
-                        child: Text('• $r',
-                            style: Theme.of(context).textTheme.bodySmall),
+                        child: Text(
+                          '• $r',
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
                       ),
                   ],
                 ),
@@ -312,7 +320,10 @@ class _CandidateCard extends StatelessWidget {
                 Expanded(
                   child: FilledButton.icon(
                     onPressed: onRemove,
-                    icon: const Icon(Icons.volunteer_activism_outlined, size: 18),
+                    icon: const Icon(
+                      Icons.volunteer_activism_outlined,
+                      size: 18,
+                    ),
                     label: const Text('Elden çıkar'),
                   ),
                 ),
@@ -350,21 +361,23 @@ class _Thumb extends StatelessWidget {
     if (p == null || p.isEmpty) {
       return Container(
         decoration: BoxDecoration(
-          color: AppColors.chalk,
+          color: context.colors.background,
           borderRadius: BorderRadius.circular(12),
         ),
-        child: const Icon(Icons.checkroom, color: AppColors.slate),
+        child: Icon(Icons.checkroom, color: context.colors.slate),
       );
     }
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(12),
+    return Container(
+      padding: const EdgeInsets.all(4),
+      decoration: BoxDecoration(
+        color: context.colors.tile,
+        borderRadius: BorderRadius.circular(12),
+      ),
       child: Image.network(
         '${ApiClient.baseUrl}/${p.replaceAll('\\', '/').replaceFirst(RegExp('^/'), '')}',
-        fit: BoxFit.cover,
-        errorBuilder: (_, _, _) => Container(
-          color: AppColors.chalk,
-          child: const Icon(Icons.broken_image_outlined, color: AppColors.slate),
-        ),
+        fit: BoxFit.contain,
+        errorBuilder: (_, _, _) =>
+            Icon(Icons.broken_image_outlined, color: context.colors.onTile),
       ),
     );
   }

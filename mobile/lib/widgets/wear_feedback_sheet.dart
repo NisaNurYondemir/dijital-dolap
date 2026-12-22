@@ -7,7 +7,7 @@ import 'package:dijital_dolap/models/clothing_item.dart';
 import 'package:dijital_dolap/models/wear_entry.dart';
 import 'package:dijital_dolap/providers/occasion_provider.dart';
 import 'package:dijital_dolap/providers/wear_provider.dart';
-import 'package:dijital_dolap/theme/app_theme.dart';
+import 'package:dijital_dolap/theme/app_palette.dart';
 import 'package:dijital_dolap/widgets/clothing_thumb.dart';
 import 'package:dijital_dolap/widgets/occasion_group_dialog.dart';
 import 'package:dijital_dolap/widgets/wardrobe_picker_sheet.dart';
@@ -57,7 +57,7 @@ Future<void> showWearFeedbackSheet(
   final saved = await showModalBottomSheet<bool>(
     context: context,
     isScrollControlled: true,
-    backgroundColor: Colors.white,
+    backgroundColor: context.colors.card,
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
     ),
@@ -82,24 +82,24 @@ Future<void> showWearFeedbackSheet(
                     width: 40,
                     height: 4,
                     decoration: BoxDecoration(
-                      color: AppColors.line,
+                      color: context.colors.line,
                       borderRadius: BorderRadius.circular(2),
                     ),
                   ),
                 ),
                 const SizedBox(height: 16),
-                const Text(
+                Text(
                   'Bugün nasıldı?',
                   style: TextStyle(
                     fontSize: 20,
                     fontWeight: FontWeight.w800,
-                    color: AppColors.ink,
+                    color: context.colors.ink,
                   ),
                 ),
                 const SizedBox(height: 4),
-                const Text(
+                Text(
                   'İstersen puan ver, istersen atla. Sonradan da puanlayabilirsin.',
-                  style: TextStyle(fontSize: 13, color: AppColors.slate),
+                  style: TextStyle(fontSize: 13, color: context.colors.slate),
                 ),
                 const SizedBox(height: 8),
                 Row(
@@ -114,25 +114,25 @@ Future<void> showWearFeedbackSheet(
                               ? Icons.star_rounded
                               : Icons.star_border_rounded,
                           color: i <= rating
-                              ? AppColors.thread
-                              : AppColors.slate,
+                              ? context.colors.accent
+                              : context.colors.slate,
                         ),
                       ),
                   ],
                 ),
                 const SizedBox(height: 8),
-                const Text(
+                Text(
                   'Sıcaklık hissi',
                   style: TextStyle(
                     fontSize: 13,
                     fontWeight: FontWeight.w700,
-                    color: AppColors.slate,
+                    color: context.colors.slate,
                   ),
                 ),
                 const SizedBox(height: 2),
-                const Text(
+                Text(
                   'Sol: üşüdüm · Orta: tam ayarında · Sağ: sıcakladım',
-                  style: TextStyle(fontSize: 12, color: AppColors.slate),
+                  style: TextStyle(fontSize: 12, color: context.colors.slate),
                 ),
                 const SizedBox(height: 8),
                 Row(
@@ -152,12 +152,12 @@ Future<void> showWearFeedbackSheet(
                             padding: const EdgeInsets.symmetric(vertical: 8),
                             decoration: BoxDecoration(
                               color: comfort == level.value
-                                  ? AppColors.thread.withValues(alpha: 0.16)
-                                  : Colors.grey.shade100,
+                                  ? context.colors.accent.withValues(alpha: 0.16)
+                                  : context.colors.background,
                               borderRadius: BorderRadius.circular(12),
                               border: Border.all(
                                 color: comfort == level.value
-                                    ? AppColors.thread
+                                    ? context.colors.accent
                                     : Colors.transparent,
                               ),
                             ),
@@ -171,8 +171,8 @@ Future<void> showWearFeedbackSheet(
                                   style: TextStyle(
                                     fontSize: 9,
                                     color: comfort == level.value
-                                        ? AppColors.ink
-                                        : AppColors.slate,
+                                        ? context.colors.ink
+                                        : context.colors.slate,
                                     fontWeight: FontWeight.w600,
                                   ),
                                 ),
@@ -184,12 +184,12 @@ Future<void> showWearFeedbackSheet(
                   ],
                 ),
                 const SizedBox(height: 8),
-                const Text(
+                Text(
                   'Amaç / ortam',
                   style: TextStyle(
                     fontSize: 13,
                     fontWeight: FontWeight.w700,
-                    color: AppColors.slate,
+                    color: context.colors.slate,
                   ),
                 ),
                 const SizedBox(height: 8),
@@ -218,19 +218,19 @@ Future<void> showWearFeedbackSheet(
                   ],
                 ),
                 const SizedBox(height: 12),
-                const Text(
+                Text(
                   'Kombinin fotoğrafı',
                   style: TextStyle(
                     fontSize: 13,
                     fontWeight: FontWeight.w700,
-                    color: AppColors.slate,
+                    color: context.colors.slate,
                   ),
                 ),
                 const SizedBox(height: 2),
-                const Text(
+                Text(
                   'Giydiğin hâliyle fotoğrafını eklemek ister misin? '
                   'Parçalar bir aradayken nasıl durduğunu sonra da görürsün.',
-                  style: TextStyle(fontSize: 12, color: AppColors.slate),
+                  style: TextStyle(fontSize: 12, color: context.colors.slate),
                 ),
                 const SizedBox(height: 8),
                 _PhotoPreview(
@@ -245,18 +245,18 @@ Future<void> showWearFeedbackSheet(
                   onClear: () => setSheet(() => photo = null),
                 ),
                 const SizedBox(height: 12),
-                const Text(
+                Text(
                   'Kombine eklediğin parça var mı?',
                   style: TextStyle(
                     fontSize: 13,
                     fontWeight: FontWeight.w700,
-                    color: AppColors.slate,
+                    color: context.colors.slate,
                   ),
                 ),
                 const SizedBox(height: 2),
-                const Text(
+                Text(
                   'Örneğin önerilen kombine bir atkı eklediysen dolabından seç.',
-                  style: TextStyle(fontSize: 12, color: AppColors.slate),
+                  style: TextStyle(fontSize: 12, color: context.colors.slate),
                 ),
                 const SizedBox(height: 8),
                 Wrap(
@@ -275,11 +275,11 @@ Future<void> showWearFeedbackSheet(
                             child: GestureDetector(
                               onTap: () =>
                                   setSheet(() => extras.remove(item)),
-                              child: const CircleAvatar(
+                              child: CircleAvatar(
                                 radius: 10,
-                                backgroundColor: AppColors.ink,
+                                backgroundColor: context.colors.primary,
                                 child: Icon(Icons.close,
-                                    size: 12, color: Colors.white),
+                                    size: 12, color: context.colors.onPrimary),
                               ),
                             ),
                           ),
@@ -318,7 +318,7 @@ Future<void> showWearFeedbackSheet(
                       child: FilledButton(
                         onPressed: () => Navigator.pop(ctx, true),
                         style: FilledButton.styleFrom(
-                          backgroundColor: AppColors.ink,
+                          backgroundColor: context.colors.primary,
                           padding: const EdgeInsets.symmetric(vertical: 14),
                         ),
                         child: const Text('Kaydet'),

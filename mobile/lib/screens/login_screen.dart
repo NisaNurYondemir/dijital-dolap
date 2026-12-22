@@ -4,6 +4,7 @@ import 'package:dijital_dolap/data/api_client.dart';
 import 'package:dijital_dolap/providers/auth_provider.dart';
 import 'package:dijital_dolap/screens/forgot_password_screen.dart';
 import 'package:dijital_dolap/screens/verify_email_screen.dart';
+import 'package:dijital_dolap/theme/app_palette.dart';
 import 'package:dijital_dolap/theme/app_theme.dart';
 
 class LoginScreen extends StatefulWidget {
@@ -178,11 +179,11 @@ class _LoginScreenState extends State<LoginScreen> {
                     Container(
                       padding: const EdgeInsets.all(20),
                       decoration: BoxDecoration(
-                        gradient: AppColors.weatherGradient,
+                        gradient: context.colors.heroGradient,
                         borderRadius: BorderRadius.circular(24),
-                        boxShadow: const [
+                        boxShadow: [
                           BoxShadow(
-                            color: AppColors.shadow,
+                            color: context.colors.shadow,
                             blurRadius: 18,
                             offset: Offset(0, 8),
                           ),
@@ -199,9 +200,9 @@ class _LoginScreenState extends State<LoginScreen> {
                           const Text(
                             'Dijital Dolap',
                             style: TextStyle(
-                              fontSize: 24,
-                              fontWeight: FontWeight.w800,
-                              letterSpacing: -0.6,
+                              fontFamily: AppFonts.heading,
+                              fontSize: 25,
+                              fontWeight: FontWeight.w700,
                               color: Colors.white,
                             ),
                           ),
@@ -292,17 +293,17 @@ class _LoginScreenState extends State<LoginScreen> {
                       child: FilledButton(
                         onPressed: loading ? null : _submit,
                         style: FilledButton.styleFrom(
-                          backgroundColor: AppColors.ink,
+                          backgroundColor: context.colors.primary,
                           shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(16),
                           ),
                         ),
                         child: loading
-                            ? const SizedBox(
+                            ? SizedBox(
                                 height: 20,
                                 width: 20,
                                 child: CircularProgressIndicator(
-                                    strokeWidth: 2, color: Colors.white),
+                                    strokeWidth: 2, color: context.colors.slate),
                               )
                             : Text(
                                 _isRegister ? 'Kayıt ol' : 'Giriş yap',

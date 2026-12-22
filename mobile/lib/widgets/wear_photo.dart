@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
-import 'package:dijital_dolap/theme/app_theme.dart';
+import 'package:dijital_dolap/theme/app_palette.dart';
 
 /// Giyilen kombinin fotoğrafı için seçilen dosya (bayt + ad).
 class PickedWearPhoto {
@@ -36,9 +36,9 @@ Future<PickedWearPhoto?> pickWearPhoto(
           if (canDelete)
             ListTile(
               leading:
-                  const Icon(Icons.delete_outline, color: Colors.redAccent),
-              title: const Text('Fotoğrafı kaldır',
-                  style: TextStyle(color: Colors.redAccent)),
+                  Icon(Icons.delete_outline, color: context.colors.danger),
+              title: Text('Fotoğrafı kaldır',
+                  style: TextStyle(color: context.colors.danger)),
               onTap: () => Navigator.pop(ctx, 'delete'),
             ),
         ],
@@ -96,7 +96,7 @@ class AddWearPhotoBox extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: AppColors.thread.withValues(alpha: 0.08),
+      color: context.colors.accent.withValues(alpha: 0.08),
       borderRadius: BorderRadius.circular(18),
       child: InkWell(
         borderRadius: BorderRadius.circular(18),
@@ -106,7 +106,7 @@ class AddWearPhotoBox extends StatelessWidget {
           padding: const EdgeInsets.symmetric(vertical: 18, horizontal: 14),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(18),
-            border: Border.all(color: AppColors.thread.withValues(alpha: 0.4)),
+            border: Border.all(color: context.colors.accent.withValues(alpha: 0.4)),
           ),
           child: Row(
             children: [
@@ -116,22 +116,22 @@ class AddWearPhotoBox extends StatelessWidget {
                       height: 28,
                       child: CircularProgressIndicator(strokeWidth: 2),
                     )
-                  : const Icon(Icons.add_a_photo_outlined,
-                      size: 28, color: AppColors.ink),
+                  : Icon(Icons.add_a_photo_outlined,
+                      size: 28, color: context.colors.ink),
               const SizedBox(width: 12),
-              const Expanded(
+              Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text('Kombinin fotoğrafını ekle',
                         style: TextStyle(
                           fontWeight: FontWeight.w800,
-                          color: AppColors.ink,
+                          color: context.colors.ink,
                         )),
                     SizedBox(height: 2),
                     Text(
                       'Parçalar bir aradayken nasıl durduğunu sonra da gör.',
-                      style: TextStyle(fontSize: 12, color: AppColors.slate),
+                      style: TextStyle(fontSize: 12, color: context.colors.slate),
                     ),
                   ],
                 ),

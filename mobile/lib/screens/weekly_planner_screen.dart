@@ -8,7 +8,7 @@ import 'package:dijital_dolap/models/weekly_plan.dart';
 import 'package:dijital_dolap/providers/calendar_provider.dart';
 import 'package:dijital_dolap/providers/occasion_provider.dart';
 import 'package:dijital_dolap/providers/weather_provider.dart';
-import 'package:dijital_dolap/theme/app_theme.dart';
+import 'package:dijital_dolap/theme/app_palette.dart';
 import 'package:dijital_dolap/utils/error_text.dart';
 import 'package:dijital_dolap/widgets/clothing_thumb.dart';
 import 'package:dijital_dolap/widgets/sparkle.dart';
@@ -287,11 +287,11 @@ class _WeeklyPlannerScreenState extends State<WeeklyPlannerScreen> {
           'Hangi gün nereye gidiyorsun? Etkinliği olmayan günlere günlük '
           'kombin öneririm. Bir günde birden fazla etkinlik varsa tek kombin '
           'mi yoksa ayrı kombinler mi istediğini seç.',
-          style: TextStyle(color: AppColors.slate, height: 1.35),
+          style: TextStyle(color: context.colors.slate, height: 1.35),
         ),
         if (_error != null) ...[
           const SizedBox(height: 10),
-          Text(_error!, style: TextStyle(color: Colors.red.shade700)),
+          Text(_error!, style: TextStyle(color: context.colors.danger)),
         ],
         const SizedBox(height: 12),
         for (final day in _days)
@@ -409,7 +409,7 @@ class _WeeklyPlannerScreenState extends State<WeeklyPlannerScreen> {
             const SizedBox(height: 4),
             Text(
               'Beğendiğine dokun, plana o girsin.',
-              style: TextStyle(color: AppColors.slate),
+              style: TextStyle(color: context.colors.slate),
             ),
             const SizedBox(height: 12),
             if (slot.alternatives.isEmpty)
@@ -473,12 +473,15 @@ class _WeeklyPlannerScreenState extends State<WeeklyPlannerScreen> {
                       padding: const EdgeInsets.only(top: 6),
                       child: Text(
                         'Bu gün için ayrılmış kombin yok',
-                        style: TextStyle(color: AppColors.slate),
+                        style: TextStyle(color: context.colors.slate),
                       ),
                     ),
                   for (final r in day.reserved) ...[
                     const SizedBox(height: 8),
-                    Text(r.title, style: TextStyle(color: AppColors.slate)),
+                    Text(
+                      r.title,
+                      style: TextStyle(color: context.colors.slate),
+                    ),
                     const SizedBox(height: 6),
                     _ThumbRow(ids: r.itemIds, items: state.items),
                   ],
@@ -544,15 +547,15 @@ class _PlanHeader extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
         decoration: BoxDecoration(
-          gradient: SparkleColors.gradient,
+          gradient: context.colors.planGradient,
           borderRadius: BorderRadius.circular(20),
-          boxShadow: const [
-            BoxShadow(color: SparkleColors.glow, blurRadius: 16),
+          boxShadow: [
+            BoxShadow(color: context.colors.planGlow, blurRadius: 16),
           ],
         ),
         child: Row(
           children: [
-            const Icon(Icons.auto_awesome, color: AppColors.ink, size: 30),
+            Icon(Icons.auto_awesome, color: context.colors.onPlan, size: 30),
             const SizedBox(width: 12),
             Expanded(
               child: Column(
@@ -560,16 +563,16 @@ class _PlanHeader extends StatelessWidget {
                 children: [
                   Text(
                     label,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontWeight: FontWeight.w900,
                       fontSize: 18,
-                      color: AppColors.ink,
+                      color: context.colors.onPlan,
                     ),
                   ),
                   const SizedBox(height: 2),
                   Text(
                     subtitle,
-                    style: const TextStyle(color: AppColors.ink, height: 1.3),
+                    style: TextStyle(color: context.colors.onPlan, height: 1.3),
                   ),
                 ],
               ),
@@ -613,7 +616,10 @@ class _DayInputCard extends StatelessWidget {
               ],
             ),
             if (day.events.isEmpty)
-              Text('Günlük kombin', style: TextStyle(color: AppColors.slate))
+              Text(
+                'Günlük kombin',
+                style: TextStyle(color: context.colors.slate),
+              )
             else
               Wrap(
                 spacing: 6,
@@ -722,7 +728,10 @@ class _EventPickerSheetState extends State<_EventPickerSheet> {
             ],
           ),
           const SizedBox(height: 16),
-          Text('Ya da kendin yaz', style: TextStyle(color: AppColors.slate)),
+          Text(
+            'Ya da kendin yaz',
+            style: TextStyle(color: context.colors.slate),
+          ),
           const SizedBox(height: 6),
           TextField(
             controller: _title,
@@ -734,6 +743,7 @@ class _EventPickerSheetState extends State<_EventPickerSheet> {
           ),
           const SizedBox(height: 8),
           DropdownButtonFormField<String>(
+            style: Theme.of(context).textTheme.bodyLarge,
             initialValue: _type,
             decoration: const InputDecoration(labelText: 'Etkinlik tipi'),
             items: [
@@ -798,7 +808,10 @@ class _DayPlanCard extends StatelessWidget {
                     child: Text(
                       day.weatherHeadline!,
                       textAlign: TextAlign.right,
-                      style: TextStyle(color: AppColors.slate, fontSize: 12),
+                      style: TextStyle(
+                        color: context.colors.slate,
+                        fontSize: 12,
+                      ),
                     ),
                   ),
               ],
@@ -810,7 +823,7 @@ class _DayPlanCard extends StatelessWidget {
                   Icon(
                     slot.combined ? Icons.join_inner : Icons.event_outlined,
                     size: 16,
-                    color: AppColors.thread,
+                    color: context.colors.accent,
                   ),
                   const SizedBox(width: 6),
                   Expanded(
@@ -834,7 +847,7 @@ class _DayPlanCard extends StatelessWidget {
                   child: Text(
                     slot.note!,
                     style: TextStyle(
-                      color: Colors.orange.shade800,
+                      color: context.colors.warning,
                       fontSize: 12,
                     ),
                   ),
@@ -843,7 +856,7 @@ class _DayPlanCard extends StatelessWidget {
               if (slot.chosen == null)
                 Text(
                   'Bu gün için uygun temiz kombin bulamadım',
-                  style: TextStyle(color: AppColors.slate),
+                  style: TextStyle(color: context.colors.slate),
                 )
               else
                 _OptionView(option: slot.chosen!, items: items),
@@ -879,18 +892,18 @@ class _SlotTag extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
       decoration: BoxDecoration(
-        color: AppColors.thread.withValues(alpha: 0.12),
+        color: context.colors.accent.withValues(alpha: 0.12),
         borderRadius: BorderRadius.circular(12),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, size: 13, color: AppColors.thread),
+          Icon(icon, size: 13, color: context.colors.accent),
           const SizedBox(width: 4),
           Text(
             text,
             style: TextStyle(
-              color: AppColors.thread,
+              color: context.colors.accent,
               fontSize: 11.5,
               fontWeight: FontWeight.w700,
             ),
@@ -927,7 +940,7 @@ class _OptionView extends StatelessWidget {
           for (final r in option.reasons.take(2))
             Text(
               '• $r',
-              style: TextStyle(color: AppColors.slate, fontSize: 12.5),
+              style: TextStyle(color: context.colors.slate, fontSize: 12.5),
             ),
         ],
       ],
@@ -964,9 +977,9 @@ class _ScoreBadge extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
       decoration: BoxDecoration(
-        color: AppColors.chalk,
+        color: context.colors.background,
         borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: AppColors.line),
+        border: Border.all(color: context.colors.line),
       ),
       child: Text(
         '%${(score * 100).round()}',
@@ -993,15 +1006,15 @@ class _BonusCard extends StatelessWidget {
     return Sparkle(
       count: 4,
       seed: 3,
-      color: SparkleColors.gold,
+      color: context.colors.planEnd,
       maxSize: 9,
       child: Container(
         margin: const EdgeInsets.only(bottom: 12),
         padding: const EdgeInsets.all(14),
         decoration: BoxDecoration(
-          color: AppColors.card,
+          color: context.colors.card,
           borderRadius: BorderRadius.circular(18),
-          border: Border.all(color: SparkleColors.gold, width: 1.6),
+          border: Border.all(color: context.colors.planEnd, width: 1.6),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -1014,14 +1027,14 @@ class _BonusCard extends StatelessWidget {
                     vertical: 3,
                   ),
                   decoration: BoxDecoration(
-                    gradient: SparkleColors.gradient,
+                    gradient: context.colors.planGradient,
                     borderRadius: BorderRadius.circular(8),
                   ),
-                  child: const Text(
+                  child: Text(
                     '+1 öneri',
                     style: TextStyle(
                       fontWeight: FontWeight.w900,
-                      color: AppColors.ink,
+                      color: context.colors.onPlan,
                     ),
                   ),
                 ),

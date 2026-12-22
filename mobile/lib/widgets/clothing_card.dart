@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:dijital_dolap/data/api_client.dart';
 import 'package:dijital_dolap/models/clothing_categories.dart';
 import 'package:dijital_dolap/models/clothing_item.dart';
-import 'package:dijital_dolap/theme/app_theme.dart';
+import 'package:dijital_dolap/theme/app_palette.dart';
 
 class ClothingCard extends StatelessWidget {
   const ClothingCard({super.key, required this.item, this.onTap});
@@ -11,7 +11,7 @@ class ClothingCard extends StatelessWidget {
   final VoidCallback? onTap;
 
   /// Palet varsa ilk üç rengi küçük noktalar olarak gösterir.
-  List<Widget> _paletteDots(Color fallback) {
+  List<Widget> _paletteDots(BuildContext context, Color fallback) {
     if (item.palette.isEmpty) {
       return [
         Container(
@@ -20,7 +20,7 @@ class ClothingCard extends StatelessWidget {
           decoration: BoxDecoration(
             color: fallback,
             shape: BoxShape.circle,
-            border: Border.all(color: AppColors.line),
+            border: Border.all(color: context.colors.slate.withValues(alpha: 0.55)),
           ),
         ),
         const SizedBox(width: 6),
@@ -34,7 +34,7 @@ class ClothingCard extends StatelessWidget {
           decoration: BoxDecoration(
             color: p.color,
             shape: BoxShape.circle,
-            border: Border.all(color: AppColors.line),
+            border: Border.all(color: context.colors.slate.withValues(alpha: 0.55)),
           ),
         ),
         const SizedBox(width: 3),
@@ -45,26 +45,26 @@ class ClothingCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = item.color ?? AppColors.line;
+    final color = item.color ?? context.colors.line;
     final isLight =
         ThemeData.estimateBrightnessForColor(color) == Brightness.light;
-    final iconColor = isLight ? AppColors.ink : Colors.white;
+    final iconColor = isLight ? context.colors.onTile : Colors.white;
     final url = item.imageUrlFor(ApiClient.baseUrl);
 
     return Material(
-      color: Colors.white,
+      color: context.colors.card,
       borderRadius: BorderRadius.circular(20),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onTap,
         child: Container(
           decoration: BoxDecoration(
-            color: Colors.white,
-            border: Border.all(color: AppColors.line.withValues(alpha: 0.7)),
+            color: context.colors.card,
+            border: Border.all(color: context.colors.line.withValues(alpha: 0.7)),
             borderRadius: BorderRadius.circular(20),
-            boxShadow: const [
+            boxShadow: [
               BoxShadow(
-                color: AppColors.shadow,
+                color: context.colors.shadow,
                 blurRadius: 12,
                 offset: Offset(0, 4),
               ),
@@ -78,7 +78,7 @@ class ClothingCard extends StatelessWidget {
                   width: double.infinity,
                   // Görsel varsa nötr zemin (arka planı silinmiş PNG net görünsün),
                   // yoksa kıyafetin rengi
-                  color: url != null ? AppColors.chalk : color,
+                  color: url != null ? context.colors.tile : color,
                   child: url != null
                       ? Padding(
                           padding: const EdgeInsets.all(8),
@@ -98,7 +98,7 @@ class ClothingCard extends StatelessWidget {
                             },
                             errorBuilder: (_, _, _) => Center(
                               child: Icon(Icons.broken_image_outlined,
-                                  size: 40, color: AppColors.slate),
+                                  size: 40, color: context.colors.onTile),
                             ),
                           ),
                         )
@@ -119,7 +119,7 @@ class ClothingCard extends StatelessWidget {
                     const SizedBox(height: 2),
                     Row(
                       children: [
-                        ..._paletteDots(color),
+                        ..._paletteDots(context, color),
                         Expanded(
                           child: Text(
                             [

@@ -1,6 +1,6 @@
-import 'dart:math' as math;
-
 import 'package:flutter/material.dart';
+
+import 'package:dijital_dolap/theme/app_palette.dart';
 
 /// Ekranı kaplayan iki kanatlı ahşap dolap kapağı.
 ///
@@ -19,6 +19,7 @@ class WardrobeDoors extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (closed <= 0) return const SizedBox.shrink();
+    final colors = context.colors;
     final open = 1 - closed;
     final angle = open * 1.48; // ~85°
     // Kapak açılırken içerik önce hafif gölgede kalır.
@@ -40,8 +41,29 @@ class WardrobeDoors extends StatelessWidget {
             child: Transform(
               alignment: left ? Alignment.centerLeft : Alignment.centerRight,
               transform: m,
-              child: CustomPaint(
-                painter: WardrobeDoorPainter(left: left, shade: open * 0.35),
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  // Doku yüklenene kadar kapak rengi görünür.
+                  ColoredBox(color: colors.doorGroove),
+                  Transform.flip(
+                    flipX: !left,
+                    child: Image.asset(
+                      colors.doorAsset,
+                      fit: BoxFit.cover,
+                      gaplessPlayback: true,
+                      excludeFromSemantics: true,
+                    ),
+                  ),
+                  CustomPaint(
+                    painter: WardrobeDoorPainter(
+                      left: left,
+                      groove: colors.doorGroove,
+                      highlight: colors.doorHighlight,
+                      shade: open * 0.35,
+                    ),
+                  ),
+                ],
               ),
             ),
           );
@@ -70,21 +92,24 @@ class WardrobeDoors extends StatelessWidget {
   }
 }
 
-/// Tek bir dolap kapağını (panel çerçeveleri, damarlar, kulp) çizer.
+/// Ahşap dokunun üstüne kapağın oymalarını, çerçevesini ve kulpunu çizer.
 class WardrobeDoorPainter extends CustomPainter {
-  const WardrobeDoorPainter({required this.left, this.shade = 0});
+  const WardrobeDoorPainter({
+    required this.left,
+    required this.groove,
+    required this.highlight,
+    this.shade = 0,
+  });
+
+  /// Oyuk ve çerçeve rengi ile oyuğun ışık alan kenarı.
+  final Color groove;
+  final Color highlight;
 
   /// Sol kanat mı (menteşe solda, kulp sağda)?
   final bool left;
 
   /// Açılırken kapağı karartan ek gölge (0-1).
   final double shade;
-
-  static const _woodDark = Color(0xFFA8743F);
-  static const _woodLight = Color(0xFFCB9C64);
-  static const _frame = Color(0xFF6B4A33);
-  static const _groove = Color(0xFF8E5F35);
-  static const _highlight = Color(0x40FFF3DC);
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -96,30 +121,13 @@ class WardrobeDoorPainter extends CustomPainter {
         ..shader = LinearGradient(
           begin: left ? Alignment.centerLeft : Alignment.centerRight,
           end: left ? Alignment.centerRight : Alignment.centerLeft,
-          colors: const [_woodDark, _woodLight],
+          colors: const [
+            Color(0x55000000),
+            Color(0x00000000),
+            Color(0x18FFFFFF),
+          ],
         ).createShader(rect),
     );
-
-    // Damarlar
-    final rnd = math.Random(left ? 3 : 11);
-    final grain = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeCap = StrokeCap.round;
-    for (var i = 0; i < 26; i++) {
-      final x = rnd.nextDouble() * size.width;
-      final amp = 2 + rnd.nextDouble() * 6;
-      final freq = 0.005 + rnd.nextDouble() * 0.012;
-      final phase = rnd.nextDouble() * math.pi * 2;
-      grain
-        ..strokeWidth = 0.8 + rnd.nextDouble() * 1.6
-        ..color = const Color(0xFF7A4E2A)
-            .withValues(alpha: 0.06 + rnd.nextDouble() * 0.1);
-      final p = Path()..moveTo(x, 0);
-      for (double y = 20; y <= size.height + 20; y += 20) {
-        p.lineTo(x + amp * math.sin(y * freq + phase), y);
-      }
-      canvas.drawPath(p, grain);
-    }
 
     // Paneller: üstte uzun, altta kısa; oyuk + ışık çizgisi
     final padX = size.width * 0.14;
@@ -138,26 +146,42 @@ class WardrobeDoorPainter extends CustomPainter {
       ),
     ];
     for (final r in panels) {
-      final rr = RRect.fromRectAndRadius(r, const Radius.circular(6));
-      canvas.drawRRect(rr, Paint()..color = const Color(0x14FFFFFF));
+      final rr = RRect.fromRectAndRadius(r, const Radius.circular(5));
+      Paint line(Color color, double width) => Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = width
+        ..color = color;
       canvas.drawRRect(
         rr,
-        Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 5
-          ..color = _groove,
+        line(groove.withValues(alpha: 0.55), 7)
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 3),
       );
+      canvas.drawRRect(rr, line(groove.withValues(alpha: 0.85), 2));
+      // Işık sol üstten: oyuğun alt ve sağ kenarı parlar.
+      canvas.drawLine(
+        r.bottomLeft.translate(4, 4),
+        r.bottomRight.translate(0, 4),
+        line(highlight, 1.6),
+      );
+      canvas.drawLine(
+        r.topRight.translate(4, 4),
+        r.bottomRight.translate(4, 0),
+        line(highlight, 1.2),
+      );
+      final inner = RRect.fromRectAndRadius(
+        r.deflate(13),
+        const Radius.circular(3),
+      );
+      canvas.drawRRect(inner, Paint()..color = const Color(0x12FFFFFF));
+      canvas.drawRRect(inner, line(highlight, 1.4));
       canvas.drawRRect(
-        rr.deflate(4),
-        Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 1.5
-          ..color = _highlight,
+        inner.shift(const Offset(1.5, 1.5)),
+        line(groove.withValues(alpha: 0.45), 1.4),
       );
     }
 
     // Çerçeve: dış kenar kalın, iç kenar (iki kanadın birleştiği yer) ince
-    final frame = Paint()..color = _frame;
+    final frame = Paint()..color = groove;
     canvas.drawRect(
       left
           ? Rect.fromLTWH(0, 0, 6, size.height)
@@ -170,7 +194,7 @@ class WardrobeDoorPainter extends CustomPainter {
       left
           ? Rect.fromLTWH(size.width - 2, 0, 2, size.height)
           : Rect.fromLTWH(0, 0, 2, size.height),
-      Paint()..color = const Color(0xFF4E3424),
+      Paint()..color = groove,
     );
 
     // Pirinç kulp
@@ -200,5 +224,8 @@ class WardrobeDoorPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(WardrobeDoorPainter old) =>
-      old.left != left || old.shade != shade;
+      old.left != left ||
+      old.groove != groove ||
+      old.highlight != highlight ||
+      old.shade != shade;
 }

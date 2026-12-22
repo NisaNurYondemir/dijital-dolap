@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:dijital_dolap/data/api_client.dart';
 import 'package:dijital_dolap/models/clothing_item.dart';
-import 'package:dijital_dolap/theme/app_theme.dart';
+import 'package:dijital_dolap/theme/app_palette.dart';
 
-/// Kıyafet fotoğrafının küçük, yuvarlak köşeli hâli.
+/// Kıyafet fotoğrafının küçük, yuvarlak köşeli hâli. Fotoğraf kırpılmaz.
 class ClothingThumb extends StatelessWidget {
   const ClothingThumb({
     super.key,
@@ -18,34 +18,45 @@ class ClothingThumb extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final url =
-        item.imagePath != null ? item.imageUrlFor(ApiClient.baseUrl) : null;
+    final url = item.imagePath != null
+        ? item.imageUrlFor(ApiClient.baseUrl)
+        : null;
 
     return ClipRRect(
       borderRadius: BorderRadius.circular(12),
-      child: SizedBox(
+      child: Container(
         width: width,
         height: height,
+        color: context.colors.tile,
         child: url != null
-            ? Image.network(
-                url,
-                fit: BoxFit.cover,
-                loadingBuilder: (_, child, progress) => progress == null
-                    ? child
-                    : const Center(
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      ),
-                errorBuilder: (_, _, _) => _placeholder(item.color),
+            ? Padding(
+                padding: const EdgeInsets.all(5),
+                child: Image.network(
+                  url,
+                  fit: BoxFit.contain,
+                  loadingBuilder: (_, child, progress) => progress == null
+                      ? child
+                      : const Center(
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        ),
+                  errorBuilder: (_, _, _) => _placeholder(context),
+                ),
               )
-            : _placeholder(item.color),
+            : _placeholder(context),
       ),
     );
   }
 
-  Widget _placeholder(Color? color) {
+  Widget _placeholder(BuildContext context) {
+    final color = item.color ?? context.colors.tile;
+    final light =
+        ThemeData.estimateBrightnessForColor(color) == Brightness.light;
     return Container(
-      color: color ?? AppColors.line,
-      child: const Icon(Icons.checkroom, color: Colors.white54),
+      color: color,
+      child: Icon(
+        Icons.checkroom,
+        color: light ? context.colors.onTile : Colors.white,
+      ),
     );
   }
 }

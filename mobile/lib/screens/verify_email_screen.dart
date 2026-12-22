@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:dijital_dolap/providers/auth_provider.dart';
-import 'package:dijital_dolap/theme/app_theme.dart';
+import 'package:dijital_dolap/theme/app_palette.dart';
 
 /// Kayıttan sonra e-postaya gelen 6 haneli kodun girildiği ekran.
 /// Kod doğrulanınca oturum açılır ve ana sayfaya dönülür.
@@ -27,7 +27,7 @@ class _VerifyEmailScreenState extends State<VerifyEmailScreen> {
   void _snack(String text, {bool error = false}) {
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(
       content: Text(text),
-      backgroundColor: error ? Colors.redAccent : null,
+      backgroundColor: error ? context.colors.danger : null,
     ));
   }
 
@@ -68,8 +68,8 @@ class _VerifyEmailScreenState extends State<VerifyEmailScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  const Icon(Icons.mark_email_read_outlined,
-                      size: 64, color: AppColors.ink),
+                  Icon(Icons.mark_email_read_outlined,
+                      size: 64, color: context.colors.ink),
                   const SizedBox(height: 16),
                   Text(
                     '${widget.email} adresine 6 haneli bir kod gönderdik. '
@@ -109,11 +109,11 @@ class _VerifyEmailScreenState extends State<VerifyEmailScreen> {
                     child: FilledButton(
                       onPressed: loading ? null : _verify,
                       child: loading
-                          ? const SizedBox(
+                          ? SizedBox(
                               height: 20,
                               width: 20,
                               child: CircularProgressIndicator(
-                                  strokeWidth: 2, color: Colors.white),
+                                  strokeWidth: 2, color: context.colors.slate),
                             )
                           : const Text('Doğrula ve giriş yap'),
                     ),

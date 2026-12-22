@@ -4,7 +4,7 @@ import 'package:provider/provider.dart';
 import 'package:dijital_dolap/models/wear_entry.dart';
 import 'package:dijital_dolap/providers/occasion_provider.dart';
 import 'package:dijital_dolap/providers/wear_provider.dart';
-import 'package:dijital_dolap/theme/app_theme.dart';
+import 'package:dijital_dolap/theme/app_palette.dart';
 import 'package:dijital_dolap/utils/error_text.dart';
 import 'package:dijital_dolap/widgets/clothing_thumb.dart';
 import 'package:dijital_dolap/widgets/wear_feedback_sheet.dart';
@@ -82,7 +82,7 @@ class _WearHistoryScreenState extends State<WearHistoryScreen> {
           ),
           TextButton(
             onPressed: () => Navigator.pop(ctx, true),
-            style: TextButton.styleFrom(foregroundColor: Colors.redAccent),
+            style: TextButton.styleFrom(foregroundColor: context.colors.danger),
             child: const Text('Sil'),
           ),
         ],
@@ -150,10 +150,10 @@ class _WearHistoryScreenState extends State<WearHistoryScreen> {
           padding: const EdgeInsets.only(left: 4, bottom: 8),
           child: Text(
             group.key,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 13,
               fontWeight: FontWeight.w700,
-              color: AppColors.slate,
+              color: context.colors.slate,
             ),
           ),
         ),
@@ -192,9 +192,9 @@ class _SummaryCard extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(vertical: 16),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: context.colors.card,
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: AppColors.line),
+        border: Border.all(color: context.colors.line),
       ),
       child: Row(
         children: [
@@ -225,10 +225,10 @@ class _SummaryStat extends StatelessWidget {
         children: [
           Text(
             value,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 24,
               fontWeight: FontWeight.w800,
-              color: AppColors.ink,
+              color: context.colors.ink,
             ),
           ),
           const SizedBox(height: 2),
@@ -244,7 +244,7 @@ class _SummaryDivider extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(width: 1, height: 36, color: AppColors.line);
+    return Container(width: 1, height: 36, color: context.colors.line);
   }
 }
 
@@ -265,11 +265,11 @@ class _WearCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final group = context.watch<OccasionProvider>().byId(entry.occasionGroupId);
     final occasionLabel = group?.label ?? entry.occasion;
-    final occasionColor = group?.color ?? AppColors.thread;
+    final occasionColor = group?.color ?? context.colors.accent;
     final photoUrl = entry.photoUrlFor(ApiClient.baseUrl);
 
     return Material(
-      color: Colors.white,
+      color: context.colors.card,
       borderRadius: BorderRadius.circular(18),
       child: InkWell(
         borderRadius: BorderRadius.circular(18),
@@ -281,7 +281,7 @@ class _WearCard extends StatelessWidget {
           padding: const EdgeInsets.fromLTRB(12, 10, 8, 12),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(18),
-            border: Border.all(color: AppColors.line),
+            border: Border.all(color: context.colors.line),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -307,10 +307,10 @@ class _WearCard extends StatelessWidget {
                       ),
                       child: Text(
                         occasionLabel,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 11,
                           fontWeight: FontWeight.w700,
-                          color: AppColors.ink,
+                          color: context.colors.ink,
                         ),
                       ),
                     ),
@@ -318,20 +318,20 @@ class _WearCard extends StatelessWidget {
                     visualDensity: VisualDensity.compact,
                     tooltip: 'Düzenle / puanla',
                     onPressed: onEdit,
-                    icon: const Icon(
+                    icon: Icon(
                       Icons.edit_outlined,
                       size: 20,
-                      color: AppColors.slate,
+                      color: context.colors.slate,
                     ),
                   ),
                   IconButton(
                     visualDensity: VisualDensity.compact,
                     tooltip: 'Sil',
                     onPressed: onDelete,
-                    icon: const Icon(
+                    icon: Icon(
                       Icons.delete_outline,
                       size: 20,
-                      color: AppColors.slate,
+                      color: context.colors.slate,
                     ),
                   ),
                 ],
@@ -406,8 +406,8 @@ class _WearCard extends StatelessWidget {
                               : Icons.star_border_rounded,
                           size: 24,
                           color: i <= (entry.rating ?? 0)
-                              ? AppColors.thread
-                              : AppColors.slate,
+                              ? context.colors.accent
+                              : context.colors.slate,
                         ),
                       ),
                     ),
@@ -416,10 +416,10 @@ class _WearCard extends StatelessWidget {
                     '${entry.clothes.length} parça · ayrıntı',
                     style: Theme.of(context).textTheme.bodySmall,
                   ),
-                  const Icon(
+                  Icon(
                     Icons.chevron_right,
                     size: 18,
-                    color: AppColors.slate,
+                    color: context.colors.slate,
                   ),
                 ],
               ),
@@ -442,7 +442,7 @@ class _EmptyHistory extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(Icons.history, size: 64, color: AppColors.line),
+            Icon(Icons.history, size: 64, color: context.colors.line),
             const SizedBox(height: 16),
             Text(
               'Henüz giyim kaydın yok',
@@ -450,11 +450,11 @@ class _EmptyHistory extends StatelessWidget {
                   ?.copyWith(fontSize: 18),
             ),
             const SizedBox(height: 8),
-            const Text(
+            Text(
               'Kombinlerim sekmesinde bir kombinin altındaki '
               '"Giydim" ile ilk kaydını oluşturabilirsin.',
               textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 13, color: AppColors.slate),
+              style: TextStyle(fontSize: 13, color: context.colors.slate),
             ),
           ],
         ),
@@ -477,10 +477,10 @@ class _ErrorState extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(
+            Icon(
               Icons.cloud_off_outlined,
               size: 44,
-              color: AppColors.slate,
+              color: context.colors.slate,
             ),
             const SizedBox(height: 12),
             Text(
@@ -521,7 +521,7 @@ class _WearPhotoThumb extends StatelessWidget {
             Image.network(
               url,
               fit: BoxFit.cover,
-              errorBuilder: (_, _, _) => Container(color: AppColors.line),
+              errorBuilder: (_, _, _) => Container(color: context.colors.line),
             ),
             const Positioned(
               right: 3,

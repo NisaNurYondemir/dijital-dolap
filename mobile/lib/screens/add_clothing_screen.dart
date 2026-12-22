@@ -8,7 +8,7 @@ import 'package:dijital_dolap/models/clothing_categories.dart';
 import 'package:dijital_dolap/models/palette_color.dart';
 import 'package:dijital_dolap/providers/clothing_provider.dart';
 import 'package:dijital_dolap/screens/outfit_photo_screen.dart';
-import 'package:dijital_dolap/theme/app_theme.dart';
+import 'package:dijital_dolap/theme/app_palette.dart';
 import 'package:dijital_dolap/widgets/category_picker_sheet.dart';
 import 'package:dijital_dolap/widgets/clothing_fields.dart';
 import 'package:dijital_dolap/widgets/data_sharing.dart';
@@ -303,13 +303,13 @@ class _AddClothingScreenState extends State<AddClothingScreen> {
         Container(
           padding: const EdgeInsets.all(12),
           decoration: BoxDecoration(
-            color: Colors.amber.shade50,
+            color: context.colors.warningSurface,
             borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: Colors.amber.shade200),
+            border: Border.all(color: context.colors.warning.withValues(alpha: 0.45)),
           ),
           child: Row(
             children: [
-              Icon(Icons.help_outline, color: Colors.amber.shade800),
+              Icon(Icons.help_outline, color: context.colors.warning),
               const SizedBox(width: 10),
               Expanded(
                 child: Text(
@@ -419,6 +419,7 @@ class _AddClothingScreenState extends State<AddClothingScreen> {
         const SizedBox(height: 20),
       ],
       DropdownButtonFormField<String>(
+        style: Theme.of(context).textTheme.bodyLarge,
         key: ValueKey('pattern-$_pattern'),
         initialValue: _pattern,
         decoration: InputDecoration(
@@ -438,6 +439,7 @@ class _AddClothingScreenState extends State<AddClothingScreen> {
       if (const {'cizgili', 'ekose', 'puantiyeli'}.contains(_pattern)) ...[
         const SizedBox(height: 16),
         DropdownButtonFormField<String>(
+          style: Theme.of(context).textTheme.bodyLarge,
           key: ValueKey('scale-$_patternScale'),
           initialValue: _patternScale ?? 'bilinmiyor',
           decoration: const InputDecoration(
@@ -492,15 +494,15 @@ SwitchListTile(
       FilledButton.icon(
         onPressed: _saving || _category.isEmpty ? null : _save,
         style: FilledButton.styleFrom(
-          backgroundColor: AppColors.ink,
+          backgroundColor: context.colors.primary,
           padding: const EdgeInsets.symmetric(vertical: 16),
         ),
         icon: _saving
-            ? const SizedBox(
+            ? SizedBox(
                 height: 20,
                 width: 20,
                 child: CircularProgressIndicator(
-                    strokeWidth: 2, color: Colors.white),
+                    strokeWidth: 2, color: context.colors.slate),
               )
             : const Icon(Icons.save_outlined),
         label: Text(
@@ -528,10 +530,10 @@ class _PaletteChip extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: context.colors.card,
         borderRadius: BorderRadius.circular(20),
         border: Border.all(
-          color: dominant ? AppColors.ink : AppColors.line,
+          color: dominant ? context.colors.primary : context.colors.line,
           width: dominant ? 1.5 : 1,
         ),
       ),
@@ -544,7 +546,7 @@ class _PaletteChip extends StatelessWidget {
             decoration: BoxDecoration(
               color: entry.color,
               shape: BoxShape.circle,
-              border: Border.all(color: AppColors.line),
+              border: Border.all(color: context.colors.line),
             ),
           ),
           const SizedBox(width: 6),
@@ -580,17 +582,19 @@ class _PhotoBox extends StatelessWidget {
     return Container(
       height: 280,
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: previewBytes == null
+            ? context.colors.card
+            : context.colors.tile,
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: AppColors.line),
+        border: Border.all(color: context.colors.line),
       ),
       clipBehavior: Clip.antiAlias,
       child: previewBytes == null
           ? Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                const Icon(Icons.add_a_photo_outlined,
-                    size: 48, color: AppColors.slate),
+                Icon(Icons.add_a_photo_outlined,
+                    size: 48, color: context.colors.slate),
                 const SizedBox(height: 12),
                 const Text('Fotoğraf ekle'),
                 const SizedBox(height: 12),
@@ -626,8 +630,8 @@ class _PhotoBox extends StatelessWidget {
                   Image.memory(previewBytes!, fit: BoxFit.contain),
                 if (analyzing)
                   Container(
-                    color: AppColors.chalk.withValues(alpha: 0.93),
-                    child: const Center(
+                    color: context.colors.background.withValues(alpha: 0.93),
+                    child: Center(
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
                         children: [
@@ -636,7 +640,7 @@ class _PhotoBox extends StatelessWidget {
                           Text(
                             'Kıyafetini inceliyorum...',
                             style: TextStyle(
-                              color: AppColors.ink,
+                              color: context.colors.ink,
                               fontWeight: FontWeight.w700,
                             ),
                           ),

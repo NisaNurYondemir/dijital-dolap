@@ -7,7 +7,7 @@ import 'package:dijital_dolap/models/clothing_item.dart';
 import 'package:dijital_dolap/models/wear_entry.dart';
 import 'package:dijital_dolap/providers/occasion_provider.dart';
 import 'package:dijital_dolap/providers/wear_provider.dart';
-import 'package:dijital_dolap/theme/app_theme.dart';
+import 'package:dijital_dolap/theme/app_palette.dart';
 import 'package:dijital_dolap/utils/error_text.dart';
 import 'package:dijital_dolap/widgets/clothing_thumb.dart';
 import 'package:dijital_dolap/widgets/confirm_delete_dialog.dart';
@@ -148,7 +148,7 @@ class _WearDetailScreenState extends State<WearDetailScreen> {
             const SizedBox(height: 12),
             if (info.isNotEmpty)
               Text(info.join(' · '),
-                  style: text.bodyMedium?.copyWith(color: AppColors.slate)),
+                  style: text.bodyMedium?.copyWith(color: context.colors.slate)),
             if (entry.hasRating) ...[
               const SizedBox(height: 6),
               Row(children: [
@@ -159,8 +159,8 @@ class _WearDetailScreenState extends State<WearDetailScreen> {
                         : Icons.star_border_rounded,
                     size: 22,
                     color: i <= entry.rating!
-                        ? AppColors.thread
-                        : AppColors.slate,
+                        ? context.colors.accent
+                        : context.colors.slate,
                   ),
                 const SizedBox(width: 6),
                 Text('Senin puanın', style: text.bodySmall),
@@ -256,7 +256,7 @@ class _WearDetailScreenState extends State<WearDetailScreen> {
                     : const Center(
                         child: CircularProgressIndicator(strokeWidth: 2)),
                 errorBuilder: (_, _, _) => Container(
-                  color: AppColors.line,
+                  color: context.colors.line,
                   child: const Icon(Icons.broken_image_outlined,
                       color: Colors.white70, size: 40),
                 ),
@@ -287,9 +287,9 @@ class _WearDetailScreenState extends State<WearDetailScreen> {
         width: double.infinity,
         padding: const EdgeInsets.all(14),
         decoration: BoxDecoration(
-          color: Colors.white,
+          color: context.colors.card,
           borderRadius: BorderRadius.circular(18),
-          border: Border.all(color: AppColors.line),
+          border: Border.all(color: context.colors.line),
         ),
         child: child,
       );
@@ -322,9 +322,9 @@ class _PieceTile extends StatelessWidget {
       margin: const EdgeInsets.only(bottom: 10),
       padding: const EdgeInsets.all(10),
       decoration: BoxDecoration(
-        color: removed ? AppColors.line.withValues(alpha: 0.35) : Colors.white,
+        color: removed ? context.colors.line.withValues(alpha: 0.35) : context.colors.card,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppColors.line),
+        border: Border.all(color: context.colors.line),
       ),
       child: Row(
         children: [
@@ -346,14 +346,14 @@ class _PieceTile extends StatelessWidget {
                     padding:
                         const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                     decoration: BoxDecoration(
-                      color: AppColors.thread.withValues(alpha: 0.16),
+                      color: context.colors.accent.withValues(alpha: 0.16),
                       borderRadius: BorderRadius.circular(8),
                     ),
-                    child: const Text('Sen ekledin',
+                    child: Text('Sen ekledin',
                         style: TextStyle(
                           fontSize: 11.5,
                           fontWeight: FontWeight.w700,
-                          color: AppColors.ink,
+                          color: context.colors.ink,
                         )),
                   ),
                 ],
@@ -363,20 +363,20 @@ class _PieceTile extends StatelessWidget {
                     padding:
                         const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                     decoration: BoxDecoration(
-                      color: Colors.red.withValues(alpha: 0.10),
+                      color: context.colors.danger.withValues(alpha: 0.10),
                       borderRadius: BorderRadius.circular(8),
                     ),
-                    child: const Row(
+                    child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         Icon(Icons.remove_circle_outline,
-                            size: 14, color: Colors.redAccent),
+                            size: 14, color: context.colors.danger),
                         SizedBox(width: 4),
                         Text('Bu parça dolabından kaldırıldı',
                             style: TextStyle(
                               fontSize: 11.5,
                               fontWeight: FontWeight.w700,
-                              color: Colors.redAccent,
+                              color: context.colors.danger,
                             )),
                       ],
                     ),
@@ -389,8 +389,8 @@ class _PieceTile extends StatelessWidget {
             IconButton(
               tooltip: 'Kombinden çıkar',
               onPressed: onRemove,
-              icon: const Icon(Icons.remove_circle_outline,
-                  color: AppColors.slate),
+              icon: Icon(Icons.remove_circle_outline,
+                  color: context.colors.slate),
             ),
         ],
       ),

@@ -2,19 +2,6 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
-/// Altın parıltı renkleri (planlı hafta vurgusu).
-class SparkleColors {
-  static const gold = Color(0xFFE8B04B);
-  static const honey = Color(0xFFF6D98B);
-  static const glow = Color(0x66F6D98B);
-
-  static const gradient = LinearGradient(
-    begin: Alignment.topLeft,
-    end: Alignment.bottomRight,
-    colors: [Color(0xFFF9E3A3), Color(0xFFE8B04B), Color(0xFFC8955A)],
-  );
-}
-
 /// Çocuğunun üzerinde yanıp sönen küçük yıldızlar çizer.
 ///
 /// [count] yıldız, [seed] ile sabit konumlarda; her biri farklı fazda

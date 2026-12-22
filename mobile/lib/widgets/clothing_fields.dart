@@ -4,7 +4,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:dijital_dolap/data/clothing_repository.dart';
 import 'package:dijital_dolap/models/clothing_categories.dart';
-import 'package:dijital_dolap/theme/app_theme.dart';
+import 'package:dijital_dolap/theme/app_palette.dart';
 
 /// Çoklu mevsim seçimi. Boş küme "tüm mevsimler" demektir.
 class SeasonChips extends StatelessWidget {
@@ -246,10 +246,10 @@ class _EyedropperScreenState extends State<EyedropperScreen> {
                     decoration: BoxDecoration(
                       color: color ?? Colors.transparent,
                       borderRadius: BorderRadius.circular(10),
-                      border: Border.all(color: AppColors.line),
+                      border: Border.all(color: context.colors.line),
                     ),
                     child: color == null
-                        ? const Icon(Icons.colorize_outlined, color: AppColors.slate)
+                        ? Icon(Icons.colorize_outlined, color: context.colors.slate)
                         : null,
                   ),
                   const SizedBox(width: 12),
@@ -297,9 +297,9 @@ class ColorPickerRow extends StatelessWidget {
               width: 56,
               height: 56,
               decoration: BoxDecoration(
-                color: color ?? Colors.grey.shade300,
+                color: color ?? context.colors.line,
                 borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: AppColors.line),
+                border: Border.all(color: context.colors.line),
               ),
             ),
             const SizedBox(width: 12),
@@ -394,7 +394,7 @@ class _ColorNameQuickPickState extends State<_ColorNameQuickPick> {
                   child: DecoratedBox(
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
-                      border: Border.all(color: AppColors.line),
+                      border: Border.all(color: context.colors.line),
                     ),
                     child: const SizedBox.expand(),
                   ),

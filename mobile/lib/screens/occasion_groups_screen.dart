@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:dijital_dolap/models/occasion_group.dart';
 import 'package:dijital_dolap/providers/occasion_provider.dart';
-import 'package:dijital_dolap/theme/app_theme.dart';
+import 'package:dijital_dolap/theme/app_palette.dart';
 import 'package:dijital_dolap/widgets/occasion_group_dialog.dart';
 
 class OccasionGroupsScreen extends StatefulWidget {
@@ -38,7 +38,7 @@ class _OccasionGroupsScreenState extends State<OccasionGroupsScreen> {
           ),
           TextButton(
             onPressed: () => Navigator.pop(ctx, true),
-            style: TextButton.styleFrom(foregroundColor: Colors.redAccent),
+            style: TextButton.styleFrom(foregroundColor: context.colors.danger),
             child: const Text('Sil'),
           ),
         ],
@@ -66,8 +66,8 @@ class _OccasionGroupsScreenState extends State<OccasionGroupsScreen> {
       appBar: AppBar(title: const Text('Amaç Grupları')),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => showOccasionGroupDialog(context),
-        backgroundColor: AppColors.ink,
-        foregroundColor: Colors.white,
+        backgroundColor: context.colors.primary,
+        foregroundColor: context.colors.onPrimary,
         icon: const Icon(Icons.add),
         label: const Text('Yeni grup'),
       ),
@@ -90,7 +90,7 @@ class _OccasionGroupsScreenState extends State<OccasionGroupsScreen> {
               : ListView(
                   padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
                   children: [
-                    const Padding(
+                    Padding(
                       padding: EdgeInsets.only(left: 4, bottom: 16),
                       child: Text(
                         'Kombinlerini okul, iş, arkadaş, romantik, özel gün '
@@ -99,19 +99,19 @@ class _OccasionGroupsScreenState extends State<OccasionGroupsScreen> {
                         'Kendi gruplarını da ekleyebilirsin.',
                         style: TextStyle(
                           fontSize: 13,
-                          color: AppColors.slate,
+                          color: context.colors.slate,
                           height: 1.4,
                         ),
                       ),
                     ),
                     if (provider.groups.isEmpty)
-                      const Padding(
+                      Padding(
                         padding: EdgeInsets.symmetric(vertical: 24),
                         child: Text(
                           'Henüz amaç grubu yok. Sağ alttaki düğmeyle '
                           'ilk grubunu oluştur.',
                           textAlign: TextAlign.center,
-                          style: TextStyle(color: AppColors.slate),
+                          style: TextStyle(color: context.colors.slate),
                         ),
                       ),
                     for (final group in provider.groups) ...[
@@ -145,11 +145,11 @@ class _GroupTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: Colors.white,
+      color: context.colors.card,
       clipBehavior: Clip.antiAlias,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(16),
-        side: const BorderSide(color: AppColors.line),
+        side: BorderSide(color: context.colors.line),
       ),
       child: ListTile(
         onTap: onEdit,
@@ -171,15 +171,15 @@ class _GroupTile extends StatelessWidget {
                 padding:
                     const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                 decoration: BoxDecoration(
-                  color: const Color(0x33F2B84B),
+                  color: context.colors.accent.withValues(alpha: 0.18),
                   borderRadius: BorderRadius.circular(6),
                 ),
-                child: const Text(
+                child: Text(
                   'Varsayılan',
                   style: TextStyle(
                     fontSize: 10,
                     fontWeight: FontWeight.w700,
-                    color: AppColors.ink,
+                    color: context.colors.ink,
                   ),
                 ),
               ),
@@ -201,20 +201,20 @@ class _GroupTile extends StatelessWidget {
               tooltip: 'Düzenle',
               visualDensity: VisualDensity.compact,
               onPressed: onEdit,
-              icon: const Icon(
+              icon: Icon(
                 Icons.edit_outlined,
                 size: 20,
-                color: AppColors.slate,
+                color: context.colors.slate,
               ),
             ),
             IconButton(
               tooltip: 'Sil',
               visualDensity: VisualDensity.compact,
               onPressed: onDelete,
-              icon: const Icon(
+              icon: Icon(
                 Icons.delete_outline,
                 size: 20,
-                color: AppColors.slate,
+                color: context.colors.slate,
               ),
             ),
           ],

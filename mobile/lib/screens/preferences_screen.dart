@@ -3,7 +3,7 @@ import 'package:provider/provider.dart';
 import 'package:dijital_dolap/data/settings_repository.dart';
 import 'package:dijital_dolap/models/preferences.dart';
 import 'package:dijital_dolap/providers/auth_provider.dart';
-import 'package:dijital_dolap/theme/app_theme.dart';
+import 'package:dijital_dolap/theme/app_palette.dart';
 import 'package:dijital_dolap/utils/error_text.dart';
 import 'package:dijital_dolap/widgets/preference_sections.dart';
 
@@ -127,12 +127,12 @@ class _PreferencesScreenState extends State<PreferencesScreen> {
             : ListView(
                 padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
                 children: [
-                  const Text(
+                  Text(
                     'Tesettür, istenmeyen parça, renk ve desen seçimleri '
                     'hemen uygulanır. Tarz, palet ve rahatlık tercihleri ise '
                     'giydiklerinden öğrenilenle birlikte değerlendirilir; '
                     'giyim geçmişin silinmez.',
-                    style: TextStyle(fontSize: 13, color: AppColors.slate),
+                    style: TextStyle(fontSize: 13, color: context.colors.slate),
                   ),
                   const SizedBox(height: 16),
                   for (final s in sections) ...[
@@ -167,9 +167,9 @@ class _Card extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: context.colors.card,
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: AppColors.line),
+        border: Border.all(color: context.colors.line),
       ),
       child: Material(type: MaterialType.transparency, child: child),
     );

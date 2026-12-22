@@ -7,7 +7,7 @@ import 'package:dijital_dolap/screens/add_clothing_screen.dart';
 import 'package:dijital_dolap/screens/dashboard_screen.dart';
 import 'package:dijital_dolap/screens/packing_screen.dart';
 import 'package:dijital_dolap/screens/edit_clothing_screen.dart';
-import 'package:dijital_dolap/theme/app_theme.dart';
+import 'package:dijital_dolap/theme/app_palette.dart';
 import 'package:dijital_dolap/widgets/category_filter.dart';
 import 'package:dijital_dolap/utils/error_text.dart';
 
@@ -162,8 +162,8 @@ class _ErrorState extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(Icons.cloud_off_outlined,
-                size: 44, color: AppColors.slate),
+            Icon(Icons.cloud_off_outlined,
+                size: 44, color: context.colors.slate),
             const SizedBox(height: 12),
             Text(
               message,
@@ -200,11 +200,11 @@ class _EmptyWardrobe extends StatelessWidget {
               width: 84,
               height: 84,
               decoration: BoxDecoration(
-                color: AppColors.chalk,
+                color: context.colors.background,
                 borderRadius: BorderRadius.circular(28),
               ),
-              child: const Icon(Icons.checkroom,
-                  size: 40, color: AppColors.slate),
+              child: Icon(Icons.checkroom,
+                  size: 40, color: context.colors.slate),
             ),
             const SizedBox(height: 16),
             Text(
@@ -242,7 +242,7 @@ class _EmptyHint extends StatelessWidget {
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Icon(icon, size: 38, color: AppColors.slate),
+        Icon(icon, size: 38, color: context.colors.slate),
         const SizedBox(height: 8),
         Text(
           text,
