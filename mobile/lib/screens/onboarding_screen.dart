@@ -5,7 +5,7 @@ import 'package:dijital_dolap/models/preferences.dart';
 import 'package:dijital_dolap/providers/auth_provider.dart';
 import 'package:dijital_dolap/providers/laundry_provider.dart';
 import 'package:dijital_dolap/screens/laundry_screen.dart';
-import 'package:dijital_dolap/theme/app_theme.dart';
+import 'package:dijital_dolap/theme/app_palette.dart';
 import 'package:dijital_dolap/utils/error_text.dart';
 import 'package:dijital_dolap/widgets/preference_sections.dart';
 
@@ -177,9 +177,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
             if (v && laundry.rules.isEmpty) laundry.load();
           },
         ),
-        const Text(
+        Text(
           'Bunu sonra Profil > Çamaşır bölümünden de değiştirebilirsin.',
-          style: TextStyle(fontSize: 12, color: AppColors.slate),
+          style: TextStyle(fontSize: 12, color: context.colors.slate),
         ),
         if (_laundryOpen) ...[
           const SizedBox(height: 12),
@@ -300,24 +300,24 @@ class _Welcome extends StatelessWidget {
     return ListView(
       padding: const EdgeInsets.fromLTRB(24, 32, 24, 24),
       children: [
-        const Icon(Icons.checkroom, size: 56, color: AppColors.thread),
+        Icon(Icons.checkroom, size: 56, color: context.colors.accent),
         const SizedBox(height: 16),
-        const Text(
+        Text(
           'Seni biraz tanıyalım',
           textAlign: TextAlign.center,
           style: TextStyle(
             fontSize: 22,
             fontWeight: FontWeight.w800,
-            color: AppColors.ink,
+            color: context.colors.ink,
           ),
         ),
         const SizedBox(height: 10),
-        const Text(
+        Text(
           'Birkaç kısa soruyla tarzını, tesettür tercihini, okulda ya da '
           'işte giymek istemediğin parçaları öğrenelim. Öneriler ilk '
           'günden sana göre olsun. Her soruyu atlayabilirsin.',
           textAlign: TextAlign.center,
-          style: TextStyle(fontSize: 14, color: AppColors.slate),
+          style: TextStyle(fontSize: 14, color: context.colors.slate),
         ),
         const SizedBox(height: 28),
         FilledButton(
@@ -330,10 +330,10 @@ class _Welcome extends StatelessWidget {
           child: const Text('Şimdilik geç'),
         ),
         const SizedBox(height: 8),
-        const Text(
+        Text(
           _laterNote,
           textAlign: TextAlign.center,
-          style: TextStyle(fontSize: 12, color: AppColors.slate),
+          style: TextStyle(fontSize: 12, color: context.colors.slate),
         ),
       ],
     );

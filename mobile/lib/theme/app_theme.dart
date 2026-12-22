@@ -1,51 +1,72 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'package:dijital_dolap/theme/app_palette.dart';
 import 'package:dijital_dolap/theme/wood_background.dart';
 
-class AppColors {
-  // Ahşap / krem palet: koyu ceviz ana renk, krem zemin, bal-karamel vurgu.
-  static const ink = Color(0xFF4A3426); // ana renk (ceviz)
-  static const chalk = Color(0xFFF6EFE4); // arka plan (krem)
-  static const thread = Color(0xFFC8955A); // vurgu (karamel / açık kahve)
-  static const slate = Color(0xFF7D6A5B); // ikincil metin (sıcak gri-kahve)
-  static const line = Color(0xFFE7DAC7); // ince çizgiler
-  static const card = Color(0xFFFFFCF7); // kart ve yüzeyler (sıcak beyaz)
-  static const oak = Color(0xFFB8854F); // meşe tonu (kapak, logo)
-
-  /// Kartlarda kullanılan yumuşak gölge.
-  static const shadow = Color(0x184A3426);
-
-  /// Hava/öne çıkan kartların gradient'i (karamel → ceviz).
-  static const weatherGradient = LinearGradient(
-    begin: Alignment.topLeft,
-    end: Alignment.bottomRight,
-    colors: [Color(0xFFA9784D), Color(0xFF5A3E2B)],
-  );
+/// Yazı tipleri: başlıklar Fraunces, diğer her şey DM Sans.
+class AppFonts {
+  static const heading = 'Fraunces';
+  static const body = 'DM Sans';
 }
 
 class AppTheme {
-  static ThemeData get light {
+  static final ThemeData light = _build(AppPalette.light, Brightness.light);
+  static final ThemeData dark = _build(AppPalette.dark, Brightness.dark);
+
+  static ThemeData _build(AppPalette p, Brightness brightness) {
+    final isDark = brightness == Brightness.dark;
+    final indicator = p.accent.withValues(alpha: isDark ? 0.30 : 0.24);
+    // Seçili sekme/çip zemini: şeffaf değil, altındaki yüzeyle karışmış hâli.
+    final selectedTint = Color.alphaBlend(
+      p.accent.withValues(alpha: isDark ? 0.28 : 0.20),
+      p.card,
+    );
     final scheme =
         ColorScheme.fromSeed(
-          seedColor: AppColors.ink,
-          brightness: Brightness.light,
+          seedColor: AppPalette.light.primary,
+          brightness: brightness,
         ).copyWith(
-          primary: AppColors.ink,
-          onPrimary: Colors.white,
-          secondary: AppColors.thread,
-          onSecondary: AppColors.ink,
-          surface: AppColors.card,
-          onSurface: AppColors.ink,
+          primary: p.primary,
+          onPrimary: p.onPrimary,
+          secondary: p.accent,
+          onSecondary: p.onPrimary,
+          primaryContainer: selectedTint,
+          onPrimaryContainer: p.ink,
+          secondaryContainer: selectedTint,
+          onSecondaryContainer: p.ink,
+          surface: p.card,
+          onSurface: p.ink,
+          onSurfaceVariant: p.slate,
+          surfaceContainerLowest: p.card,
+          surfaceContainerLow: p.card,
+          surfaceContainer: p.card,
+          surfaceContainerHigh: p.card,
+          surfaceContainerHighest: p.line,
+          outline: p.slate,
+          outlineVariant: p.line,
+          error: p.danger,
+          onError: p.onPrimary,
+          errorContainer: p.dangerSurface,
+          onErrorContainer: p.danger,
         );
+
+    final headingStyle = TextStyle(
+      fontFamily: AppFonts.heading,
+      fontWeight: FontWeight.w700,
+      color: p.ink,
+    );
 
     return ThemeData(
       useMaterial3: true,
+      brightness: brightness,
+      fontFamily: AppFonts.body,
+      extensions: [p],
       colorScheme: scheme,
-      // Sayfa zemini şeffaf: her sayfanın arkasına silik ahşap desenli krem
-      // zemin, sayfa geçişi tarafından çizilir (bkz. WoodPageTransitionsBuilder).
+      // Sayfa zemini şeffaf: her sayfanın arkasına ahşap dokulu zemini sayfa
+      // geçişi koyar (bkz. WoodPageTransitionsBuilder).
       scaffoldBackgroundColor: Colors.transparent,
-      canvasColor: AppColors.chalk,
+      canvasColor: p.card,
       pageTransitionsTheme: const PageTransitionsTheme(
         builders: {
           TargetPlatform.android: WoodPageTransitionsBuilder(),
@@ -56,128 +77,169 @@ class AppTheme {
           TargetPlatform.fuchsia: WoodPageTransitionsBuilder(),
         },
       ),
-      appBarTheme: const AppBarTheme(
-        // Opak krem: kaydırılan içerik başlığın altında görünmesin.
-        backgroundColor: AppColors.chalk,
-        foregroundColor: AppColors.ink,
+      appBarTheme: AppBarTheme(
+        // Şeffaf: ahşap zemin başlıkta da kesilmeden sürer. İçerik başlığın
+        // altından başladığı için yazıyla çakışmaz.
+        backgroundColor: Colors.transparent,
+        foregroundColor: p.ink,
         elevation: 0,
         scrolledUnderElevation: 0,
         centerTitle: false,
-        systemOverlayStyle: SystemUiOverlayStyle.dark,
-        titleTextStyle: TextStyle(
-          color: AppColors.ink,
+        systemOverlayStyle: isDark
+            ? SystemUiOverlayStyle.light
+            : SystemUiOverlayStyle.dark,
+        titleTextStyle: headingStyle.copyWith(
           fontSize: 28,
-          fontWeight: FontWeight.w800,
-          letterSpacing: -0.8,
+          letterSpacing: -0.3,
         ),
       ),
-      textTheme: const TextTheme(
-        titleLarge: TextStyle(
-          fontSize: 17,
-          fontWeight: FontWeight.w800,
-          color: AppColors.ink,
-          letterSpacing: -0.2,
-        ),
-        titleMedium: TextStyle(
-          fontSize: 15,
-          fontWeight: FontWeight.w700,
-          color: AppColors.ink,
-          letterSpacing: -0.1,
-        ),
-        bodyMedium: TextStyle(
+      textTheme: TextTheme(
+        titleLarge: headingStyle.copyWith(fontSize: 18),
+        titleMedium: headingStyle.copyWith(fontSize: 16),
+        titleSmall: TextStyle(
           fontSize: 14,
-          color: AppColors.slate,
-          height: 1.35,
+          fontWeight: FontWeight.w700,
+          color: p.ink,
         ),
-        bodySmall: TextStyle(fontSize: 12, color: AppColors.slate, height: 1.3),
+        bodyLarge: TextStyle(color: p.ink),
+        bodyMedium: TextStyle(fontSize: 14, color: p.slate, height: 1.35),
+        bodySmall: TextStyle(fontSize: 12, color: p.slate, height: 1.3),
       ),
-      cardTheme: const CardThemeData(color: AppColors.card),
-      progressIndicatorTheme: const ProgressIndicatorThemeData(
-        color: AppColors.oak,
-      ),
-      bottomSheetTheme: const BottomSheetThemeData(
-        backgroundColor: AppColors.card,
+      cardTheme: CardThemeData(color: p.card),
+      dividerTheme: DividerThemeData(color: p.line),
+      progressIndicatorTheme: ProgressIndicatorThemeData(color: p.accent),
+      bottomSheetTheme: BottomSheetThemeData(
+        backgroundColor: p.card,
         surfaceTintColor: Colors.transparent,
       ),
       navigationBarTheme: NavigationBarThemeData(
-        backgroundColor: AppColors.card,
-        indicatorColor: AppColors.thread.withValues(alpha: 0.45),
+        backgroundColor: p.nav,
+        indicatorColor: indicator,
         height: 70,
         elevation: 0,
         surfaceTintColor: Colors.transparent,
         labelTextStyle: WidgetStateProperty.all(
-          const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600),
+          TextStyle(
+            fontFamily: AppFonts.body,
+            fontSize: 11.5,
+            fontWeight: FontWeight.w600,
+            color: p.ink,
+          ),
         ),
         iconTheme: WidgetStateProperty.resolveWith((states) {
           final selected = states.contains(WidgetState.selected);
-          return IconThemeData(
-            color: selected ? AppColors.ink : AppColors.slate,
-            size: 24,
-          );
+          return IconThemeData(color: selected ? p.ink : p.slate, size: 24);
         }),
       ),
       chipTheme: ChipThemeData(
-        backgroundColor: AppColors.card,
-        selectedColor: AppColors.ink,
-        side: const BorderSide(color: AppColors.line),
+        backgroundColor: p.card,
+        selectedColor: p.primary,
+        side: BorderSide(color: p.line),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        // Seçili çipin zemini koyu ceviz: yazı beyaza dönmeli, yoksa
-        // koyu zeminde koyu yazı görünmez olur (mevsim çipleri vb.).
+        // Seçili çipin yazısı zeminiyle birlikte değişmeli; yoksa aynı tonda
+        // kalıp kutunun içinde kaybolur (mevsim ve kategori çipleri vb.).
         labelStyle: TextStyle(
+          fontFamily: AppFonts.body,
           fontWeight: FontWeight.w600,
           color: WidgetStateColor.resolveWith(
-            (states) => states.contains(WidgetState.selected)
-                ? Colors.white
-                : AppColors.ink,
+            (states) =>
+                states.contains(WidgetState.selected) ? p.onPrimary : p.ink,
           ),
         ),
-        checkmarkColor: Colors.white,
-        secondaryLabelStyle: const TextStyle(
+        checkmarkColor: p.onPrimary,
+        secondaryLabelStyle: TextStyle(
+          fontFamily: AppFonts.body,
           fontWeight: FontWeight.w600,
-          color: Colors.white,
+          color: p.onPrimary,
         ),
+        iconTheme: IconThemeData(color: p.slate, size: 18),
+        deleteIconColor: p.slate,
         showCheckmark: false,
       ),
+      segmentedButtonTheme: SegmentedButtonThemeData(
+        style: ButtonStyle(
+          backgroundColor: WidgetStateProperty.resolveWith(
+            (s) => s.contains(WidgetState.selected) ? p.primary : p.card,
+          ),
+          foregroundColor: WidgetStateProperty.resolveWith(
+            (s) => s.contains(WidgetState.selected) ? p.onPrimary : p.ink,
+          ),
+          side: WidgetStatePropertyAll(BorderSide(color: p.line)),
+        ),
+      ),
+      // Pasif düğmenin yazısı da okunur kalır (varsayılan çok silik).
+      filledButtonTheme: FilledButtonThemeData(
+        style: ButtonStyle(
+          backgroundColor: WidgetStateProperty.resolveWith(
+            (s) => s.contains(WidgetState.disabled) ? p.line : null,
+          ),
+          foregroundColor: WidgetStateProperty.resolveWith(
+            (s) => s.contains(WidgetState.disabled) ? p.slate : null,
+          ),
+        ),
+      ),
+      outlinedButtonTheme: OutlinedButtonThemeData(
+        style: OutlinedButton.styleFrom(
+          foregroundColor: p.ink,
+          backgroundColor: p.card,
+          side: BorderSide(color: p.line),
+        ),
+      ),
+      switchTheme: SwitchThemeData(
+        thumbColor: WidgetStateProperty.resolveWith(
+          (s) => s.contains(WidgetState.selected) ? p.onPrimary : p.slate,
+        ),
+        trackColor: WidgetStateProperty.resolveWith(
+          (s) => s.contains(WidgetState.selected) ? p.primary : p.line,
+        ),
+        trackOutlineColor: WidgetStateProperty.resolveWith(
+          (s) => s.contains(WidgetState.selected)
+              ? Colors.transparent
+              : p.slate.withValues(alpha: 0.5),
+        ),
+      ),
+      listTileTheme: ListTileThemeData(iconColor: p.ink),
       floatingActionButtonTheme: FloatingActionButtonThemeData(
-        backgroundColor: AppColors.ink,
-        foregroundColor: Colors.white,
+        backgroundColor: p.primary,
+        foregroundColor: p.onPrimary,
         elevation: 4,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
       ),
       snackBarTheme: SnackBarThemeData(
-        backgroundColor: AppColors.ink,
-        contentTextStyle: const TextStyle(color: Colors.white, fontSize: 14),
+        backgroundColor: p.primary,
+        contentTextStyle: TextStyle(
+          fontFamily: AppFonts.body,
+          color: p.onPrimary,
+          fontSize: 14,
+        ),
+        actionTextColor: p.onPrimary,
         behavior: SnackBarBehavior.floating,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
-        fillColor: AppColors.card,
+        fillColor: p.card,
         contentPadding: const EdgeInsets.symmetric(
           horizontal: 16,
           vertical: 14,
         ),
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(14),
-          borderSide: const BorderSide(color: AppColors.line),
+          borderSide: BorderSide(color: p.line),
         ),
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(14),
-          borderSide: const BorderSide(color: AppColors.line),
+          borderSide: BorderSide(color: p.line),
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(14),
-          borderSide: const BorderSide(color: AppColors.ink, width: 1.6),
+          borderSide: BorderSide(color: p.primary, width: 1.6),
         ),
       ),
       dialogTheme: DialogThemeData(
-        backgroundColor: AppColors.card,
+        backgroundColor: p.card,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        titleTextStyle: const TextStyle(
-          color: AppColors.ink,
-          fontSize: 18,
-          fontWeight: FontWeight.w800,
-        ),
+        titleTextStyle: headingStyle.copyWith(fontSize: 19),
       ),
     );
   }

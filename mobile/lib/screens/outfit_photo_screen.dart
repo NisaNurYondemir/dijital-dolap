@@ -13,7 +13,7 @@ import 'package:dijital_dolap/providers/clothing_provider.dart';
 import 'package:dijital_dolap/providers/occasion_provider.dart';
 import 'package:dijital_dolap/providers/outfit_provider.dart';
 import 'package:dijital_dolap/providers/wear_provider.dart';
-import 'package:dijital_dolap/theme/app_theme.dart';
+import 'package:dijital_dolap/theme/app_palette.dart';
 import 'package:dijital_dolap/utils/error_text.dart';
 import 'package:dijital_dolap/widgets/category_picker_sheet.dart';
 import 'package:dijital_dolap/widgets/clothing_fields.dart';
@@ -338,7 +338,6 @@ class _OutfitPhotoScreenState extends State<OutfitPhotoScreen> {
     final theme = Theme.of(context);
     final ready = _parts.where((p) => p.ready && !p.saved).length;
     return Scaffold(
-      backgroundColor: AppColors.chalk,
       appBar: AppBar(title: const Text('Kombin fotoğrafından ekle')),
       bottomNavigationBar: _parts.isEmpty
           ? null
@@ -348,11 +347,11 @@ class _OutfitPhotoScreenState extends State<OutfitPhotoScreen> {
                 child: FilledButton.icon(
                   onPressed: _saving || ready == 0 ? null : _saveSelected,
                   icon: _saving
-                      ? const SizedBox(
+                      ? SizedBox(
                           width: 18,
                           height: 18,
                           child: CircularProgressIndicator(
-                              strokeWidth: 2, color: Colors.white),
+                              strokeWidth: 2, color: context.colors.slate),
                         )
                       : const Icon(Icons.save_outlined),
                   label: Text(_saveAsOutfit && ready >= 2
@@ -367,7 +366,7 @@ class _OutfitPhotoScreenState extends State<OutfitPhotoScreen> {
           _photoBox(theme),
           if (_error != null) ...[
             const SizedBox(height: 12),
-            Text(_error!, style: const TextStyle(color: Colors.redAccent)),
+            Text(_error!, style: TextStyle(color: context.colors.danger)),
           ],
           if (_parts.isNotEmpty) ...[
             const SizedBox(height: 16),
@@ -397,9 +396,9 @@ class _OutfitPhotoScreenState extends State<OutfitPhotoScreen> {
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: context.colors.card,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppColors.line),
+        border: Border.all(color: context.colors.line),
       ),
       child: count < 2
           ? const Text('Kombin puanı için en az iki parça seç.')
@@ -422,7 +421,7 @@ class _OutfitPhotoScreenState extends State<OutfitPhotoScreen> {
                       children: [
                         Row(
                           children: [
-                            const Icon(Icons.auto_awesome, color: AppColors.ink),
+                            Icon(Icons.auto_awesome, color: context.colors.ink),
                             const SizedBox(width: 8),
                             Text(
                               '${score.percentLabel} · ${score.levelLabel}',
@@ -455,9 +454,9 @@ class _OutfitPhotoScreenState extends State<OutfitPhotoScreen> {
     return Container(
       padding: const EdgeInsets.fromLTRB(4, 4, 4, 12),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: context.colors.card,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppColors.line),
+        border: Border.all(color: context.colors.line),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -527,16 +526,16 @@ class _OutfitPhotoScreenState extends State<OutfitPhotoScreen> {
       height: _bytes == null ? null : 260,
       padding: _bytes == null ? const EdgeInsets.all(18) : null,
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: context.colors.card,
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: AppColors.line),
+        border: Border.all(color: context.colors.line),
       ),
       clipBehavior: Clip.antiAlias,
       child: _bytes == null
           ? Column(
               children: [
-                const Icon(Icons.accessibility_new,
-                    size: 44, color: AppColors.slate),
+                Icon(Icons.accessibility_new,
+                    size: 44, color: context.colors.slate),
                 const SizedBox(height: 10),
                 Text('Boydan bir fotoğraf seç',
                     style: theme.textTheme.titleMedium),
@@ -573,8 +572,8 @@ class _OutfitPhotoScreenState extends State<OutfitPhotoScreen> {
                 Image.memory(_bytes!, fit: BoxFit.contain),
                 if (_analyzing)
                   Container(
-                    color: AppColors.chalk.withValues(alpha: 0.93),
-                    child: const Center(
+                    color: context.colors.background.withValues(alpha: 0.93),
+                    child: Center(
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
                         children: [
@@ -583,7 +582,7 @@ class _OutfitPhotoScreenState extends State<OutfitPhotoScreen> {
                           Text(
                             'Parçaları ayırıyorum...',
                             style: TextStyle(
-                              color: AppColors.ink,
+                              color: context.colors.ink,
                               fontWeight: FontWeight.w700,
                             ),
                           ),
@@ -619,10 +618,10 @@ class _OutfitPhotoScreenState extends State<OutfitPhotoScreen> {
     return Container(
       margin: const EdgeInsets.only(bottom: 10),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: context.colors.card,
         borderRadius: BorderRadius.circular(16),
         border: Border.all(
-          color: part.selected && !part.saved ? AppColors.ink : AppColors.line,
+          color: part.selected && !part.saved ? context.colors.primary : context.colors.line,
         ),
       ),
       child: InkWell(
@@ -643,7 +642,8 @@ class _OutfitPhotoScreenState extends State<OutfitPhotoScreen> {
               ),
               ClipRRect(
                 borderRadius: BorderRadius.circular(10),
-                child: SizedBox(
+                child: Container(
+                  color: context.colors.tile,
                   width: 64,
                   height: 76,
                   child: Image.network(
@@ -669,7 +669,7 @@ class _OutfitPhotoScreenState extends State<OutfitPhotoScreen> {
                             decoration: BoxDecoration(
                               color: part.color,
                               shape: BoxShape.circle,
-                              border: Border.all(color: AppColors.line),
+                              border: Border.all(color: context.colors.line),
                             ),
                           ),
                         Expanded(
@@ -689,12 +689,12 @@ class _OutfitPhotoScreenState extends State<OutfitPhotoScreen> {
                     ),
                     if (part.saved)
                       Text('Kaydedildi',
-                          style: TextStyle(color: Colors.green.shade700)),
+                          style: TextStyle(color: context.colors.success)),
                   ],
                 ),
               ),
               if (!part.saved)
-                const Icon(Icons.edit_outlined, color: AppColors.slate),
+                Icon(Icons.edit_outlined, color: context.colors.slate),
             ],
           ),
         ),
@@ -770,7 +770,8 @@ class _PartEditorSheetState extends State<_PartEditorSheet> {
             children: [
               ClipRRect(
                 borderRadius: BorderRadius.circular(10),
-                child: SizedBox(
+                child: Container(
+                  color: context.colors.tile,
                   width: 72,
                   height: 86,
                   child: Image.network(
@@ -832,6 +833,7 @@ class _PartEditorSheetState extends State<_PartEditorSheet> {
           ),
           const SizedBox(height: 8),
           DropdownButtonFormField<String>(
+            style: Theme.of(context).textTheme.bodyLarge,
             key: ValueKey('pattern-${p.pattern}'),
             initialValue: kPatternLabels.containsKey(p.pattern) ? p.pattern : null,
             decoration: const InputDecoration(

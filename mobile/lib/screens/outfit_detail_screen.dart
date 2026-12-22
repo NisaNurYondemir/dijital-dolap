@@ -3,15 +3,16 @@ import 'package:dijital_dolap/providers/calendar_provider.dart';
 import 'package:dijital_dolap/widgets/reservation_guard.dart';
 import 'package:provider/provider.dart';
 import 'package:dijital_dolap/data/api_client.dart';
+import 'package:dijital_dolap/data/app_refresh.dart';
 import 'package:dijital_dolap/data/outfit_repository.dart';
 import 'package:dijital_dolap/models/outfit.dart';
 import 'package:dijital_dolap/models/wear_entry.dart';
 import 'package:dijital_dolap/providers/outfit_provider.dart';
-import 'package:dijital_dolap/providers/wear_provider.dart';
-import 'package:dijital_dolap/theme/app_theme.dart';
+import 'package:dijital_dolap/theme/app_palette.dart';
 import 'package:dijital_dolap/utils/error_text.dart';
-import 'package:dijital_dolap/widgets/clothing_thumb.dart';
-import 'package:dijital_dolap/widgets/wear_feedback_sheet.dart';
+import 'package:dijital_dolap/widgets/outfit_board.dart';
+import 'package:dijital_dolap/widgets/outfit_feedback_buttons.dart';
+import 'package:dijital_dolap/widgets/wear_action.dart';
 import 'package:dijital_dolap/widgets/wear_photo.dart';
 
 /// Bir kombinin detay sayfası: görseller, isim/açıklama, skor, amaç
@@ -75,7 +76,7 @@ class _OutfitDetailScreenState extends State<OutfitDetailScreen> {
                 url,
                 fit: BoxFit.cover,
                 errorBuilder: (_, _, _) => Container(
-                  color: AppColors.line,
+                  color: context.colors.line,
                   child: const Icon(Icons.broken_image_outlined,
                       color: Colors.white70, size: 40),
                 ),
@@ -198,30 +199,17 @@ class _OutfitDetailScreenState extends State<OutfitDetailScreen> {
   }
 
   Future<void> _worn() async {
-    final wear = context.read<WearProvider>();
-    final allowed = await confirmWearIfReserved(
-      context,
-      outfitId: _saved ? _outfit.id : null,
-      clothingIds: _saved ? const [] : _outfit.clothes.map((c) => c.id).toList(),
-    );
-    if (!allowed || !mounted) return;
-    final entry = _saved
-        ? await wear.log(outfitId: _outfit.id)
-        : await wear.log(
-            clothingIds: _outfit.clothes.map((c) => c.id).toList(),
-          );
-    if (!mounted) return;
-    if (entry == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(wear.error ?? 'Giyim kaydedilemedi')),
-      );
-      return;
-    }
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Giyildi olarak işaretlendi!')),
-    );
-    await showWearFeedbackSheet(context, entry);
-    if (mounted && _saved) _loadHistory();
+    final entry = await wearOutfit(context, _outfit);
+    if (entry != null && mounted && _saved) _loadHistory();
+  }
+
+  /// Beğenilmeyen öneri listelerden kalkar, sayfa kapanır.
+  void _onDisliked() {
+    context.read<OutfitProvider>().dismissSuggestion([
+      for (final c in _outfit.clothes) c.id,
+    ]);
+    AppRefresh.suggestions.value++;
+    Navigator.of(context).pop();
   }
 
   Future<void> _toggleFavorite() async {
@@ -261,7 +249,6 @@ class _OutfitDetailScreenState extends State<OutfitDetailScreen> {
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
     return Scaffold(
-      backgroundColor: AppColors.chalk,
       appBar: AppBar(
         title: Text(_outfit.displayName),
         actions: [
@@ -286,7 +273,7 @@ class _OutfitDetailScreenState extends State<OutfitDetailScreen> {
                   : 'Favorilere ekle',
               icon: Icon(
                 _outfit.isFavorite ? Icons.favorite : Icons.favorite_border,
-                color: _outfit.isFavorite ? Colors.redAccent : AppColors.slate,
+                color: _outfit.isFavorite ? context.colors.danger : context.colors.slate,
               ),
               onPressed: _toggleFavorite,
             ),
@@ -302,23 +289,14 @@ class _OutfitDetailScreenState extends State<OutfitDetailScreen> {
           Container(
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
-              color: Colors.white,
+              color: context.colors.card,
               borderRadius: BorderRadius.circular(18),
-              border: Border.all(color: AppColors.line),
+              border: Border.all(color: context.colors.line),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                SizedBox(
-                  height: 110,
-                  child: ListView.separated(
-                    scrollDirection: Axis.horizontal,
-                    itemCount: _outfit.clothes.length,
-                    separatorBuilder: (_, _) => const SizedBox(width: 8),
-                    itemBuilder: (_, i) =>
-                        ClothingThumb(item: _outfit.clothes[i], height: 110),
-                  ),
-                ),
+                OutfitBoard(items: _outfit.clothes, height: 290),
                 const SizedBox(height: 10),
                 if (_outfit.reservedEvent != null) ...[
                   ReservedBadge(event: _outfit.reservedEvent!),
@@ -334,15 +312,15 @@ class _OutfitDetailScreenState extends State<OutfitDetailScreen> {
                             vertical: 3,
                           ),
                           decoration: BoxDecoration(
-                            color: AppColors.thread.withValues(alpha: 0.22),
+                            color: context.colors.accent.withValues(alpha: 0.22),
                             borderRadius: BorderRadius.circular(10),
                           ),
                           child: Text(
                             _outfit.scoreBadgeLabel,
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 11,
                               fontWeight: FontWeight.w800,
-                              color: AppColors.ink,
+                              color: context.colors.ink,
                             ),
                           ),
                         ),
@@ -351,7 +329,7 @@ class _OutfitDetailScreenState extends State<OutfitDetailScreen> {
                         child: Text(
                           _outfit.scoreLabel,
                           style: text.bodySmall?.copyWith(
-                            color: AppColors.slate,
+                            color: context.colors.slate,
                             fontWeight: FontWeight.w700,
                           ),
                         ),
@@ -385,10 +363,10 @@ class _OutfitDetailScreenState extends State<OutfitDetailScreen> {
                           ),
                           child: Text(
                             group.label,
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 11,
                               fontWeight: FontWeight.w700,
-                              color: AppColors.ink,
+                              color: context.colors.ink,
                             ),
                           ),
                         ),
@@ -397,16 +375,16 @@ class _OutfitDetailScreenState extends State<OutfitDetailScreen> {
                 ],
                 if (_outfit.reasons.isNotEmpty) ...[
                   const SizedBox(height: 8),
-                  for (final reason in _outfit.reasons.take(5))
+                  for (final reason in _outfit.reasons)
                     Padding(
                       padding: const EdgeInsets.only(bottom: 3),
                       child: Row(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Icon(
+                          Icon(
                             Icons.check_circle_outline,
                             size: 14,
-                            color: AppColors.slate,
+                            color: context.colors.slate,
                           ),
                           const SizedBox(width: 6),
                           Expanded(
@@ -424,7 +402,7 @@ class _OutfitDetailScreenState extends State<OutfitDetailScreen> {
                   Text(
                     _outfit.description!,
                     style: text.bodySmall?.copyWith(
-                      color: AppColors.slate,
+                      color: context.colors.slate,
                       height: 1.4,
                     ),
                   ),
@@ -435,6 +413,24 @@ class _OutfitDetailScreenState extends State<OutfitDetailScreen> {
                   icon: const Icon(Icons.check_circle_outline, size: 18),
                   label: const Text('Giydim'),
                 ),
+                if (!_saved) ...[
+                  const SizedBox(height: 4),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          'Bu öneri nasıl?',
+                          style: text.bodySmall,
+                        ),
+                      ),
+                      OutfitFeedbackButtons(
+                        clothingIds: [for (final c in _outfit.clothes) c.id],
+                        initiallyLiked: _outfit.liked,
+                        onDisliked: _onDisliked,
+                      ),
+                    ],
+                  ),
+                ],
               ],
             ),
           ),
@@ -443,7 +439,7 @@ class _OutfitDetailScreenState extends State<OutfitDetailScreen> {
             Text(
               'Bu kombin henüz kaydedilmemiş. "Giydim" ile kaydedebilir veya '
               'kombinler ekranından kaydedip giyim geçmişini burada izleyebilirsin.',
-              style: text.bodySmall?.copyWith(color: AppColors.slate),
+              style: text.bodySmall?.copyWith(color: context.colors.slate),
             )
           else ...[
             Text('Giyim geçmişi', style: text.titleMedium),
@@ -463,7 +459,7 @@ class _OutfitDetailScreenState extends State<OutfitDetailScreen> {
                   return Padding(
                     padding: const EdgeInsets.all(12),
                     child: Text(_error!,
-                        style: const TextStyle(color: Colors.redAccent)),
+                        style: TextStyle(color: context.colors.danger)),
                   );
                 }
                 final summary = <String>[
@@ -477,7 +473,7 @@ class _OutfitDetailScreenState extends State<OutfitDetailScreen> {
                   children: [
                     Text(
                       summary.join(' · '),
-                      style: text.bodySmall?.copyWith(color: AppColors.slate),
+                      style: text.bodySmall?.copyWith(color: context.colors.slate),
                     ),
                     const SizedBox(height: 8),
                     if (entries.isEmpty)
@@ -485,7 +481,7 @@ class _OutfitDetailScreenState extends State<OutfitDetailScreen> {
                         'Bu kombin henüz giyilmemiş. Giydikçe geçmişi burada '
                         'göreceksin: tarih, verdiğin puan, sıcaklık hissi ve '
                         'o günkü hava.',
-                        style: text.bodySmall?.copyWith(color: AppColors.slate),
+                        style: text.bodySmall?.copyWith(color: context.colors.slate),
                       )
                     else
                       for (final entry in entries)
@@ -528,9 +524,9 @@ class _HistoryTile extends StatelessWidget {
       margin: const EdgeInsets.only(bottom: 8),
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: context.colors.card,
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: AppColors.line),
+        border: Border.all(color: context.colors.line),
       ),
       child: Row(
         children: [
@@ -547,7 +543,7 @@ class _HistoryTile extends StatelessWidget {
                   const SizedBox(height: 3),
                   Text(
                     parts.join(' · '),
-                    style: text.bodySmall?.copyWith(color: AppColors.slate),
+                    style: text.bodySmall?.copyWith(color: context.colors.slate),
                   ),
                 ],
                 if (entry.note?.isNotEmpty == true) ...[
@@ -556,7 +552,7 @@ class _HistoryTile extends StatelessWidget {
                     '“${entry.note}”',
                     style: text.bodySmall?.copyWith(
                       fontStyle: FontStyle.italic,
-                      color: AppColors.ink,
+                      color: context.colors.ink,
                     ),
                   ),
                 ],
@@ -570,7 +566,7 @@ class _HistoryTile extends StatelessWidget {
                 Icon(
                   Icons.star_rounded,
                   size: 18,
-                  color: AppColors.thread,
+                  color: context.colors.accent,
                 ),
                 Text(
                   '${entry.rating}',

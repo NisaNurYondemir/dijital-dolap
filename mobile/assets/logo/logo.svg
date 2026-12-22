@@ -1,68 +1,68 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
   <defs>
     <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#FBF5EC"/>
-      <stop offset="1" stop-color="#F1E4D1"/>
+      <stop offset="0" stop-color="#FBF2EF"/>
+      <stop offset="1" stop-color="#F1DED7"/>
     </linearGradient>
     <linearGradient id="doorL" x1="0" y1="0" x2="1" y2="0">
-      <stop offset="0" stop-color="#B7844F"/>
-      <stop offset="1" stop-color="#D3A46D"/>
+      <stop offset="0" stop-color="#B77662"/>
+      <stop offset="1" stop-color="#D3947F"/>
     </linearGradient>
     <linearGradient id="doorR" x1="1" y1="0" x2="0" y2="0">
-      <stop offset="0" stop-color="#B7844F"/>
-      <stop offset="1" stop-color="#D3A46D"/>
+      <stop offset="0" stop-color="#B77662"/>
+      <stop offset="1" stop-color="#D3947F"/>
     </linearGradient>
     <radialGradient id="knob" cx="0.35" cy="0.35" r="0.7">
-      <stop offset="0" stop-color="#F7E2B5"/>
-      <stop offset="1" stop-color="#B98A3E"/>
+      <stop offset="0" stop-color="#F7D1C1"/>
+      <stop offset="1" stop-color="#B96F54"/>
     </radialGradient>
     <radialGradient id="head" cx="0.45" cy="0.35" r="0.75">
       <stop offset="0" stop-color="#FFFFFF"/>
-      <stop offset="1" stop-color="#F1EAE1"/>
+      <stop offset="1" stop-color="#F1E7E4"/>
     </radialGradient>
   </defs>
   <rect width="1024" height="1024" rx="230" fill="url(#bg)"/>
   <!-- dolap gövdesi -->
-  <rect x="214" y="196" width="596" height="690" rx="34" fill="#6B4A33"/>
-  <rect x="186" y="150" width="652" height="74" rx="28" fill="#55392A"/>
-  <rect x="262" y="872" width="60" height="44" rx="12" fill="#55392A"/>
-  <rect x="702" y="872" width="60" height="44" rx="12" fill="#55392A"/>
+  <rect x="214" y="196" width="596" height="690" rx="34" fill="#6B463D"/>
+  <rect x="186" y="150" width="652" height="74" rx="28" fill="#553832"/>
+  <rect x="262" y="872" width="60" height="44" rx="12" fill="#553832"/>
+  <rect x="702" y="872" width="60" height="44" rx="12" fill="#553832"/>
   <!-- iç karanlık -->
-  <rect x="246" y="240" width="532" height="610" rx="10" fill="#2E2018"/>
+  <rect x="246" y="240" width="532" height="610" rx="10" fill="#2E1F1C"/>
   <!-- kapaklar (aralık) -->
   <path d="M246 240 L462 256 L462 834 L246 850 Z" fill="url(#doorL)"/>
   <path d="M778 240 L562 256 L562 834 L778 850 Z" fill="url(#doorR)"/>
   <!-- kapak panelleri -->
-  <path d="M282 290 L428 298 L428 560 L282 566 Z" fill="none" stroke="#9C6B40" stroke-width="10" stroke-linejoin="round"/>
-  <path d="M282 612 L428 614 L428 796 L282 806 Z" fill="none" stroke="#9C6B40" stroke-width="10" stroke-linejoin="round"/>
-  <path d="M742 290 L596 298 L596 560 L742 566 Z" fill="none" stroke="#9C6B40" stroke-width="10" stroke-linejoin="round"/>
-  <path d="M742 612 L596 614 L596 796 L742 806 Z" fill="none" stroke="#9C6B40" stroke-width="10" stroke-linejoin="round"/>
+  <path d="M282 290 L428 298 L428 560 L282 566 Z" fill="none" stroke="#9C6151" stroke-width="10" stroke-linejoin="round"/>
+  <path d="M282 612 L428 614 L428 796 L282 806 Z" fill="none" stroke="#9C6151" stroke-width="10" stroke-linejoin="round"/>
+  <path d="M742 290 L596 298 L596 560 L742 566 Z" fill="none" stroke="#9C6151" stroke-width="10" stroke-linejoin="round"/>
+  <path d="M742 612 L596 614 L596 796 L742 806 Z" fill="none" stroke="#9C6151" stroke-width="10" stroke-linejoin="round"/>
   <!-- kulplar -->
   <circle cx="444" cy="660" r="16" fill="url(#knob)"/>
   <circle cx="580" cy="660" r="16" fill="url(#knob)"/>
   <!-- ayıcık gölgesi -->
-  <ellipse cx="512" cy="560" rx="150" ry="40" fill="#2E2018" opacity="0.25"/>
+  <ellipse cx="512" cy="560" rx="150" ry="40" fill="#2E1F1C" opacity="0.25"/>
   <!-- kulaklar -->
-  <circle cx="408" cy="336" r="52" fill="#FFFFFF" stroke="#E3D6C6" stroke-width="8"/>
-  <circle cx="616" cy="336" r="52" fill="#FFFFFF" stroke="#E3D6C6" stroke-width="8"/>
-  <circle cx="408" cy="336" r="27" fill="#F2D2C6"/>
-  <circle cx="616" cy="336" r="27" fill="#F2D2C6"/>
+  <circle cx="408" cy="336" r="52" fill="#FFFFFF" stroke="#E3D1CB" stroke-width="8"/>
+  <circle cx="616" cy="336" r="52" fill="#FFFFFF" stroke="#E3D1CB" stroke-width="8"/>
+  <circle cx="408" cy="336" r="27" fill="#F2D4CE"/>
+  <circle cx="616" cy="336" r="27" fill="#F2D4CE"/>
   <!-- kafa -->
-  <ellipse cx="512" cy="448" rx="146" ry="128" fill="url(#head)" stroke="#E3D6C6" stroke-width="8"/>
+  <ellipse cx="512" cy="448" rx="146" ry="128" fill="url(#head)" stroke="#E3D1CB" stroke-width="8"/>
   <!-- yanaklar -->
-  <ellipse cx="428" cy="488" rx="26" ry="16" fill="#F4C3B3" opacity="0.8"/>
-  <ellipse cx="596" cy="488" rx="26" ry="16" fill="#F4C3B3" opacity="0.8"/>
+  <ellipse cx="428" cy="488" rx="26" ry="16" fill="#F4C7BF" opacity="0.8"/>
+  <ellipse cx="596" cy="488" rx="26" ry="16" fill="#F4C7BF" opacity="0.8"/>
   <!-- gözler -->
-  <circle cx="460" cy="432" r="16" fill="#2B1D14"/>
-  <circle cx="564" cy="432" r="16" fill="#2B1D14"/>
+  <circle cx="460" cy="432" r="16" fill="#2B1C18"/>
+  <circle cx="564" cy="432" r="16" fill="#2B1C18"/>
   <circle cx="465" cy="426" r="5.5" fill="#FFFFFF"/>
   <circle cx="569" cy="426" r="5.5" fill="#FFFFFF"/>
   <!-- ağız bölgesi -->
-  <ellipse cx="512" cy="494" rx="60" ry="44" fill="#F6EEE5"/>
-  <ellipse cx="512" cy="474" rx="22" ry="15" fill="#3A281C"/>
-  <path d="M512 489 Q512 506 494 510 M512 489 Q512 506 530 510" fill="none" stroke="#3A281C" stroke-width="6" stroke-linecap="round"/>
+  <ellipse cx="512" cy="494" rx="60" ry="44" fill="#F6EBE8"/>
+  <ellipse cx="512" cy="474" rx="22" ry="15" fill="#3A2621"/>
+  <path d="M512 489 Q512 506 494 510 M512 489 Q512 506 530 510" fill="none" stroke="#3A2621" stroke-width="6" stroke-linecap="round"/>
   <!-- patiler (kapak kenarlarını tutuyor) -->
-  <ellipse cx="450" cy="590" rx="40" ry="32" fill="#FFFFFF" stroke="#E3D6C6" stroke-width="8"/>
-  <ellipse cx="574" cy="590" rx="40" ry="32" fill="#FFFFFF" stroke="#E3D6C6" stroke-width="8"/>
-  <path d="M438 572 L438 588 M456 570 L456 586 M562 570 L562 586 M580 572 L580 588" stroke="#E3D6C6" stroke-width="6" stroke-linecap="round"/>
+  <ellipse cx="450" cy="590" rx="40" ry="32" fill="#FFFFFF" stroke="#E3D1CB" stroke-width="8"/>
+  <ellipse cx="574" cy="590" rx="40" ry="32" fill="#FFFFFF" stroke="#E3D1CB" stroke-width="8"/>
+  <path d="M438 572 L438 588 M456 570 L456 586 M562 570 L562 586 M580 572 L580 588" stroke="#E3D1CB" stroke-width="6" stroke-linecap="round"/>
 </svg>

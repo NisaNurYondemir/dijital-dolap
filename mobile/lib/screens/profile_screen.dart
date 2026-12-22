@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:dijital_dolap/widgets/morning_notification_tile.dart';
+import 'package:dijital_dolap/widgets/theme_mode_tile.dart';
 import 'package:dijital_dolap/widgets/data_sharing.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
@@ -14,7 +15,7 @@ import 'package:dijital_dolap/providers/wear_provider.dart';
 import 'package:dijital_dolap/screens/laundry_screen.dart';
 import 'package:dijital_dolap/screens/preferences_screen.dart';
 import 'package:dijital_dolap/screens/occasion_groups_screen.dart';
-import 'package:dijital_dolap/theme/app_theme.dart';
+import 'package:dijital_dolap/theme/app_palette.dart';
 
 /// Yardım ve destek için yazılabilecek adres.
 const supportEmail = 'yondemirnisanur@gmail.com';
@@ -25,7 +26,7 @@ class ProfileScreen extends StatelessWidget {
   void _snack(BuildContext context, String text, {bool error = false}) {
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(
       content: Text(text),
-      backgroundColor: error ? Colors.redAccent : null,
+      backgroundColor: error ? context.colors.danger : null,
     ));
   }
 
@@ -51,10 +52,10 @@ class ProfileScreen extends StatelessWidget {
             ),
             if (hasAvatar)
               ListTile(
-                leading: const Icon(Icons.delete_outline,
-                    color: Colors.redAccent),
-                title: const Text('Fotoğrafı kaldır',
-                    style: TextStyle(color: Colors.redAccent)),
+                leading: Icon(Icons.delete_outline,
+                    color: context.colors.danger),
+                title: Text('Fotoğrafı kaldır',
+                    style: TextStyle(color: context.colors.danger)),
                 onTap: () => Navigator.pop(ctx, 'delete'),
               ),
           ],
@@ -158,7 +159,7 @@ class ProfileScreen extends StatelessWidget {
               if (error != null) {
                 ScaffoldMessenger.of(ctx).showSnackBar(SnackBar(
                   content: Text(error),
-                  backgroundColor: Colors.redAccent,
+                  backgroundColor: context.colors.danger,
                 ));
                 return;
               }
@@ -182,7 +183,7 @@ class ProfileScreen extends StatelessWidget {
     await showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
-        icon: const Icon(Icons.support_agent, size: 40, color: AppColors.ink),
+        icon: Icon(Icons.support_agent, size: 40, color: context.colors.ink),
         title: const Text('Yardım ve destek'),
         content: Column(
           mainAxisSize: MainAxisSize.min,
@@ -250,7 +251,7 @@ class ProfileScreen extends StatelessWidget {
           ),
           TextButton(
             onPressed: () => Navigator.pop(ctx, true),
-            style: TextButton.styleFrom(foregroundColor: Colors.redAccent),
+            style: TextButton.styleFrom(foregroundColor: context.colors.danger),
             child: const Text('Çıkış yap'),
           ),
         ],
@@ -283,7 +284,7 @@ class ProfileScreen extends StatelessWidget {
           ),
           TextButton(
             onPressed: () => Navigator.pop(ctx, true),
-            style: TextButton.styleFrom(foregroundColor: Colors.redAccent),
+            style: TextButton.styleFrom(foregroundColor: context.colors.danger),
             child: const Text('Hepsinden çık'),
           ),
         ],
@@ -366,7 +367,7 @@ class ProfileScreen extends StatelessWidget {
             ScaffoldMessenger.of(context).showSnackBar(
               SnackBar(
                 content: Text(error ?? 'Şifre başarıyla değiştirildi'),
-                backgroundColor: error != null ? Colors.redAccent : Colors.green,
+                backgroundColor: error != null ? context.colors.danger : context.colors.success,
               ),
             );
           },
@@ -412,15 +413,15 @@ class ProfileScreen extends StatelessWidget {
                     children: [
                       CircleAvatar(
                         radius: 32,
-                        backgroundColor: AppColors.thread,
+                        backgroundColor: context.colors.primary,
                         foregroundImage:
                             avatarUrl == null ? null : NetworkImage(avatarUrl),
                         child: Text(
                           initial,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 26,
                             fontWeight: FontWeight.w800,
-                            color: AppColors.ink,
+                            color: context.colors.onPrimary,
                           ),
                         ),
                       ),
@@ -430,12 +431,12 @@ class ProfileScreen extends StatelessWidget {
                         child: Container(
                           padding: const EdgeInsets.all(4),
                           decoration: BoxDecoration(
-                            color: AppColors.ink,
+                            color: context.colors.primary,
                             shape: BoxShape.circle,
-                            border: Border.all(color: Colors.white, width: 2),
+                            border: Border.all(color: context.colors.card, width: 2),
                           ),
-                          child: const Icon(Icons.photo_camera,
-                              size: 12, color: Colors.white),
+                          child: Icon(Icons.photo_camera,
+                              size: 12, color: context.colors.onPrimary),
                         ),
                       ),
                     ],
@@ -502,9 +503,11 @@ class ProfileScreen extends StatelessWidget {
                     ),
                   ),
                 ),
-                const Divider(height: 1, color: AppColors.line),
+                Divider(height: 1, color: context.colors.line),
+                const ThemeModeTile(),
+                Divider(height: 1, color: context.colors.line),
                 const MorningNotificationTile(),
-                const Divider(height: 1, color: AppColors.line),
+                Divider(height: 1, color: context.colors.line),
                 _NavTile(
                   icon: Icons.local_laundry_service_outlined,
                   title: 'Çamaşır',
@@ -516,7 +519,7 @@ class ProfileScreen extends StatelessWidget {
                     ),
                   ),
                 ),
-                const Divider(height: 1, color: AppColors.line),
+                Divider(height: 1, color: context.colors.line),
                 _NavTile(
                   icon: Icons.local_offer_outlined,
                   title: 'Amaç grupları',
@@ -527,7 +530,7 @@ class ProfileScreen extends StatelessWidget {
                     ),
                   ),
                 ),
-                const Divider(height: 1, color: AppColors.line),
+                Divider(height: 1, color: context.colors.line),
                 const DataSharingTile(),
               ],
             ),
@@ -544,20 +547,20 @@ class ProfileScreen extends StatelessWidget {
                   title: 'Profil fotoğrafı',
                   onTap: () => _editAvatar(context, avatarUrl != null),
                 ),
-                const Divider(height: 1, color: AppColors.line),
+                Divider(height: 1, color: context.colors.line),
                 _NavTile(
                   icon: Icons.badge_outlined,
                   title: 'Kullanıcı adını değiştir',
                   subtitle: username.isEmpty ? null : username,
                   onTap: () => _changeUsername(context, username),
                 ),
-                const Divider(height: 1, color: AppColors.line),
+                Divider(height: 1, color: context.colors.line),
                 _NavTile(
                   icon: Icons.lock_outline,
                   title: 'Şifre değiştir',
                   onTap: () => _changePassword(context),
                   ),
-                const Divider(height: 1, color: AppColors.line),
+                Divider(height: 1, color: context.colors.line),
                 _NavTile(
                   icon: Icons.help_outline,
                   title: 'Yardım ve destek',
@@ -574,8 +577,8 @@ class ProfileScreen extends StatelessWidget {
             icon: const Icon(Icons.logout),
             label: const Text('Çıkış yap'),
             style: OutlinedButton.styleFrom(
-              foregroundColor: Colors.redAccent,
-              side: const BorderSide(color: Colors.redAccent),
+              foregroundColor: context.colors.danger,
+              side: BorderSide(color: context.colors.danger),
               padding: const EdgeInsets.symmetric(vertical: 14),
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(16),
@@ -585,7 +588,7 @@ class ProfileScreen extends StatelessWidget {
           const SizedBox(height: 4),
           TextButton(
             onPressed: () => _logoutAllDevices(context),
-            style: TextButton.styleFrom(foregroundColor: Colors.redAccent),
+            style: TextButton.styleFrom(foregroundColor: context.colors.danger),
             child: const Text('Tüm cihazlardan çıkış yap'),
           ),
         ],
@@ -607,9 +610,9 @@ class _Panel extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: context.colors.card,
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: AppColors.line),
+        border: Border.all(color: context.colors.line),
       ),
       clipBehavior: Clip.antiAlias,
       // Şeffaf Material: ListTile'ın dokunma efekti ve arka plan uyarısı için
@@ -635,10 +638,10 @@ class _Stat extends StatelessWidget {
         children: [
           Text(
             value,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 24,
               fontWeight: FontWeight.w800,
-              color: AppColors.ink,
+              color: context.colors.ink,
             ),
           ),
           const SizedBox(height: 2),
@@ -665,9 +668,9 @@ class _SectionTitle extends StatelessWidget {
       padding: const EdgeInsets.only(left: 4, bottom: 8),
       child: Text(
         text,
-        style: const TextStyle(
+        style: TextStyle(
           fontWeight: FontWeight.w700,
-          color: AppColors.slate,
+          color: context.colors.slate,
           fontSize: 13,
         ),
       ),
@@ -692,12 +695,12 @@ class _NavTile extends StatelessWidget {
   Widget build(BuildContext context) {
     return ListTile(
       onTap: onTap,
-      leading: Icon(icon, color: AppColors.ink),
+      leading: Icon(icon, color: context.colors.ink),
       title: Text(title),
       subtitle: subtitle == null
           ? null
           : Text(subtitle!, style: const TextStyle(fontSize: 12)),
-      trailing: const Icon(Icons.chevron_right, color: AppColors.slate),
+      trailing: Icon(Icons.chevron_right, color: context.colors.slate),
     );
   }
 }

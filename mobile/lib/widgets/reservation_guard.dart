@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:dijital_dolap/theme/app_palette.dart';
 import 'package:dijital_dolap/data/outfit_repository.dart';
 import 'package:dijital_dolap/models/outfit_extras.dart';
 
@@ -53,7 +54,7 @@ class ReservedBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = Colors.deepPurple.shade700;
+    final color = context.colors.accent;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
       decoration: BoxDecoration(
@@ -72,7 +73,7 @@ class ReservedBadge extends StatelessWidget {
               style: TextStyle(
                 fontSize: 11,
                 fontWeight: FontWeight.w700,
-                color: color,
+                color: context.colors.ink,
               ),
             ),
           ),

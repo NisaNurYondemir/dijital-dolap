@@ -6,7 +6,7 @@ import 'package:dijital_dolap/models/clothing_item.dart';
 import 'package:dijital_dolap/models/laundry.dart';
 import 'package:dijital_dolap/providers/clothing_provider.dart';
 import 'package:dijital_dolap/providers/laundry_provider.dart';
-import 'package:dijital_dolap/theme/app_theme.dart';
+import 'package:dijital_dolap/theme/app_palette.dart';
 import 'package:dijital_dolap/utils/error_text.dart';
 import 'package:dijital_dolap/widgets/clothing_thumb.dart';
 
@@ -67,11 +67,11 @@ class _LaundryScreenState extends State<LaundryScreen> {
             const SizedBox(height: 24),
             const _SectionTitle('Otomatik kirli işaretleme'),
             const SizedBox(height: 8),
-            const Text(
+            Text(
               'Giyilme sayısı eşiği dolan parça otomatik olarak kirli '
               'sepetine düşer. İstemediğin kategoride otomatik işaretlemeyi '
               'kapatabilirsin; parçaları her zaman manuel de işaretleyebilirsin.',
-              style: TextStyle(fontSize: 13, color: AppColors.slate),
+              style: TextStyle(fontSize: 13, color: context.colors.slate),
             ),
             const SizedBox(height: 12),
             LaundryRulesPanel(rules: laundry.rules),
@@ -115,10 +115,10 @@ class _SectionTitle extends StatelessWidget {
   Widget build(BuildContext context) {
     return Text(
       text,
-      style: const TextStyle(
+      style: TextStyle(
         fontSize: 15,
         fontWeight: FontWeight.w800,
-        color: AppColors.ink,
+        color: context.colors.ink,
       ),
     );
   }
@@ -168,7 +168,7 @@ class _DirtyBasket extends StatelessWidget {
               ),
               Text(
                 '${items.length} parça',
-                style: const TextStyle(color: AppColors.slate, fontSize: 13),
+                style: TextStyle(color: context.colors.slate, fontSize: 13),
               ),
             ],
           ),
@@ -194,7 +194,7 @@ class _DirtyBasket extends StatelessWidget {
               ],
             ),
           ),
-          const Divider(height: 8, color: AppColors.line),
+          Divider(height: 8, color: context.colors.line),
           ...items.map((item) => _DirtyTile(
                 item: item,
                 selected: selected.contains(item.id),
@@ -260,7 +260,7 @@ class _DirtyTile extends StatelessWidget {
             ),
             Text(
               '${item.wearCountSinceWash} giyilme',
-              style: const TextStyle(color: AppColors.slate, fontSize: 12),
+              style: TextStyle(color: context.colors.slate, fontSize: 12),
             ),
           ],
         ),
@@ -313,7 +313,7 @@ class LaundryRulesPanel extends StatelessWidget {
               ],
             ),
             if (g < mains.length - 1)
-              const Divider(height: 1, color: AppColors.line),
+              Divider(height: 1, color: context.colors.line),
           ],
         ],
       ),
@@ -349,6 +349,7 @@ class _RuleTile extends StatelessWidget {
           : const Text('Manuel işaretleme', style: TextStyle(fontSize: 12)),
       secondary: rule.enabled
           ? DropdownButton<int?>(
+            style: Theme.of(context).textTheme.bodyLarge,
               value: rule.wearLimit,
               hint: const Text('sınırsız', style: TextStyle(fontSize: 13)),
               items: [
@@ -377,9 +378,9 @@ class _Panel extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: context.colors.card,
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: AppColors.line),
+        border: Border.all(color: context.colors.line),
       ),
       clipBehavior: Clip.antiAlias,
       child: Material(

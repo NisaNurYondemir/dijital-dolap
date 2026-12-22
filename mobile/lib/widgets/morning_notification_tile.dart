@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:dijital_dolap/services/morning_notifier.dart';
-import 'package:dijital_dolap/theme/app_theme.dart';
+import 'package:dijital_dolap/theme/app_palette.dart';
 
 /// Profil > Tercihler: sabah bildirimi aç/kapa, saat seç, şimdi dene.
 class MorningNotificationTile extends StatefulWidget {
@@ -72,8 +72,8 @@ class _MorningNotificationTileState extends State<MorningNotificationTile> {
   Widget build(BuildContext context) {
     final s = _settings;
     if (!MorningNotifier.supported) {
-      return const ListTile(
-        leading: Icon(Icons.notifications_none, color: AppColors.slate),
+      return ListTile(
+        leading: Icon(Icons.notifications_none, color: context.colors.slate),
         title: Text('Sabah bildirimi'),
         subtitle: Text('Yalnızca Android uygulamasında',
             style: TextStyle(fontSize: 12)),
@@ -82,7 +82,7 @@ class _MorningNotificationTileState extends State<MorningNotificationTile> {
     return Column(
       children: [
         SwitchListTile(
-          secondary: const Icon(Icons.wb_sunny_outlined, color: AppColors.ink),
+          secondary: Icon(Icons.wb_sunny_outlined, color: context.colors.ink),
           title: const Text('Sabah bildirimi'),
           subtitle: Text(
             s == null

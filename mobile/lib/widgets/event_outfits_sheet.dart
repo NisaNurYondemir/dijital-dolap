@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:dijital_dolap/theme/app_palette.dart';
 import 'package:provider/provider.dart';
 import 'package:dijital_dolap/data/api_client.dart';
 import 'package:dijital_dolap/data/outfit_repository.dart';
@@ -22,7 +23,7 @@ Future<void> showEventOutfitsSheet(
   await showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
-    backgroundColor: Colors.white,
+    backgroundColor: context.colors.card,
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
     ),
@@ -100,7 +101,7 @@ class _EventOutfitsSheetState extends State<_EventOutfitsSheet> {
                   style: Theme.of(context)
                       .textTheme
                       .bodySmall
-                      ?.copyWith(color: Colors.grey.shade600),
+                      ?.copyWith(color: context.colors.slate),
                 ),
                 if (occasion != null)
                   Padding(
@@ -111,7 +112,7 @@ class _EventOutfitsSheetState extends State<_EventOutfitsSheet> {
                           .textTheme
                           .bodySmall
                           ?.copyWith(
-                            color: Colors.grey.shade600,
+                            color: context.colors.slate,
                             fontWeight: FontWeight.w600,
                           ),
                     ),
@@ -175,7 +176,7 @@ class _EventOutfitsSheetState extends State<_EventOutfitsSheet> {
           const SizedBox(height: 12),
         ],
         if (saved.isNotEmpty) ...[
-          _sectionLabel('Kaydedilmiş kombinler'),
+          _sectionLabel(context, 'Kaydedilmiş kombinler'),
           for (final outfit in saved) ...[
             _OutfitTile(outfit: outfit),
             const SizedBox(height: 12),
@@ -183,7 +184,7 @@ class _EventOutfitsSheetState extends State<_EventOutfitsSheet> {
           const SizedBox(height: 8),
         ],
         if (suggestions.isNotEmpty) ...[
-          _sectionLabel('Öneriler'),
+          _sectionLabel(context, 'Öneriler'),
           for (final outfit in suggestions) ...[
             _OutfitTile(outfit: outfit),
             const SizedBox(height: 12),
@@ -210,7 +211,7 @@ class _EventOutfitsSheetState extends State<_EventOutfitsSheet> {
   }
 }
 
-Widget _sectionLabel(String text) {
+Widget _sectionLabel(BuildContext context, String text) {
   return Padding(
     padding: const EdgeInsets.only(left: 4, bottom: 8, top: 4),
     child: Text(
@@ -218,7 +219,7 @@ Widget _sectionLabel(String text) {
       style: TextStyle(
         fontSize: 12,
         fontWeight: FontWeight.w800,
-        color: Colors.grey.shade600,
+        color: context.colors.slate,
         letterSpacing: 0.4,
       ),
     ),
@@ -239,11 +240,11 @@ class _ItemStatusSection extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _sectionLabel(label),
+        _sectionLabel(context, label),
         _StatusRow(
           label: 'Müsait parçalar',
           items: ready,
-          color: Colors.green.shade700,
+          color: context.colors.success,
           showReason: false,
         ),
         if (waiting.isNotEmpty) ...[
@@ -251,7 +252,7 @@ class _ItemStatusSection extends StatelessWidget {
           _StatusRow(
             label: 'Müsait olmayan parçalar',
             items: waiting,
-            color: Colors.orange.shade900,
+            color: context.colors.warning,
             showReason: true,
           ),
         ],
@@ -309,7 +310,7 @@ class _StatusRow extends StatelessWidget {
             padding: const EdgeInsets.only(left: 22, top: 4),
             child: Text(
               'Bu grupta parça yok',
-              style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
+              style: TextStyle(fontSize: 12, color: context.colors.slate),
             ),
           )
         else
@@ -382,11 +383,11 @@ class _OutfitTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ready = outfit.clothes.every((c) => c.isWearable);
-    final color = ready ? Colors.green.shade700 : Colors.orange.shade900;
-    final bg = ready ? Colors.green.shade50 : Colors.orange.shade50;
+    final color = ready ? context.colors.success : context.colors.warning;
+    final bg = ready ? context.colors.successSurface : context.colors.warningSurface;
 
     return Material(
-      color: Colors.white,
+      color: context.colors.card,
       borderRadius: BorderRadius.circular(16),
       child: InkWell(
         borderRadius: BorderRadius.circular(16),
@@ -402,7 +403,7 @@ class _OutfitTile extends StatelessWidget {
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(16),
             border: Border.all(
-              color: ready ? Colors.green.shade200 : Colors.orange.shade200,
+              color: ready ? context.colors.success.withValues(alpha: 0.45) : context.colors.warning.withValues(alpha: 0.45),
               width: 1.2,
             ),
           ),
@@ -460,7 +461,7 @@ class _OutfitTile extends StatelessWidget {
                   outfit.reasons.take(2).join(' · '),
                   style: TextStyle(
                     fontSize: 12,
-                    color: Colors.grey.shade600,
+                    color: context.colors.slate,
                     height: 1.35,
                   ),
                 ),
@@ -470,7 +471,7 @@ class _OutfitTile extends StatelessWidget {
                 'Detay ve giyim geçmişi için dokun',
                 style: TextStyle(
                   fontSize: 11,
-                  color: Colors.grey.shade500,
+                  color: context.colors.slate,
                   fontStyle: FontStyle.italic,
                 ),
               ),

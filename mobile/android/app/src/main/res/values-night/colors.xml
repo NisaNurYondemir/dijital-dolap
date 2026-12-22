@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Koyu temanın zemini (açılışta açık renk parlama olmasın) -->
+    <color name="launch_ground">#251915</color>
+</resources>

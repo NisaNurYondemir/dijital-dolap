@@ -15,7 +15,7 @@ import 'package:dijital_dolap/providers/clothing_provider.dart';
 import 'package:dijital_dolap/providers/occasion_provider.dart';
 import 'package:dijital_dolap/providers/outfit_provider.dart';
 import 'package:dijital_dolap/providers/weather_provider.dart';
-import 'package:dijital_dolap/theme/app_theme.dart';
+import 'package:dijital_dolap/theme/app_palette.dart';
 import 'package:dijital_dolap/utils/error_text.dart';
 import 'package:dijital_dolap/widgets/clothing_thumb.dart';
 import 'package:dijital_dolap/widgets/reservation_guard.dart';
@@ -221,7 +221,6 @@ class _NewOutfitScreenState extends State<NewOutfitScreen> {
     ];
 
     return Scaffold(
-      backgroundColor: AppColors.chalk,
       appBar: AppBar(title: const Text('Yeni kombin')),
       bottomNavigationBar: SafeArea(
         child: Padding(
@@ -243,12 +242,12 @@ class _NewOutfitScreenState extends State<NewOutfitScreen> {
                   onPressed:
                       _selected.length >= 2 && !_saving ? _save : null,
                   icon: _saving
-                      ? const SizedBox(
+                      ? SizedBox(
                           width: 18,
                           height: 18,
                           child: CircularProgressIndicator(
                             strokeWidth: 2,
-                            color: Colors.white,
+                            color: context.colors.slate,
                           ),
                         )
                       : const Icon(Icons.bookmark_add_outlined, size: 19),
@@ -343,9 +342,9 @@ class _NewOutfitScreenState extends State<NewOutfitScreen> {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: context.colors.card,
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: AppColors.line),
+        border: Border.all(color: context.colors.line),
       ),
       child: child,
     );
@@ -356,7 +355,7 @@ class _NewOutfitScreenState extends State<NewOutfitScreen> {
       return _surface(
         child: Row(
           children: [
-            const Icon(Icons.auto_awesome_outlined, color: AppColors.slate),
+            Icon(Icons.auto_awesome_outlined, color: context.colors.slate),
             const SizedBox(width: 10),
             Expanded(
               child: Text(
@@ -388,7 +387,7 @@ class _NewOutfitScreenState extends State<NewOutfitScreen> {
       return _surface(
         child: Text(
           friendlyError(_scoreError),
-          style: const TextStyle(color: Colors.redAccent),
+          style: TextStyle(color: context.colors.danger),
         ),
       );
     }
@@ -396,15 +395,15 @@ class _NewOutfitScreenState extends State<NewOutfitScreen> {
     if (score == null) return const SizedBox.shrink();
 
     final color = score.score >= 0.70
-        ? Colors.green.shade700
+        ? context.colors.success
         : score.score >= 0.50
-            ? Colors.orange.shade800
-            : Colors.red.shade700;
+            ? context.colors.warning
+            : context.colors.danger;
 
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: context.colors.card,
         borderRadius: BorderRadius.circular(20),
         border: Border.all(color: color.withValues(alpha: 0.35)),
       ),
@@ -463,14 +462,14 @@ class _NewOutfitScreenState extends State<NewOutfitScreen> {
             Container(
               padding: const EdgeInsets.all(10),
               decoration: BoxDecoration(
-                color: Colors.red.shade50,
+                color: context.colors.dangerSurface,
                 borderRadius: BorderRadius.circular(12),
               ),
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Icon(Icons.warning_amber_rounded,
-                      size: 18, color: Colors.red.shade700),
+                      size: 18, color: context.colors.danger),
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
@@ -479,7 +478,7 @@ class _NewOutfitScreenState extends State<NewOutfitScreen> {
                       'kullanılmaz.',
                       style: TextStyle(
                         fontSize: 12,
-                        color: Colors.red.shade900,
+                        color: context.colors.danger,
                         height: 1.35,
                       ),
                     ),
@@ -496,8 +495,8 @@ class _NewOutfitScreenState extends State<NewOutfitScreen> {
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Icon(Icons.check_circle_outline,
-                        size: 15, color: AppColors.slate),
+                    Icon(Icons.check_circle_outline,
+                        size: 15, color: context.colors.slate),
                     const SizedBox(width: 6),
                     Expanded(
                       child: Text(
@@ -538,8 +537,8 @@ class _NewOutfitScreenState extends State<NewOutfitScreen> {
         children: [
           Row(
             children: [
-              const Icon(Icons.tips_and_updates_outlined,
-                  size: 20, color: AppColors.slate),
+              Icon(Icons.tips_and_updates_outlined,
+                  size: 20, color: context.colors.slate),
               const SizedBox(width: 8),
               Expanded(
                 child: Text('Öneriler', style: theme.textTheme.titleMedium),
@@ -555,7 +554,7 @@ class _NewOutfitScreenState extends State<NewOutfitScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Icon(Icons.info_outline,
-                      size: 16, color: Colors.orange.shade800),
+                      size: 16, color: context.colors.warning),
                   const SizedBox(width: 6),
                   Expanded(
                     child: Text(text, style: theme.textTheme.bodySmall),
@@ -599,7 +598,7 @@ class _NewOutfitScreenState extends State<NewOutfitScreen> {
                       ? 'Uyum %${alt.percent} (+$gain)'
                       : 'Uyum %${alt.percent}',
                   style: theme.textTheme.bodySmall?.copyWith(
-                    color: Colors.green.shade800,
+                    color: context.colors.success,
                     fontWeight: FontWeight.w700,
                   ),
                 ),
@@ -660,7 +659,7 @@ class _NewOutfitScreenState extends State<NewOutfitScreen> {
                         top: 2,
                         right: 2,
                         child: Material(
-                          color: Colors.white,
+                          color: context.colors.card,
                           shape: const CircleBorder(),
                           child: InkWell(
                             customBorder: const CircleBorder(),
@@ -779,7 +778,7 @@ class _PickCard extends StatelessWidget {
     ].join(' · ');
 
     return Material(
-      color: Colors.white,
+      color: context.colors.card,
       borderRadius: BorderRadius.circular(18),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
@@ -787,7 +786,7 @@ class _PickCard extends StatelessWidget {
         child: Container(
           decoration: BoxDecoration(
             border: Border.all(
-              color: selected ? AppColors.ink : AppColors.line,
+              color: selected ? context.colors.primary : context.colors.line,
               width: selected ? 2 : 1,
             ),
             borderRadius: BorderRadius.circular(18),
@@ -810,14 +809,14 @@ class _PickCard extends StatelessWidget {
                         right: 8,
                         child: Container(
                           padding: const EdgeInsets.all(3),
-                          decoration: const BoxDecoration(
-                            color: AppColors.ink,
+                          decoration: BoxDecoration(
+                            color: context.colors.primary,
                             shape: BoxShape.circle,
                           ),
-                          child: const Icon(
+                          child: Icon(
                             Icons.check,
                             size: 15,
-                            color: Colors.white,
+                            color: context.colors.onPrimary,
                           ),
                         ),
                       ),
@@ -831,7 +830,7 @@ class _PickCard extends StatelessWidget {
                             vertical: 3,
                           ),
                           decoration: BoxDecoration(
-                            color: Colors.orange.shade100,
+                            color: context.colors.warningSurface,
                             borderRadius: BorderRadius.circular(8),
                           ),
                           child: Text(
@@ -839,7 +838,7 @@ class _PickCard extends StatelessWidget {
                             style: TextStyle(
                               fontSize: 10,
                               fontWeight: FontWeight.w700,
-                              color: Colors.orange.shade900,
+                              color: context.colors.warning,
                             ),
                           ),
                         ),
@@ -890,8 +889,8 @@ class _EmptyWardrobe extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(Icons.checkroom_outlined,
-                size: 46, color: AppColors.slate),
+            Icon(Icons.checkroom_outlined,
+                size: 46, color: context.colors.slate),
             const SizedBox(height: 12),
             Text(
               error == null

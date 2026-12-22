@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:dijital_dolap/models/occasion_group.dart';
 import 'package:dijital_dolap/providers/occasion_provider.dart';
-import 'package:dijital_dolap/theme/app_theme.dart';
+import 'package:dijital_dolap/theme/app_palette.dart';
 
 const occasionColors = [
   '#4C6FFF',
@@ -170,6 +170,7 @@ class _OccasionGroupDialogState extends State<_OccasionGroupDialog> {
             ),
             const SizedBox(height: 4),
             DropdownButtonFormField<String>(
+              style: Theme.of(context).textTheme.bodyLarge,
               key: ValueKey('occasion-type-$_occasionType'),
               initialValue: _occasionType,
               isExpanded: true,
@@ -194,12 +195,12 @@ class _OccasionGroupDialogState extends State<_OccasionGroupDialog> {
               },
             ),
             const SizedBox(height: 8),
-            const Text(
+            Text(
               'Renk',
               style: TextStyle(
                 fontSize: 13,
                 fontWeight: FontWeight.w700,
-                color: AppColors.slate,
+                color: context.colors.slate,
               ),
             ),
             const SizedBox(height: 8),
@@ -218,7 +219,7 @@ class _OccasionGroupDialogState extends State<_OccasionGroupDialog> {
                         shape: BoxShape.circle,
                         border: Border.all(
                           color: _selectedColor == hex
-                              ? AppColors.ink
+                              ? context.colors.ink
                               : Colors.transparent,
                           width: 2,
                         ),
@@ -241,8 +242,8 @@ class _OccasionGroupDialogState extends State<_OccasionGroupDialog> {
               const SizedBox(height: 12),
               Text(
                 _error!,
-                style: const TextStyle(
-                  color: Colors.redAccent,
+                style: TextStyle(
+                  color: context.colors.danger,
                   fontSize: 13,
                 ),
               ),
@@ -258,15 +259,15 @@ class _OccasionGroupDialogState extends State<_OccasionGroupDialog> {
         FilledButton(
           onPressed: _saving ? null : _save,
           style: FilledButton.styleFrom(
-            backgroundColor: AppColors.ink,
+            backgroundColor: context.colors.primary,
           ),
           child: _saving
-              ? const SizedBox(
+              ? SizedBox(
                   width: 16,
                   height: 16,
                   child: CircularProgressIndicator(
                     strokeWidth: 2,
-                    color: Colors.white,
+                    color: context.colors.slate,
                   ),
                 )
               : const Text('Kaydet'),

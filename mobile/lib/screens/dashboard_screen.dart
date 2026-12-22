@@ -8,7 +8,7 @@ import 'package:dijital_dolap/providers/dashboard_provider.dart';
 import 'package:dijital_dolap/providers/style_profile_provider.dart';
 import 'package:dijital_dolap/screens/declutter_screen.dart';
 import 'package:dijital_dolap/utils/hsl_color.dart';
-import 'package:dijital_dolap/theme/app_theme.dart';
+import 'package:dijital_dolap/theme/app_palette.dart';
 import 'package:dijital_dolap/widgets/item_outfits_sheet.dart';
 
 /// Dolap özeti: sayaçlar, mevsim/kategori dağılımı, en çok giyilenler,
@@ -80,11 +80,11 @@ class _DashboardView extends StatelessWidget {
             Container(
               padding: const EdgeInsets.all(14),
               decoration: BoxDecoration(
-                gradient: AppColors.weatherGradient,
+                gradient: context.colors.heroGradient,
                 borderRadius: BorderRadius.circular(16),
-                boxShadow: const [
+                boxShadow: [
                   BoxShadow(
-                    color: AppColors.shadow,
+                    color: context.colors.shadow,
                     blurRadius: 12,
                     offset: Offset(0, 5),
                   ),
@@ -98,7 +98,7 @@ class _DashboardView extends StatelessWidget {
                       Icon(
                         Icons.tips_and_updates_outlined,
                         size: 18,
-                        color: AppColors.thread,
+                        color: Colors.white,
                       ),
                       const SizedBox(width: 6),
                       const Text(
@@ -231,12 +231,12 @@ class _Counter extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.symmetric(vertical: 14),
         decoration: BoxDecoration(
-          color: Colors.white,
+          color: context.colors.card,
           borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: AppColors.line.withValues(alpha: 0.7)),
-          boxShadow: const [
+          border: Border.all(color: context.colors.line.withValues(alpha: 0.7)),
+          boxShadow: [
             BoxShadow(
-              color: AppColors.shadow,
+              color: context.colors.shadow,
               blurRadius: 8,
               offset: Offset(0, 3),
             ),
@@ -271,14 +271,14 @@ class _SeasonBars extends StatelessWidget {
     final max = data.fold<int>(1, (m, s) => m > s.count ? m : s.count);
     return Container(
       padding: const EdgeInsets.all(14),
-      decoration: _cardDecoration(),
+      decoration: _cardDecoration(context),
       child: Column(
         children: [
           for (final s in data) ...[
             Row(
               children: [
                 SizedBox(
-                  width: 70,
+                  width: 92,
                   child: Text(
                     kSeasonLabels[s.season] ?? s.season,
                     style: Theme.of(context).textTheme.bodySmall,
@@ -292,8 +292,8 @@ class _SeasonBars extends StatelessWidget {
                     child: LinearProgressIndicator(
                       value: s.count / max,
                       minHeight: 10,
-                      backgroundColor: AppColors.chalk,
-                      color: AppColors.ink,
+                      backgroundColor: context.colors.background,
+                      color: context.colors.accent,
                     ),
                   ),
                 ),
@@ -315,12 +315,12 @@ class _SeasonBars extends StatelessWidget {
   }
 }
 
-BoxDecoration _cardDecoration() => BoxDecoration(
-  color: Colors.white,
+BoxDecoration _cardDecoration(BuildContext context) => BoxDecoration(
+  color: context.colors.card,
   borderRadius: BorderRadius.circular(16),
-  border: Border.all(color: AppColors.line.withValues(alpha: 0.7)),
-  boxShadow: const [
-    BoxShadow(color: AppColors.shadow, blurRadius: 10, offset: Offset(0, 4)),
+  border: Border.all(color: context.colors.line.withValues(alpha: 0.7)),
+  boxShadow: [
+    BoxShadow(color: context.colors.shadow, blurRadius: 10, offset: Offset(0, 4)),
   ],
 );
 
@@ -343,7 +343,7 @@ class _OccasionRow extends StatelessWidget {
                 ? Icons.label_outline
                 : Icons.label_outline,
             size: 18,
-            color: AppColors.slate,
+            color: context.colors.slate,
           ),
           const SizedBox(width: 8),
           SizedBox(
@@ -361,14 +361,14 @@ class _OccasionRow extends StatelessWidget {
               child: LinearProgressIndicator(
                 value: ratio,
                 minHeight: 10,
-                backgroundColor: AppColors.chalk,
-                color: AppColors.thread,
+                backgroundColor: context.colors.background,
+                color: context.colors.accent,
               ),
             ),
           ),
           const SizedBox(width: 8),
           SizedBox(
-            width: 58,
+            width: 88,
             child: Text(
               '${usage.wears} giyim${usage.avgRating != null ? ' · ★${usage.avgRating!.toStringAsFixed(1)}' : ''}',
               style: Theme.of(context).textTheme.bodySmall,
@@ -390,7 +390,7 @@ class _TopWornTile extends StatelessWidget {
     return Container(
       margin: const EdgeInsets.only(bottom: 10),
       padding: const EdgeInsets.all(10),
-      decoration: _cardDecoration(),
+      decoration: _cardDecoration(context),
       child: Row(
         children: [
           SizedBox(width: 52, height: 52, child: _ItemImage(item.imagePath)),
@@ -442,25 +442,26 @@ class _ItemImage extends StatelessWidget {
     if (path == null || path!.isEmpty) {
       return Container(
         decoration: BoxDecoration(
-          color: AppColors.chalk,
+          color: context.colors.background,
           borderRadius: BorderRadius.circular(12),
         ),
-        child: const Icon(Icons.checkroom, color: AppColors.slate),
+        child: Icon(Icons.checkroom, color: context.colors.slate),
       );
     }
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(12),
+    return Container(
+      padding: const EdgeInsets.all(4),
+      decoration: BoxDecoration(
+        color: context.colors.tile,
+        borderRadius: BorderRadius.circular(12),
+      ),
       child: Image.network(
         '${ApiClient.baseUrl}/${path!.replaceAll('\\', '/').replaceFirst(RegExp('^/'), '')}',
-        fit: BoxFit.cover,
+        fit: BoxFit.contain,
         width: double.infinity,
         height: double.infinity,
-        errorBuilder: (_, _, _) => Container(
-          color: AppColors.chalk,
-          child: const Icon(
-            Icons.broken_image_outlined,
-            color: AppColors.slate,
-          ),
+        errorBuilder: (_, _, _) => Icon(
+          Icons.broken_image_outlined,
+          color: context.colors.onTile,
         ),
       ),
     );
@@ -484,7 +485,7 @@ class _NeverWornChip extends StatelessWidget {
       child: Container(
         margin: const EdgeInsets.only(bottom: 10),
         padding: const EdgeInsets.all(10),
-        decoration: _cardDecoration(),
+        decoration: _cardDecoration(context),
         child: Row(
           children: [
             SizedBox(width: 44, height: 44, child: _ItemImage(item.imagePath)),
@@ -513,21 +514,21 @@ class _NeverWornChip extends StatelessWidget {
                 child: Icon(
                   Icons.local_laundry_service_outlined,
                   size: 18,
-                  color: Colors.orange.shade700,
+                  color: context.colors.warning,
                 ),
               ),
-            const Padding(
+            Padding(
               padding: EdgeInsets.only(left: 6),
               child: Text(
                 'Kombin gör',
                 style: TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.w700,
-                  color: AppColors.oak,
+                  color: context.colors.accent,
                 ),
               ),
             ),
-            const Icon(Icons.chevron_right, size: 18, color: AppColors.oak),
+            Icon(Icons.chevron_right, size: 18, color: context.colors.accent),
           ],
         ),
       ),
@@ -553,12 +554,12 @@ class _StyleCard extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: context.colors.card,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppColors.line.withValues(alpha: 0.7)),
-        boxShadow: const [
+        border: Border.all(color: context.colors.line.withValues(alpha: 0.7)),
+        boxShadow: [
           BoxShadow(
-            color: AppColors.shadow,
+            color: context.colors.shadow,
             blurRadius: 10,
             offset: Offset(0, 4),
           ),
@@ -569,10 +570,10 @@ class _StyleCard extends StatelessWidget {
         children: [
           Row(
             children: [
-              const Icon(
+              Icon(
                 Icons.auto_awesome_outlined,
                 size: 18,
-                color: AppColors.thread,
+                color: context.colors.accent,
               ),
               const SizedBox(width: 6),
               Expanded(
@@ -633,7 +634,7 @@ class _Pill extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
       decoration: BoxDecoration(
-        color: AppColors.chalk,
+        color: context.colors.background,
         borderRadius: BorderRadius.circular(20),
       ),
       child: Text.rich(
@@ -645,7 +646,7 @@ class _Pill extends StatelessWidget {
                 text: '  $badge',
                 style: TextStyle(
                   fontWeight: FontWeight.w700,
-                  color: AppColors.thread,
+                  color: context.colors.accent,
                 ),
               ),
           ],
@@ -667,7 +668,7 @@ class _ActiveShareCard extends StatelessWidget {
     final pct = (share * 100).round();
     return Container(
       padding: const EdgeInsets.all(14),
-      decoration: _cardDecoration(),
+      decoration: _cardDecoration(context),
       child: Row(
         children: [
           SizedBox(
@@ -679,8 +680,8 @@ class _ActiveShareCard extends StatelessWidget {
                 CircularProgressIndicator(
                   value: share.clamp(0.0, 1.0),
                   strokeWidth: 6,
-                  backgroundColor: AppColors.chalk,
-                  color: AppColors.thread,
+                  backgroundColor: context.colors.background,
+                  color: context.colors.accent,
                 ),
                 Text('%$pct',
                     style: const TextStyle(
@@ -711,7 +712,7 @@ class _ColorBars extends StatelessWidget {
     final total = colors.fold<int>(0, (t, c) => t + c.count);
     return Container(
       padding: const EdgeInsets.all(14),
-      decoration: _cardDecoration(),
+      decoration: _cardDecoration(context),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -727,8 +728,8 @@ class _ColorBars extends StatelessWidget {
                       child: Container(
                         decoration: BoxDecoration(
                           color: colorFromHsl(c.color),
-                          border: const Border(
-                            right: BorderSide(color: Colors.white, width: 1),
+                          border: Border(
+                            right: BorderSide(color: context.colors.card, width: 1),
                           ),
                         ),
                       ),
@@ -749,7 +750,7 @@ class _ColorBars extends StatelessWidget {
                     decoration: BoxDecoration(
                       color: colorFromHsl(c.color),
                       shape: BoxShape.circle,
-                      border: Border.all(color: AppColors.line),
+                      border: Border.all(color: context.colors.line),
                     ),
                   ),
                   const SizedBox(width: 8),
@@ -787,7 +788,7 @@ class _UnwornTile extends StatelessWidget {
       child: Container(
         margin: const EdgeInsets.only(bottom: 10),
         padding: const EdgeInsets.all(10),
-        decoration: _cardDecoration(),
+        decoration: _cardDecoration(context),
         child: Row(
           children: [
             SizedBox(width: 44, height: 44, child: _ItemImage(item.imagePath)),
@@ -802,20 +803,20 @@ class _UnwornTile extends StatelessWidget {
                     style: Theme.of(context)
                         .textTheme
                         .bodySmall
-                        ?.copyWith(color: Colors.orange.shade800),
+                        ?.copyWith(color: context.colors.warning),
                   ),
                 ],
               ),
             ),
-            const Text(
+            Text(
               'Kombin gör',
               style: TextStyle(
                 fontSize: 12,
                 fontWeight: FontWeight.w700,
-                color: AppColors.oak,
+                color: context.colors.accent,
               ),
             ),
-            const Icon(Icons.chevron_right, size: 18, color: AppColors.oak),
+            Icon(Icons.chevron_right, size: 18, color: context.colors.accent),
           ],
         ),
       ),
@@ -831,7 +832,7 @@ class _DeclutterEntry extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: const Color(0xFFEAF3E6),
+      color: context.colors.successSurface,
       borderRadius: BorderRadius.circular(16),
       child: InkWell(
         borderRadius: BorderRadius.circular(16),
@@ -845,8 +846,8 @@ class _DeclutterEntry extends StatelessWidget {
           padding: const EdgeInsets.all(14),
           child: Row(
             children: [
-              const Icon(Icons.volunteer_activism_outlined,
-                  color: Color(0xFF3E7A35)),
+              Icon(Icons.volunteer_activism_outlined,
+                  color: context.colors.success),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(
@@ -864,7 +865,7 @@ class _DeclutterEntry extends StatelessWidget {
                   ],
                 ),
               ),
-              const Icon(Icons.chevron_right, color: Color(0xFF3E7A35)),
+              Icon(Icons.chevron_right, color: context.colors.success),
             ],
           ),
         ),
