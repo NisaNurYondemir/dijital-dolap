@@ -26,6 +26,7 @@ from auth_validation import (
     validate_password,
     validate_username,
 )
+import account_deletion
 import email_codes
 import mailer
 import refresh_tokens
@@ -92,6 +93,9 @@ class ResetPasswordRequest(BaseModel):
     email: EmailStr
     code: str
     new_password: str
+
+class DeleteAccountRequest(BaseModel):
+    password: str
 
 class ChangeUsernameRequest(BaseModel):
     new_username: str
@@ -371,6 +375,28 @@ def reset_password(
     # Şifre sıfırlandı: açık kalmış (belki çalınmış) bütün oturumları kapat.
     refresh_tokens.revoke_all(db, user)
     return {"message": "Şifren yenilendi. Yeni şifrenle giriş yapabilirsin."}
+
+
+# ---------- Hesabı silme ----------
+
+@router.post("/delete-account")
+def delete_account(
+    req: DeleteAccountRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Hesabı, dolabı ve bütün fotoğrafları kalıcı olarak siler (şifre ister)."""
+    key = f"delete:{current_user.id}"
+    if _login_limiter.blocked_for(key) is not None:
+        raise HTTPException(
+            status.HTTP_429_TOO_MANY_REQUESTS,
+            "Çok fazla hatalı deneme. Lütfen birkaç dakika sonra tekrar dene.",
+        )
+    if not verify_password(req.password, current_user.hashed_password):
+        _login_limiter.hit(key)
+        raise HTTPException(400, "Şifre hatalı")
+    account_deletion.delete_account(db, current_user)
+    return {"message": "Hesabın silindi"}
 
 
 # ---------- Profil: kullanıcı adı ve fotoğraf ----------

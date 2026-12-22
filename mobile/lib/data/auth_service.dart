@@ -105,6 +105,12 @@ class AuthService {
     return Map<String, dynamic>.from(res);
   }
 
+  /// Hesabı, dolabı ve fotoğrafları sunucudan kalıcı olarak siler.
+  Future<void> deleteAccount(String password) async {
+    await _api.post('/auth/delete-account', body: {'password': password});
+    await _api.clearToken();
+  }
+
   /// Çıkış: bu cihazın oturumunu sunucuda da kapatır.
   Future<void> logout() async {
     await _api.revokeSession();
