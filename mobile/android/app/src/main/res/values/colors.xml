@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Uygulama paletindeki krem zemin (açılışta beyaz parlama olmasın) -->
-    <color name="launch_cream">#F6EFE4</color>
+    <!-- Açık temanın zemini (açılışta beyaz parlama olmasın) -->
+    <color name="launch_ground">#EFE5DF</color>
 </resources>

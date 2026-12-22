@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:dijital_dolap/models/clothing_categories.dart';
 import 'package:dijital_dolap/models/preferences.dart';
-import 'package:dijital_dolap/theme/app_theme.dart';
+import 'package:dijital_dolap/theme/app_palette.dart';
 
 /// Kombin tercihlerinin bölümleri. Kayıt sonrası tanıtım akışı her bölümü
 /// ayrı bir adımda, Ayarlar > Kombin tercihleri hepsini tek listede
@@ -34,17 +34,17 @@ class PrefSectionHeader extends StatelessWidget {
         children: [
           Text(
             title,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 16,
               fontWeight: FontWeight.w800,
-              color: AppColors.ink,
+              color: context.colors.ink,
             ),
           ),
           if (subtitle != null) ...[
             const SizedBox(height: 4),
             Text(
               subtitle!,
-              style: const TextStyle(fontSize: 13, color: AppColors.slate),
+              style: TextStyle(fontSize: 13, color: context.colors.slate),
             ),
           ],
         ],
@@ -221,7 +221,7 @@ class HijabSection extends StatelessWidget {
             '${prefs.options.hijabSuggestedExclusions.map(categoryLabel).join(' ve ')} '
             '"Hiçbir kombinde" listesine eklendi; istersen bir sonraki '
             'bölümden kaldırabilirsin.',
-            style: const TextStyle(fontSize: 12, color: AppColors.slate),
+            style: TextStyle(fontSize: 12, color: context.colors.slate),
           ),
       ],
     );

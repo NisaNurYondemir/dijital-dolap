@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:dijital_dolap/screens/packing_screen.dart';
-import 'package:dijital_dolap/widgets/outfit_feedback_buttons.dart';
 import 'package:dijital_dolap/data/app_refresh.dart';
 import 'package:provider/provider.dart';
 import 'package:dijital_dolap/data/api_client.dart';
@@ -17,15 +16,20 @@ import 'package:dijital_dolap/providers/weather_provider.dart';
 import 'package:dijital_dolap/screens/laundry_screen.dart';
 import 'package:dijital_dolap/screens/new_outfit_screen.dart';
 import 'package:dijital_dolap/screens/outfit_detail_screen.dart';
+import 'package:dijital_dolap/theme/app_palette.dart';
 import 'package:dijital_dolap/theme/app_theme.dart';
 import 'package:dijital_dolap/utils/error_text.dart';
 import 'package:dijital_dolap/widgets/planner_entry_card.dart';
 import 'package:dijital_dolap/widgets/clothing_thumb.dart';
 import 'package:dijital_dolap/widgets/event_outfits_sheet.dart';
-import 'package:dijital_dolap/widgets/mini_calendar.dart';
+import 'package:dijital_dolap/widgets/outfit_board.dart';
+import 'package:dijital_dolap/widgets/outfit_headline.dart';
+import 'package:dijital_dolap/widgets/reservation_guard.dart';
+import 'package:dijital_dolap/widgets/wear_action.dart';
+import 'package:dijital_dolap/widgets/week_strip.dart';
 
-/// Ana Sayfa: mini takvim, son giyilen kombin, günün en iyi önerisi
-/// ve kirli kıyafet özeti.
+/// Ana Sayfa: bugünün kombini, hafta şeridi, yarının önerisi, son giyilen
+/// kombin ve kirli kıyafet özeti.
 class HomeTabScreen extends StatefulWidget {
   const HomeTabScreen({super.key, required this.onOpenSuggestions});
 
@@ -139,13 +143,21 @@ class _HomeTabScreenState extends State<HomeTabScreen> {
         child: ListView(
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
           children: [
-            // ── Mini takvim ──
-            MiniCalendar(
+            // ── Bugünün kombini ──
+            _DayOutfitCard(
+              title: 'Bugünün kombini',
+              suggestions: _suggestions,
+              error: _suggestionsError,
+              onMore: widget.onOpenSuggestions,
+              hero: true,
+            ),
+            const SizedBox(height: 12),
+            WeekStrip(
               eventDates: calendar.events
                   .map((e) => _dayOf(e.eventDate))
                   .toSet(),
               plannedDates: calendar.planned.days,
-              initialDate: _selectedDay,
+              selected: _selectedDay,
               onDaySelected: (d) => setState(() => _selectedDay = d),
             ),
             const SizedBox(height: 10),
@@ -164,22 +176,24 @@ class _HomeTabScreenState extends State<HomeTabScreen> {
                       padding: const EdgeInsets.symmetric(
                           horizontal: 12, vertical: 8),
                       decoration: BoxDecoration(
-                        color: AppColors.thread,
+                        color: context.colors.card,
                         borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: context.colors.accent),
                       ),
                       child: Row(
                         children: [
                           Icon(Icons.event_outlined,
-                              size: 16, color: Colors.blueGrey.shade700),
+                              size: 16, color: context.colors.accent),
                           const SizedBox(width: 8),
                           Expanded(
                             child: Text(
                               e.title,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontWeight: FontWeight.w700,
                                 fontSize: 13,
+                                color: context.colors.ink,
                               ),
                             ),
                           ),
@@ -187,12 +201,12 @@ class _HomeTabScreenState extends State<HomeTabScreen> {
                             'kombinler',
                             style: TextStyle(
                               fontSize: 12,
-                              color: Colors.blueGrey.shade600,
+                              color: context.colors.slate,
                             ),
                           ),
                           const SizedBox(width: 2),
                           Icon(Icons.chevron_right,
-                              size: 16, color: Colors.blueGrey.shade600),
+                              size: 16, color: context.colors.slate),
                         ],
                       ),
                     ),
@@ -201,23 +215,9 @@ class _HomeTabScreenState extends State<HomeTabScreen> {
             ],
             const SizedBox(height: 20),
 
-            // ── Bugünün önerisi ──
-            _SectionHeader(
-              title: 'Bugünün önerisi',
-              actionLabel: 'Daha fazla gör',
-              onAction: widget.onOpenSuggestions,
-            ),
-            const SizedBox(height: 8),
-            _BestSuggestionCard(
-              suggestions: _suggestions,
-              error: _suggestionsError,
-            ),
-            const SizedBox(height: 20),
-
             // ── Yarının önerisi (yarının hava tahminine göre) ──
-            const _SectionHeader(title: 'Yarın için öneri'),
-            const SizedBox(height: 8),
-            _BestSuggestionCard(
+            _DayOutfitCard(
+              title: 'Yarın için öneri',
               suggestions: _tomorrow,
               error: _tomorrowError,
             ),
@@ -290,10 +290,11 @@ class _SectionHeader extends StatelessWidget {
         Expanded(
           child: Text(
             title,
-            style: const TextStyle(
-              fontSize: 16,
-              fontWeight: FontWeight.w800,
-              color: AppColors.ink,
+            style: TextStyle(
+              fontFamily: AppFonts.heading,
+              fontSize: 18,
+              fontWeight: FontWeight.w700,
+              color: context.colors.ink,
             ),
           ),
         ),
@@ -307,162 +308,199 @@ class _SectionHeader extends StatelessWidget {
   }
 }
 
-// ── Günün önerisi ────────────────────────────────────────────────────────────
+// ── Günün kombini ────────────────────────────────────────────────────────────
 
-class _BestSuggestionCard extends StatelessWidget {
-  const _BestSuggestionCard({required this.suggestions, required this.error});
+/// Bir günün en iyi önerisi. [hero] ana sayfanın başındaki büyük karttır:
+/// "Giydim" ile kaydedilir, "Başka öner" sıradaki öneriyi getirir.
+class _DayOutfitCard extends StatefulWidget {
+  const _DayOutfitCard({
+    required this.title,
+    required this.suggestions,
+    required this.error,
+    this.onMore,
+    this.hero = false,
+  });
 
+  final String title;
   final List<Outfit>? suggestions;
   final String? error;
 
+  /// Öneriler bitince Kombinler sekmesini açar.
+  final VoidCallback? onMore;
+  final bool hero;
+
+  @override
+  State<_DayOutfitCard> createState() => _DayOutfitCardState();
+}
+
+class _DayOutfitCardState extends State<_DayOutfitCard> {
+  int _index = 0;
+  bool _busy = false;
+
+  @override
+  void didUpdateWidget(_DayOutfitCard old) {
+    super.didUpdateWidget(old);
+    // Liste yenilendiyse en iyi öneriden başlanır.
+    if (!identical(old.suggestions, widget.suggestions)) _index = 0;
+  }
+
+  void _next() {
+    final count = widget.suggestions?.length ?? 0;
+    if (_index + 1 < count) {
+      setState(() => _index++);
+    } else {
+      setState(() => _index = 0);
+      widget.onMore?.call();
+    }
+  }
+
+  Future<void> _wear(Outfit outfit) async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    try {
+      await wearOutfit(context, outfit);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Widget _title(BuildContext context) => Text(
+    widget.title,
+    style: TextStyle(
+      fontFamily: AppFonts.heading,
+      fontSize: widget.hero ? 20 : 18,
+      fontWeight: FontWeight.w700,
+      color: context.colors.ink,
+    ),
+  );
+
+  Widget _message(BuildContext context, Widget child) => _Card(
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [_title(context), const SizedBox(height: 10), child],
+    ),
+  );
+
   @override
   Widget build(BuildContext context) {
-    if (error != null) {
-      return _Card(
-        child: Text(
-          friendlyError(error),
-          style: const TextStyle(color: AppColors.slate, fontSize: 13),
-        ),
-      );
+    final note = TextStyle(color: context.colors.slate, fontSize: 13);
+    if (widget.error != null) {
+      return _message(context, Text(friendlyError(widget.error), style: note));
     }
-    final list = suggestions;
+    final list = widget.suggestions;
     if (list == null) {
-      return const _Card(
-        child: SizedBox(
-          height: 60,
-          child: Center(child: CircularProgressIndicator(strokeWidth: 2)),
+      return _message(
+        context,
+        SizedBox(
+          height: widget.hero ? 230 : 80,
+          child: const Center(
+            child: CircularProgressIndicator(strokeWidth: 2),
+          ),
         ),
       );
     }
     if (list.isEmpty) {
-      return const _Card(
-        child: Text(
+      return _message(
+        context,
+        Text(
           'Henüz öneri yok. Dolabına parça ekledikçe öneriler burada görünür.',
-          style: TextStyle(color: AppColors.slate, fontSize: 13),
+          style: note,
         ),
       );
     }
-    final best = list.first;
-    final ready = best.clothes.every((c) => c.isWearable);
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        borderRadius: BorderRadius.circular(18),
-        onTap: () => Navigator.of(context).push(
-          MaterialPageRoute<void>(
-            builder: (_) => OutfitDetailScreen(outfit: best),
-          ),
+    final outfit = list[_index < list.length ? _index : 0];
+    return InkWell(
+      borderRadius: BorderRadius.circular(18),
+      onTap: () => Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => OutfitDetailScreen(outfit: outfit),
         ),
-        child: _Card(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              SizedBox(
-                height: 104,
-                child: ListView.separated(
-                  scrollDirection: Axis.horizontal,
-                  itemCount: best.clothes.take(6).length,
-                  separatorBuilder: (_, _) => const SizedBox(width: 8),
-                  itemBuilder: (_, i) => ClothingThumb(
-                    item: best.clothes[i],
-                    width: 82,
-                    height: 104,
-                  ),
-                ),
+      ),
+      child: _Card(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            OutfitBoard(
+              items: outfit.clothes,
+              height: widget.hero ? 272 : 210,
+            ),
+            const SizedBox(height: 12),
+            _title(context),
+            const SizedBox(height: 2),
+            Text(
+              [
+                if (outfit.scorePercent != null)
+                  '%${outfit.scorePercent} uyum',
+                ?OutfitHeadline.firstReason(outfit),
+              ].join(' · '),
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 12.5,
+                height: 1.35,
+                color: context.colors.slate,
               ),
-              const SizedBox(height: 10),
-              if (best.scoreLabel.isNotEmpty) ...[
-                Row(
-                  children: [
-                    if (best.scoreBadgeLabel.isNotEmpty)
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 3,
-                        ),
-                        decoration: BoxDecoration(
-                          color: AppColors.thread.withValues(alpha: 0.22),
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        child: Text(
-                          best.scoreBadgeLabel,
-                          style: const TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w800,
-                            color: AppColors.ink,
-                          ),
-                        ),
-                      ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        best.scoreLabel,
-                        style: const TextStyle(
-                          fontSize: 11.5,
-                          fontWeight: FontWeight.w700,
-                          color: AppColors.slate,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                if (best.scoreBreakdown.isNotEmpty)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 2),
-                    child: Text(
-                      best.scoreBreakdown,
-                      style: const TextStyle(
-                        fontSize: 10.5,
-                        color: AppColors.slate,
-                      ),
-                    ),
-                  ),
-                const SizedBox(height: 6),
-              ],
-              Text(
-                best.reasons.take(2).join(' · '),
-                style: const TextStyle(
-                  fontSize: 12.5,
-                  color: AppColors.slate,
-                  height: 1.35,
-                ),
-              ),
+            ),
+            if (outfit.reservedEvent != null) ...[
               const SizedBox(height: 8),
+              ReservedBadge(event: outfit.reservedEvent!),
+            ],
+            const SizedBox(height: 8),
+            _ReadyRow(ready: outfit.clothes.every((c) => c.isWearable)),
+            if (widget.hero) ...[
+              const SizedBox(height: 10),
               Row(
                 children: [
-                  Icon(
-                    ready ? Icons.check_circle : Icons.error_outline,
-                    size: 15,
-                    color: ready
-                        ? Colors.green.shade700
-                        : Colors.orange.shade900,
-                  ),
-                  const SizedBox(width: 5),
                   Expanded(
-                    child: Text(
-                      ready ? 'Hepsi hazır' : 'Bazı parçalar hazırlanmalı',
-                      style: TextStyle(
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w700,
-                        color: ready
-                            ? Colors.green.shade700
-                            : Colors.orange.shade900,
-                      ),
+                    child: FilledButton(
+                      onPressed: _busy ? null : () => _wear(outfit),
+                      child: const Text('Giydim'),
                     ),
                   ),
-                  OutfitFeedbackButtons(
-                    key: ValueKey(best.clothes.map((c) => c.id).join('-')),
-                    clothingIds: [for (final c in best.clothes) c.id],
-                    initiallyLiked: best.liked,
-                    // Beğenilmeyen öneri yerine yenisi gelsin.
-                    onDisliked: () => AppRefresh.suggestions.value++,
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: OutlinedButton(
+                      onPressed: _busy ? null : _next,
+                      child: const Text('Başka öner'),
+                    ),
                   ),
                 ],
               ),
             ],
-          ),
+          ],
         ),
       ),
+    );
+  }
+}
+
+class _ReadyRow extends StatelessWidget {
+  const _ReadyRow({required this.ready});
+
+  final bool ready;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = ready ? context.colors.success : context.colors.warning;
+    return Row(
+      children: [
+        Icon(
+          ready ? Icons.check_circle : Icons.error_outline,
+          size: 15,
+          color: color,
+        ),
+        const SizedBox(width: 5),
+        Expanded(
+          child: Text(
+            ready ? 'Hepsi hazır' : 'Bazı parçalar hazırlanmalı',
+            style: TextStyle(
+              fontSize: 12.5,
+              fontWeight: FontWeight.w700,
+              color: color,
+            ),
+          ),
+        ),
+      ],
     );
   }
 }
@@ -477,10 +515,10 @@ class _LastWornCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (entries.isEmpty) {
-      return const _Card(
+      return _Card(
         child: Text(
           'Henüz giyim kaydı yok. Önerilerden "Giydim" ile kaydet.',
-          style: TextStyle(color: AppColors.slate, fontSize: 13),
+          style: TextStyle(color: context.colors.slate, fontSize: 13),
         ),
       );
     }
@@ -530,21 +568,21 @@ class _LastWornCard extends StatelessWidget {
               Expanded(
                 child: Text(
                   wornText,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 12.5,
-                    color: AppColors.slate,
+                    color: context.colors.slate,
                   ),
                 ),
               ),
               if (last.hasRating) ...[
-                const Icon(Icons.star_rounded,
-                    size: 17, color: AppColors.thread),
+                Icon(Icons.star_rounded,
+                    size: 17, color: context.colors.accent),
                 Text(
                   '${last.rating}/5',
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 12.5,
                     fontWeight: FontWeight.w700,
-                    color: AppColors.ink,
+                    color: context.colors.ink,
                   ),
                 ),
               ],
@@ -554,9 +592,9 @@ class _LastWornCard extends StatelessWidget {
             const SizedBox(height: 3),
             Text(
               last.occasion!,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 11.5,
-                color: AppColors.slate,
+                color: context.colors.slate,
               ),
             ),
           ],
@@ -583,9 +621,9 @@ class _DirtySummary extends StatelessWidget {
   Widget build(BuildContext context) {
     return _Card(
       child: dirtyCount == 0
-          ? const Text(
+          ? Text(
               'Kirli kıyafet yok. Dolabın hazır!',
-              style: TextStyle(color: AppColors.slate, fontSize: 13),
+              style: TextStyle(color: context.colors.slate, fontSize: 13),
             )
           : ExpansionTile(
               tilePadding: EdgeInsets.zero,
@@ -593,10 +631,10 @@ class _DirtySummary extends StatelessWidget {
               shape: const Border(),
               title: Text(
                 '$dirtyCount/$total kıyafet kirli',
-                style: const TextStyle(
+                style: TextStyle(
                   fontWeight: FontWeight.w800,
                   fontSize: 14,
-                  color: AppColors.ink,
+                  color: context.colors.ink,
                 ),
               ),
               subtitle: const Text(
@@ -610,7 +648,7 @@ class _DirtySummary extends StatelessWidget {
                     child: Row(
                       children: [
                         Icon(Icons.local_laundry_service_outlined,
-                            size: 16, color: Colors.orange.shade700),
+                            size: 16, color: context.colors.warning),
                         const SizedBox(width: 8),
                         Expanded(
                           child: Text(
@@ -625,7 +663,7 @@ class _DirtySummary extends StatelessWidget {
                           '${item.wearCountSinceWash} giyilme',
                           style: TextStyle(
                             fontSize: 11,
-                            color: Colors.grey.shade600,
+                            color: context.colors.slate,
                           ),
                         ),
                       ],
@@ -638,7 +676,7 @@ class _DirtySummary extends StatelessWidget {
                       '+${dirtyItems.length - 8} parça daha…',
                       style: TextStyle(
                         fontSize: 12,
-                        color: Colors.grey.shade600,
+                        color: context.colors.slate,
                       ),
                     ),
                   ),
@@ -658,9 +696,9 @@ class _Card extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: context.colors.card,
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: AppColors.line),
+        border: Border.all(color: context.colors.line),
       ),
       child: child,
     );

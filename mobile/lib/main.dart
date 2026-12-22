@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:dijital_dolap/services/morning_notifier.dart';
 import 'package:dijital_dolap/services/system_bars.dart';
 import 'package:flutter/semantics.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:dijital_dolap/data/api_client.dart';
 import 'package:dijital_dolap/providers/auth_provider.dart';
@@ -16,15 +17,18 @@ import 'package:dijital_dolap/providers/calendar_provider.dart';
 import 'package:dijital_dolap/providers/dashboard_provider.dart';
 import 'package:dijital_dolap/providers/laundry_provider.dart';
 import 'package:dijital_dolap/providers/week_plan_provider.dart';
+import 'package:dijital_dolap/providers/theme_provider.dart';
 import 'package:dijital_dolap/providers/style_profile_provider.dart';
 import 'package:dijital_dolap/screens/home_screen.dart';
 import 'package:dijital_dolap/screens/login_screen.dart';
 import 'package:dijital_dolap/screens/onboarding_screen.dart';
+import 'package:dijital_dolap/theme/app_palette.dart';
 import 'package:dijital_dolap/theme/app_theme.dart';
 import 'package:dijital_dolap/widgets/wardrobe_doors.dart';
 
-void main() {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  final themeMode = await ThemeProvider.loadMode();
   // Sabah bildirimi (yalnızca Android): alarm ve bildirim eklentileri.
   MorningNotifier.init();
   // Android: alttaki gezinme çubuğu gizlenir (alttan kaydırınca geri gelir).
@@ -34,17 +38,21 @@ void main() {
   if (kIsWeb) {
     SemanticsBinding.instance.ensureSemantics();
   }
-  runApp(const DijitalDolapApp());
+  runApp(DijitalDolapApp(themeMode: themeMode));
 }
 
 class DijitalDolapApp extends StatefulWidget {
-  const DijitalDolapApp({super.key});
+  const DijitalDolapApp({super.key, this.themeMode = ThemeMode.system});
+
+  /// Telefonda kayıtlı görünüm seçimi.
+  final ThemeMode themeMode;
 
   @override
   State<DijitalDolapApp> createState() => _DijitalDolapAppState();
 }
 
 class _DijitalDolapAppState extends State<DijitalDolapApp> {
+  late final ThemeProvider _theme;
   late final AuthProvider _auth;
   late final ClothingProvider _clothing;
   late final OutfitProvider _outfits;
@@ -60,6 +68,7 @@ class _DijitalDolapAppState extends State<DijitalDolapApp> {
   @override
   void initState() {
     super.initState();
+    _theme = ThemeProvider(widget.themeMode);
     _auth = AuthProvider();
     _clothing = ClothingProvider();
     _outfits = OutfitProvider();
@@ -95,6 +104,7 @@ class _DijitalDolapAppState extends State<DijitalDolapApp> {
   @override
   void dispose() {
     ApiClient.instance.onUnauthorized = null;
+    _theme.dispose();
     _auth.dispose();
     _clothing.dispose();
     _outfits.dispose();
@@ -113,6 +123,7 @@ class _DijitalDolapAppState extends State<DijitalDolapApp> {
   Widget build(BuildContext context) {
     return MultiProvider(
       providers: [
+        ChangeNotifierProvider.value(value: _theme),
         ChangeNotifierProvider.value(value: _auth),
         ChangeNotifierProvider.value(value: _clothing),
         ChangeNotifierProvider.value(value: _outfits),
@@ -125,16 +136,25 @@ class _DijitalDolapAppState extends State<DijitalDolapApp> {
         ChangeNotifierProvider.value(value: _weekPlan),
         ChangeNotifierProvider.value(value: _style),
       ],
-      child: MaterialApp(
-        title: 'Dijital Dolap',
-        debugShowCheckedModeBanner: false,
-        theme: AppTheme.light,
-        // İçerik hiçbir zaman sistem gezinme çubuğunun altında kalmaz.
-        builder: (context, child) => BottomSafeArea(
-          color: AppColors.chalk,
-          child: child ?? const SizedBox.shrink(),
+      child: Consumer<ThemeProvider>(
+        builder: (context, theme, _) => MaterialApp(
+          title: 'Dijital Dolap',
+          debugShowCheckedModeBanner: false,
+          theme: AppTheme.light,
+          darkTheme: AppTheme.dark,
+          themeMode: theme.mode,
+          // İçerik hiçbir zaman sistem gezinme çubuğunun altında kalmaz.
+          // Başlık çubuğu olmayan ekranlarda da (giriş, dolap kapağı) saat ve
+          // pil simgeleri temaya uyar.
+          builder: (context, child) => AnnotatedRegion<SystemUiOverlayStyle>(
+            value: Theme.of(context).appBarTheme.systemOverlayStyle!,
+            child: BottomSafeArea(
+              color: context.colors.background,
+              child: child ?? const SizedBox.shrink(),
+            ),
+          ),
+          home: const _RootGate(),
         ),
-        home: const _RootGate(),
       ),
     );
   }
@@ -259,22 +279,22 @@ class _SplashBadge extends StatelessWidget {
     // altına sarı çift çizgi (hata işareti) çizer.
     return Material(
       type: MaterialType.transparency,
-      child: _content(),
+      child: _content(context),
     );
   }
 
-  Widget _content() {
+  Widget _content(BuildContext context) {
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
         Container(
           padding: const EdgeInsets.all(10),
-          decoration: const BoxDecoration(
-            color: AppColors.chalk,
+          decoration: BoxDecoration(
+            color: context.colors.background,
             shape: BoxShape.circle,
             boxShadow: [
               BoxShadow(
-                color: Color(0x554A3426),
+                color: Color(0x55000000),
                 blurRadius: 18,
                 offset: Offset(0, 6),
               ),
@@ -288,16 +308,16 @@ class _SplashBadge extends StatelessWidget {
         Container(
           padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 8),
           decoration: BoxDecoration(
-            color: AppColors.chalk,
+            color: context.colors.background,
             borderRadius: BorderRadius.circular(14),
           ),
-          child: const Text(
+          child: Text(
             'Dijital Dolap',
             style: TextStyle(
-              color: AppColors.ink,
-              fontSize: 20,
-              fontWeight: FontWeight.w800,
-              letterSpacing: -0.3,
+              color: context.colors.ink,
+              fontFamily: AppFonts.heading,
+              fontSize: 21,
+              fontWeight: FontWeight.w700,
             ),
           ),
         ),

@@ -3,7 +3,7 @@ import 'package:provider/provider.dart';
 import 'package:dijital_dolap/models/outfit.dart';
 import 'package:dijital_dolap/providers/occasion_provider.dart';
 import 'package:dijital_dolap/providers/outfit_provider.dart';
-import 'package:dijital_dolap/theme/app_theme.dart';
+import 'package:dijital_dolap/theme/app_palette.dart';
 import 'package:dijital_dolap/widgets/occasion_group_dialog.dart';
 
 /// Kaydedilmiş bir kombini bir veya birden fazla amaç grubuna atar.
@@ -21,7 +21,7 @@ Future<void> showOccasionPicker(BuildContext context, Outfit outfit) async {
   final saved = await showModalBottomSheet<bool>(
     context: context,
     isScrollControlled: true,
-    backgroundColor: Colors.white,
+    backgroundColor: context.colors.card,
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
     ),
@@ -45,24 +45,24 @@ Future<void> showOccasionPicker(BuildContext context, Outfit outfit) async {
                     width: 40,
                     height: 4,
                     decoration: BoxDecoration(
-                      color: AppColors.line,
+                      color: context.colors.line,
                       borderRadius: BorderRadius.circular(2),
                     ),
                   ),
                 ),
                 const SizedBox(height: 16),
-                const Text(
+                Text(
                   'Amaç grupları',
                   style: TextStyle(
                     fontSize: 20,
                     fontWeight: FontWeight.w800,
-                    color: AppColors.ink,
+                    color: context.colors.ink,
                   ),
                 ),
                 const SizedBox(height: 4),
-                const Text(
+                Text(
                   'Bu kombini hangi ortamlarda giyersin? Birden fazla seçebilirsin.',
-                  style: TextStyle(fontSize: 13, color: AppColors.slate),
+                  style: TextStyle(fontSize: 13, color: context.colors.slate),
                 ),
                 const SizedBox(height: 8),
                 ConstrainedBox(
@@ -73,11 +73,11 @@ Future<void> showOccasionPicker(BuildContext context, Outfit outfit) async {
                     shrinkWrap: true,
                     children: [
                       if (groups.isEmpty)
-                        const Padding(
+                        Padding(
                           padding: EdgeInsets.symmetric(vertical: 12),
                           child: Text(
                             'Henüz grup yok. Aşağıdan yeni bir grup oluştur.',
-                            style: TextStyle(color: AppColors.slate),
+                            style: TextStyle(color: context.colors.slate),
                           ),
                         ),
                       for (final group in groups)
@@ -106,9 +106,9 @@ Future<void> showOccasionPicker(BuildContext context, Outfit outfit) async {
                         ),
                       ListTile(
                         contentPadding: EdgeInsets.zero,
-                        leading: const Icon(
+                        leading: Icon(
                           Icons.add_circle_outline,
-                          color: AppColors.slate,
+                          color: context.colors.slate,
                         ),
                         title: const Text('Yeni grup oluştur'),
                         onTap: () async {
@@ -135,7 +135,7 @@ Future<void> showOccasionPicker(BuildContext context, Outfit outfit) async {
                       child: FilledButton(
                         onPressed: () => Navigator.pop(ctx, true),
                         style: FilledButton.styleFrom(
-                          backgroundColor: AppColors.ink,
+                          backgroundColor: context.colors.primary,
                           padding: const EdgeInsets.symmetric(vertical: 14),
                         ),
                         child: const Text('Kaydet'),

@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:dijital_dolap/data/app_refresh.dart';
 import 'package:dijital_dolap/data/outfit_repository.dart';
-import 'package:dijital_dolap/theme/app_theme.dart';
+import 'package:dijital_dolap/theme/app_palette.dart';
 import 'package:dijital_dolap/utils/error_text.dart';
 
 /// Öneri kartındaki beğendim / beğenmedim düğmeleri.
@@ -78,14 +78,14 @@ class _OutfitFeedbackButtonsState extends State<OutfitFeedbackButtons> {
           tooltip: _liked ? 'Beğenmekten vazgeç' : 'Beğendim',
           visualDensity: VisualDensity.compact,
           icon: Icon(_liked ? Icons.thumb_up : Icons.thumb_up_outlined),
-          color: _liked ? AppColors.thread : AppColors.slate,
+          color: _liked ? context.colors.accent : context.colors.slate,
           onPressed: () => _send(_liked ? null : true),
         ),
         IconButton(
           tooltip: 'Beğenmedim',
           visualDensity: VisualDensity.compact,
           icon: const Icon(Icons.thumb_down_outlined),
-          color: AppColors.slate,
+          color: context.colors.slate,
           onPressed: () => _send(false),
         ),
       ],

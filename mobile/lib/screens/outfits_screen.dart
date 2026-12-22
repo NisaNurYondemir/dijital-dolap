@@ -10,17 +10,16 @@ import 'package:dijital_dolap/data/weather_repository.dart';
 import 'package:dijital_dolap/models/weather.dart';
 import 'package:dijital_dolap/providers/occasion_provider.dart';
 import 'package:dijital_dolap/providers/outfit_provider.dart';
-import 'package:dijital_dolap/providers/wear_provider.dart';
 import 'package:dijital_dolap/providers/weather_provider.dart';
 import 'package:dijital_dolap/screens/new_outfit_screen.dart';
 import 'package:dijital_dolap/screens/outfit_detail_screen.dart';
-import 'package:dijital_dolap/theme/app_theme.dart';
-import 'package:dijital_dolap/widgets/clothing_thumb.dart';
+import 'package:dijital_dolap/theme/app_palette.dart';
 import 'package:dijital_dolap/widgets/confirm_delete_dialog.dart';
 import 'package:dijital_dolap/widgets/occasion_picker_sheet.dart';
-import 'package:dijital_dolap/widgets/outfit_feedback_buttons.dart';
+import 'package:dijital_dolap/widgets/outfit_board.dart';
 import 'package:dijital_dolap/utils/error_text.dart';
-import 'package:dijital_dolap/widgets/wear_feedback_sheet.dart';
+import 'package:dijital_dolap/widgets/outfit_headline.dart';
+import 'package:dijital_dolap/widgets/wear_action.dart';
 
 class OutfitsScreen extends StatefulWidget {
   const OutfitsScreen({super.key});
@@ -125,7 +124,7 @@ class _WeatherBar extends StatelessWidget {
                   onPressed: weather.gpsBusy ? null : onLocate,
                   icon: const Icon(Icons.my_location, size: 18),
                   label: Text(
-                    weather.gpsBusy ? 'Konum alınıyor…' : 'Konumumu kullan',
+                    weather.gpsBusy ? 'Konum alınıyor…' : 'Konumum',
                     overflow: TextOverflow.ellipsis,
                   ),
                 ),
@@ -154,11 +153,11 @@ class _WeatherBar extends StatelessWidget {
       margin: const EdgeInsets.fromLTRB(16, 10, 16, 0),
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
       decoration: BoxDecoration(
-        gradient: AppColors.weatherGradient,
+        gradient: context.colors.heroGradient,
         borderRadius: BorderRadius.circular(16),
-        boxShadow: const [
+        boxShadow: [
           BoxShadow(
-            color: AppColors.shadow,
+            color: context.colors.shadow,
             blurRadius: 14,
             offset: Offset(0, 5),
           ),
@@ -565,79 +564,28 @@ class _SuggestionCard extends StatelessWidget {
       child: Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: context.colors.card,
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: AppColors.line),
+        border: Border.all(color: context.colors.line),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Kıyafet görselleri
-          SizedBox(
-            height: 100,
-            child: ListView.separated(
-              scrollDirection: Axis.horizontal,
-              itemCount: outfit.clothes.length,
-              separatorBuilder: (_, _) => const SizedBox(width: 8),
-              itemBuilder: (_, i) => ClothingThumb(item: outfit.clothes[i]),
-            ),
-          ),
+          OutfitBoard(items: outfit.clothes),
           const SizedBox(height: 10),
           if (outfit.reservedEvent != null) ...[
             ReservedBadge(event: outfit.reservedEvent!),
             const SizedBox(height: 8),
           ],
-          // Uyum skoru
-          if (outfit.scoreLabel.isNotEmpty)
-            _OutfitScoreSummary(outfit: outfit),
-          if (outfit.reasons.isNotEmpty) ...[
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 6,
-              runSpacing: 6,
-              children: [
-                for (final reason in outfit.reasons)
-                  if (outfit.reservedEvent == null ||
-                      !reason.startsWith('Bu kombin '))
-                  Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                    decoration: BoxDecoration(
-                      color: AppColors.thread.withValues(alpha: 0.10),
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(
-                        color: AppColors.thread.withValues(alpha: 0.18),
-                      ),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const Icon(
-                          Icons.auto_awesome,
-                          size: 13,
-                          color: AppColors.thread,
-                        ),
-                        const SizedBox(width: 4),
-                        Text(
-                          reason,
-                          style: const TextStyle(
-                            fontSize: 11,
-                            color: AppColors.ink,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-              ],
-            ),
-          ],
+          OutfitHeadline(outfit: outfit),
           const SizedBox(height: 10),
-          // Aksiyonlar: Giydim (bir adımda kayıt + puan) / Kaydet / Beğendim
+          // Aksiyonlar: Giydim (bir adımda kayıt + puan) / Kaydet / Favori.
+          // Puan dökümü ve beğendim/beğenmedim ayrıntı sayfasındadır.
           Row(
             children: [
               Expanded(
                 child: FilledButton.icon(
-                  onPressed: () => _worn(context),
+                  onPressed: () => wearOutfit(context, outfit),
                   icon: const Icon(Icons.check_circle_outline, size: 18),
                   label: const Text('Giydim'),
                 ),
@@ -651,37 +599,10 @@ class _SuggestionCard extends StatelessWidget {
                 ),
               ),
               IconButton(
-                tooltip: 'Beğendim (favorilere ekle)',
+                tooltip: 'Favorilere ekle',
                 icon: const Icon(Icons.favorite_border),
-                color: AppColors.slate,
+                color: context.colors.slate,
                 onPressed: () => _favorite(context),
-              ),
-            ],
-          ),
-          const SizedBox(height: 2),
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  'Detay için dokun',
-                  style: TextStyle(
-                    fontSize: 11,
-                    color: Colors.grey.shade500,
-                    fontStyle: FontStyle.italic,
-                  ),
-                ),
-              ),
-              Text(
-                'Bu öneri nasıl?',
-                style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
-              ),
-              OutfitFeedbackButtons(
-                key: ValueKey(outfit.clothes.map((c) => c.id).join('-')),
-                clothingIds: [for (final c in outfit.clothes) c.id],
-                initiallyLiked: outfit.liked,
-                onDisliked: () => context
-                    .read<OutfitProvider>()
-                    .dismissSuggestion([for (final c in outfit.clothes) c.id]),
               ),
             ],
           ),
@@ -691,29 +612,7 @@ class _SuggestionCard extends StatelessWidget {
     );
   }
 
-  /// Öneriyi hemen giydim olarak kaydeder; puan/amaç geri bildirim açılır.
-  Future<void> _worn(BuildContext context) async {
-    final ids = outfit.clothes.map((c) => c.id).toList();
-    final wear = context.read<WearProvider>();
-    if (!await confirmWearIfReserved(context, clothingIds: ids)) return;
-    if (!context.mounted) return;
-    final entry = await wear.log(clothingIds: ids);
-    if (!context.mounted) return;
-    if (entry == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(wear.error ?? 'Giyim kaydedilemedi')),
-      );
-      return;
-    }
-    // Puanlama ekranı hemen açılır; bildirim sadece onay verir
-    // (bildirim butonu web'de güvenilir çalışmadığı için aksiyon yok).
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Giyildi olarak işaretlendi!')),
-    );
-    await showWearFeedbackSheet(context, entry);
-  }
-
-  /// Beğendim: kombin favori olarak kaydedilir (tek hareketle).
+  /// Kombin favori olarak kaydedilir (tek hareketle).
   Future<void> _favorite(BuildContext context) async {
     final ids = outfit.clothes.map((c) => c.id).toList();
     final provider = context.read<OutfitProvider>();
@@ -872,38 +771,42 @@ class _SavedOutfitCard extends StatelessWidget {
       child: Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: context.colors.card,
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: AppColors.line),
+        border: Border.all(color: context.colors.line),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          SizedBox(
-            height: 100,
-            child: ListView.separated(
-              scrollDirection: Axis.horizontal,
-              itemCount: outfit.clothes.length + (photoUrl != null ? 1 : 0),
-              separatorBuilder: (_, _) => const SizedBox(width: 8),
+          Row(
+            children: [
               // Varsa önce kombinin bir arada (giyilmiş) fotoğrafı gelir.
-              itemBuilder: (_, i) => photoUrl != null
-                  ? (i == 0
-                      ? ClipRRect(
-                          borderRadius: BorderRadius.circular(12),
-                          child: Image.network(
-                            photoUrl,
-                            width: 76,
-                            height: 100,
-                            fit: BoxFit.cover,
-                            errorBuilder: (_, _, _) => Container(
-                              width: 76,
-                              color: AppColors.line,
-                            ),
-                          ),
-                        )
-                      : ClothingThumb(item: outfit.clothes[i - 1]))
-                  : ClothingThumb(item: outfit.clothes[i]),
-            ),
+              if (photoUrl != null) ...[
+                Expanded(
+                  flex: 2,
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(16),
+                    child: Container(
+                      height: 210,
+                      color: context.colors.tile,
+                      child: Image.network(
+                        photoUrl,
+                        fit: BoxFit.contain,
+                        errorBuilder: (_, _, _) => Icon(
+                          Icons.broken_image_outlined,
+                          color: context.colors.onTile,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+              ],
+              Expanded(
+                flex: 3,
+                child: OutfitBoard(items: outfit.clothes, height: 210),
+              ),
+            ],
           ),
           const SizedBox(height: 10),
           if (outfit.reservedEvent != null) ...[
@@ -919,42 +822,22 @@ class _SavedOutfitCard extends StatelessWidget {
               IconButton(
                 icon: Icon(
                   outfit.isFavorite ? Icons.favorite : Icons.favorite_border,
-                  color: outfit.isFavorite ? Colors.redAccent : AppColors.slate,
+                  color: outfit.isFavorite ? context.colors.danger : context.colors.slate,
                 ),
                 onPressed: () => p.toggleFavorite(outfit),
               ),
               // Giydim
               IconButton(
                 icon: const Icon(Icons.check_circle_outline),
-                color: AppColors.slate,
+                color: context.colors.slate,
                 onPressed: () async {
-                  if (outfit.id == null) return;
-                  final wear = context.read<WearProvider>();
-                  if (!await confirmWearIfReserved(context,
-                      outfitId: outfit.id)) {
-                    return;
-                  }
-                  if (!context.mounted) return;
-                  final entry = await wear.log(outfitId: outfit.id);
-                  if (!context.mounted) return;
-                  if (entry == null) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(
-                        content: Text(wear.error ?? 'Giyim kaydedilemedi'),
-                      ),
-                    );
-                    return;
-                  }
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('Giyim kaydedildi!')),
-                  );
-                  await showWearFeedbackSheet(context, entry);
+                  if (outfit.id != null) await wearOutfit(context, outfit);
                 },
               ),
               // Sil
               IconButton(
                 icon: const Icon(Icons.delete_outline),
-                color: AppColors.slate,
+                color: context.colors.slate,
                 tooltip: 'Sil',
                 onPressed: () async {
                   if (outfit.id == null) return;
@@ -971,7 +854,7 @@ class _SavedOutfitCard extends StatelessWidget {
           ),
           if (outfit.scoreLabel.isNotEmpty) ...[
             const SizedBox(height: 2),
-            _OutfitScoreSummary(outfit: outfit),
+            OutfitHeadline(outfit: outfit),
           ],
           if (outfit.description?.isNotEmpty == true) ...[
             const SizedBox(height: 4),
@@ -979,7 +862,7 @@ class _SavedOutfitCard extends StatelessWidget {
               outfit.description!,
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
-              style: text.bodySmall?.copyWith(color: AppColors.slate),
+              style: text.bodySmall?.copyWith(color: context.colors.slate),
             ),
           ],
           const SizedBox(height: 2),
@@ -1007,63 +890,6 @@ class _SavedOutfitCard extends StatelessWidget {
   }
 }
 
-class _OutfitScoreSummary extends StatelessWidget {
-  const _OutfitScoreSummary({required this.outfit});
-
-  final Outfit outfit;
-
-  @override
-  Widget build(BuildContext context) {
-    if (outfit.scoreLabel.isEmpty) return const SizedBox.shrink();
-    final badge = outfit.scoreBadgeLabel;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          children: [
-            if (badge.isNotEmpty)
-              Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                decoration: BoxDecoration(
-                  color: AppColors.thread.withValues(alpha: 0.22),
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: Text(
-                  badge,
-                  style: const TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w800,
-                    color: AppColors.ink,
-                  ),
-                ),
-              ),
-            if (badge.isNotEmpty) const SizedBox(width: 8),
-            Expanded(
-              child: Text(
-                outfit.scoreLabel,
-                style: const TextStyle(
-                  fontSize: 11.5,
-                  fontWeight: FontWeight.w700,
-                  color: AppColors.slate,
-                ),
-              ),
-            ),
-          ],
-        ),
-        if (outfit.scoreBreakdown.isNotEmpty)
-          Padding(
-            padding: const EdgeInsets.only(top: 2),
-            child: Text(
-              outfit.scoreBreakdown,
-              style: const TextStyle(fontSize: 10.5, color: AppColors.slate),
-            ),
-          ),
-      ],
-    );
-  }
-}
-
 class _OutfitGroupChip extends StatelessWidget {
   const _OutfitGroupChip({required this.group});
 
@@ -1079,10 +905,10 @@ class _OutfitGroupChip extends StatelessWidget {
       ),
       child: Text(
         group.label,
-        style: const TextStyle(
+        style: TextStyle(
           fontSize: 11,
           fontWeight: FontWeight.w700,
-          color: AppColors.ink,
+          color: context.colors.ink,
         ),
       ),
     );

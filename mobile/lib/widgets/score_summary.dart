@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:dijital_dolap/theme/app_theme.dart';
+import 'package:dijital_dolap/theme/app_palette.dart';
 
 /// Kombin uyum puanı (genel + renk/desen/ortam çubukları) ve modelin
 /// yorumları. Giyim geçmişi ayrıntısı ve dolap özeti önerilerinde kullanılır.
@@ -40,15 +40,15 @@ class ScoreSummary extends StatelessWidget {
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
               decoration: BoxDecoration(
-                color: AppColors.thread.withValues(alpha: 0.22),
+                color: context.colors.accent.withValues(alpha: 0.22),
                 borderRadius: BorderRadius.circular(10),
               ),
               child: Text(
                 'Uyum %$percent',
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 13,
                   fontWeight: FontWeight.w800,
-                  color: AppColors.ink,
+                  color: context.colors.ink,
                 ),
               ),
             ),
@@ -56,15 +56,15 @@ class ScoreSummary extends StatelessWidget {
             Text('★ ${verdict(score)}',
                 style: text.bodySmall?.copyWith(
                   fontWeight: FontWeight.w700,
-                  color: AppColors.slate,
+                  color: context.colors.slate,
                 )),
           ],
         ),
         const SizedBox(height: 10),
-        if (colorScore != null) _bar('Renk uyumu', colorScore!),
-        if (patternScore != null) _bar('Desen uyumu', patternScore!),
+        if (colorScore != null) _bar(context, 'Renk uyumu', colorScore!),
+        if (patternScore != null) _bar(context, 'Desen uyumu', patternScore!),
         if (occasionScore != null && occasionScore! < 0.999)
-          _bar('Ortama uygunluk', occasionScore!),
+          _bar(context, 'Ortama uygunluk', occasionScore!),
         if (reasons.isNotEmpty) ...[
           const SizedBox(height: 8),
           Text('Modelin yorumları', style: text.titleSmall),
@@ -75,10 +75,10 @@ class ScoreSummary extends StatelessWidget {
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Padding(
+                  Padding(
                     padding: EdgeInsets.only(top: 1),
                     child: Icon(Icons.auto_awesome,
-                        size: 14, color: AppColors.thread),
+                        size: 14, color: context.colors.accent),
                   ),
                   const SizedBox(width: 6),
                   Expanded(child: Text(reason, style: text.bodySmall)),
@@ -90,7 +90,7 @@ class ScoreSummary extends StatelessWidget {
     );
   }
 
-  Widget _bar(String label, double value) {
+  Widget _bar(BuildContext context, String label, double value) {
     final v = value.clamp(0.0, 1.0);
     return Padding(
       padding: const EdgeInsets.only(bottom: 6),
@@ -99,7 +99,7 @@ class ScoreSummary extends StatelessWidget {
           SizedBox(
             width: 112,
             child: Text(label,
-                style: const TextStyle(fontSize: 12, color: AppColors.slate)),
+                style: TextStyle(fontSize: 12, color: context.colors.slate)),
           ),
           Expanded(
             child: ClipRRect(
@@ -107,8 +107,8 @@ class ScoreSummary extends StatelessWidget {
               child: LinearProgressIndicator(
                 value: v,
                 minHeight: 8,
-                backgroundColor: AppColors.line,
-                color: AppColors.oak,
+                backgroundColor: context.colors.line,
+                color: context.colors.accent,
               ),
             ),
           ),
@@ -117,10 +117,10 @@ class ScoreSummary extends StatelessWidget {
             width: 38,
             child: Text('%${(v * 100).round()}',
                 textAlign: TextAlign.right,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.w700,
-                  color: AppColors.ink,
+                  color: context.colors.ink,
                 )),
           ),
         ],

@@ -17,7 +17,7 @@ import 'package:dijital_dolap/screens/outfits_screen.dart';
 import 'package:dijital_dolap/screens/profile_screen.dart';
 import 'package:dijital_dolap/screens/wardrobe_screen.dart';
 import 'package:dijital_dolap/screens/wear_history_screen.dart';
-import 'package:dijital_dolap/theme/app_theme.dart';
+import 'package:dijital_dolap/theme/app_palette.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -129,22 +129,22 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         children: [
           if (urgent != null)
             Material(
-              color: Colors.red.shade50,
+              color: context.colors.dangerSurface,
               child: InkWell(
                 onTap: () => _goTo(4),
                 child: ListTile(
                   dense: true,
                   leading: Icon(Icons.event_busy_outlined,
-                      color: Colors.red.shade700, size: 22),
+                      color: context.colors.danger, size: 22),
                   title: Text(
                     urgent.message,
                     style: Theme.of(context)
                         .textTheme
                         .bodyMedium
-                        ?.copyWith(color: Colors.red.shade900),
+                        ?.copyWith(color: context.colors.danger),
                   ),
-                  trailing: const Icon(Icons.chevron_right,
-                      color: AppColors.slate),
+                  trailing: Icon(Icons.chevron_right,
+                      color: context.colors.slate),
                 ),
               ),
             ),

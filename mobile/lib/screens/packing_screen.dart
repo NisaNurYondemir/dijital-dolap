@@ -4,7 +4,7 @@ import 'package:dijital_dolap/data/packing_repository.dart';
 import 'package:dijital_dolap/models/clothing_categories.dart';
 import 'package:dijital_dolap/models/packing.dart';
 import 'package:dijital_dolap/providers/weather_provider.dart';
-import 'package:dijital_dolap/theme/app_theme.dart';
+import 'package:dijital_dolap/theme/app_palette.dart';
 import 'package:dijital_dolap/utils/error_text.dart';
 import 'package:dijital_dolap/widgets/clothing_thumb.dart';
 
@@ -136,7 +136,7 @@ class _PackingScreenState extends State<PackingScreen> {
           ),
           if (_error != null) ...[
             const SizedBox(height: 10),
-            Text(_error!, style: TextStyle(color: Colors.red.shade700)),
+            Text(_error!, style: TextStyle(color: context.colors.danger)),
           ],
           if (plan != null) ..._result(context, plan),
         ],
@@ -155,7 +155,7 @@ class _PackingScreenState extends State<PackingScreen> {
       Container(
         padding: const EdgeInsets.all(14),
         decoration: BoxDecoration(
-          gradient: AppColors.weatherGradient,
+          gradient: context.colors.heroGradient,
           borderRadius: BorderRadius.circular(16),
         ),
         child: Column(
@@ -179,7 +179,7 @@ class _PackingScreenState extends State<PackingScreen> {
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Icon(Icons.info_outline, size: 18, color: Colors.orange.shade800),
+              Icon(Icons.info_outline, size: 18, color: context.colors.warning),
               const SizedBox(width: 6),
               Expanded(
                   child: Text(w, style: Theme.of(context).textTheme.bodySmall)),
@@ -252,10 +252,10 @@ class _CheckThumb extends StatelessWidget {
               children: [
                 Opacity(opacity: checked ? 0.45 : 1, child: child),
                 if (checked)
-                  const Positioned.fill(
+                  Positioned.fill(
                     child: Center(
                       child: Icon(Icons.check_circle,
-                          color: Color(0xFF3E7A35), size: 30),
+                          color: context.colors.success, size: 30),
                     ),
                   ),
               ],
@@ -286,9 +286,9 @@ class _DayCard extends StatelessWidget {
       margin: const EdgeInsets.only(bottom: 12),
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: context.colors.card,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppColors.line),
+        border: Border.all(color: context.colors.line),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -312,7 +312,7 @@ class _DayCard extends StatelessWidget {
                 style: Theme.of(context)
                     .textTheme
                     .bodySmall
-                    ?.copyWith(color: AppColors.oak)),
+                    ?.copyWith(color: context.colors.accent)),
           ],
           const SizedBox(height: 8),
           if (items.isEmpty)

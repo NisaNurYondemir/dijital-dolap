@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:dijital_dolap/theme/app_palette.dart';
 
 /// Silmeden önce kullanıcıya onay sorar. Onaylanırsa true döner.
 Future<bool> confirmDelete(
@@ -18,7 +19,7 @@ Future<bool> confirmDelete(
         ),
         TextButton(
           onPressed: () => Navigator.pop(ctx, true),
-          style: TextButton.styleFrom(foregroundColor: Colors.redAccent),
+          style: TextButton.styleFrom(foregroundColor: context.colors.danger),
           child: const Text('Sil'),
         ),
       ],

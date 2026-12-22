@@ -11,7 +11,7 @@ import 'package:dijital_dolap/models/outfit.dart';
 import 'package:dijital_dolap/models/outfit_extras.dart';
 import 'package:dijital_dolap/providers/clothing_provider.dart';
 import 'package:dijital_dolap/providers/weather_provider.dart';
-import 'package:dijital_dolap/theme/app_theme.dart';
+import 'package:dijital_dolap/theme/app_palette.dart';
 import 'package:dijital_dolap/utils/error_text.dart';
 import 'package:dijital_dolap/widgets/category_picker_sheet.dart';
 import 'package:dijital_dolap/widgets/clothing_thumb.dart';
@@ -175,7 +175,6 @@ class _TryInStoreScreenState extends State<TryInStoreScreen> {
     final theme = Theme.of(context);
     final result = _result;
     return Scaffold(
-      backgroundColor: AppColors.chalk,
       appBar: AppBar(title: const Text('Mağazada dene')),
       bottomNavigationBar: _analysis == null
           ? null
@@ -197,11 +196,11 @@ class _TryInStoreScreenState extends State<TryInStoreScreen> {
                         onPressed:
                             _saving || _category.isEmpty ? null : _buy,
                         icon: _saving
-                            ? const SizedBox(
+                            ? SizedBox(
                                 width: 18,
                                 height: 18,
                                 child: CircularProgressIndicator(
-                                    strokeWidth: 2, color: Colors.white),
+                                    strokeWidth: 2, color: context.colors.slate),
                               )
                             : const Icon(Icons.shopping_bag_outlined),
                         label: const Text('Aldım, dolabıma ekle'),
@@ -218,7 +217,7 @@ class _TryInStoreScreenState extends State<TryInStoreScreen> {
           if (_error != null) ...[
             const SizedBox(height: 12),
             Text(friendlyError(_error),
-                style: const TextStyle(color: Colors.redAccent)),
+                style: TextStyle(color: context.colors.danger)),
           ],
           if (_analysis != null) ...[
             const SizedBox(height: 12),
@@ -247,14 +246,14 @@ class _TryInStoreScreenState extends State<TryInStoreScreen> {
     return Container(
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: context.colors.card,
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: AppColors.line),
+        border: Border.all(color: context.colors.line),
       ),
       child: Column(
         children: [
-          const Icon(Icons.storefront_outlined,
-              size: 44, color: AppColors.slate),
+          Icon(Icons.storefront_outlined,
+              size: 44, color: context.colors.slate),
           const SizedBox(height: 10),
           Text('Beğendin ama dolabınla uyar mı?',
               style: theme.textTheme.titleMedium),
@@ -292,9 +291,9 @@ class _TryInStoreScreenState extends State<TryInStoreScreen> {
     return Container(
       height: 220,
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: context.colors.card,
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: AppColors.line),
+        border: Border.all(color: context.colors.line),
       ),
       clipBehavior: Clip.antiAlias,
       child: Stack(
@@ -343,9 +342,9 @@ class _TryInStoreScreenState extends State<TryInStoreScreen> {
           width: 28,
           height: 28,
           decoration: BoxDecoration(
-            color: analysis.color ?? Colors.grey.shade300,
+            color: analysis.color ?? context.colors.line,
             shape: BoxShape.circle,
-            border: Border.all(color: AppColors.line),
+            border: Border.all(color: context.colors.line),
           ),
         ),
         const SizedBox(width: 10),
@@ -369,14 +368,14 @@ class _TryInStoreScreenState extends State<TryInStoreScreen> {
   Widget _summary(ThemeData theme, TryItemResult result) {
     final pct = result.percent;
     final color = result.compatibility >= 0.7
-        ? Colors.green.shade700
+        ? context.colors.success
         : result.compatibility >= 0.5
-            ? Colors.orange.shade800
-            : Colors.red.shade700;
+            ? context.colors.warning
+            : context.colors.danger;
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: context.colors.card,
         borderRadius: BorderRadius.circular(20),
         border: Border.all(color: color.withValues(alpha: 0.35)),
       ),
@@ -437,9 +436,9 @@ class _OutfitTile extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: context.colors.card,
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: AppColors.line),
+        border: Border.all(color: context.colors.line),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -464,13 +463,13 @@ class _OutfitTile extends StatelessWidget {
                           padding: const EdgeInsets.symmetric(
                               horizontal: 6, vertical: 2),
                           decoration: BoxDecoration(
-                            color: AppColors.ink,
+                            color: context.colors.primary,
                             borderRadius: BorderRadius.circular(8),
                           ),
-                          child: const Text(
+                          child: Text(
                             'Yeni',
                             style: TextStyle(
-                                color: Colors.white,
+                                color: context.colors.onPrimary,
                                 fontSize: 10,
                                 fontWeight: FontWeight.w700),
                           ),

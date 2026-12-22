@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:dijital_dolap/theme/app_palette.dart';
 import 'package:dijital_dolap/theme/app_theme.dart';
 import 'package:dijital_dolap/widgets/sparkle.dart';
 
@@ -11,9 +12,13 @@ class MiniCalendar extends StatefulWidget {
     this.onDaySelected,
     this.initialDate,
     this.plannedDates = const {},
+    this.framed = true,
   });
 
-  /// "Bu hafta ne giysem" ile planlanıp ayrılmış günler: altın şerit ve
+  /// Kendi kart zeminiyle mi çizilsin (başka bir kartın içindeyse false).
+  final bool framed;
+
+  /// "Bu hafta ne giysem" ile planlanıp ayrılmış günler: renkli şerit ve
   /// parıltıyla vurgulanır.
   final Set<DateTime> plannedDates;
 
@@ -72,11 +77,13 @@ class _MiniCalendarState extends State<MiniCalendar> {
 
     return Container(
       padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: AppColors.line),
-      ),
+      decoration: widget.framed
+          ? BoxDecoration(
+              color: context.colors.card,
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(color: context.colors.line),
+            )
+          : null,
       child: Column(
         children: [
           // Başlık: ay + gezinme
@@ -92,10 +99,11 @@ class _MiniCalendarState extends State<MiniCalendar> {
                 child: Text(
                   '${_monthNames[_month.month - 1]} ${_month.year}',
                   textAlign: TextAlign.center,
-                  style: const TextStyle(
-                    fontWeight: FontWeight.w800,
-                    fontSize: 14,
-                    color: AppColors.ink,
+                  style: TextStyle(
+                    fontFamily: AppFonts.heading,
+                    fontWeight: FontWeight.w700,
+                    fontSize: 16,
+                    color: context.colors.ink,
                   ),
                 ),
               ),
@@ -119,7 +127,7 @@ class _MiniCalendarState extends State<MiniCalendar> {
                     style: TextStyle(
                       fontSize: 11,
                       fontWeight: FontWeight.w700,
-                      color: Colors.grey.shade500,
+                      color: context.colors.slate,
                     ),
                   ),
                 ),
@@ -160,6 +168,9 @@ class _MiniCalendarState extends State<MiniCalendar> {
     final hasEvent = widget.eventDates.contains(date);
     final planned = widget.plannedDates.contains(date);
 
+    // Planlı günün açık şeridi üstünde koyu temada da koyu yazı gerekir.
+    final textColor = planned ? context.colors.onPlan : context.colors.ink;
+
     Widget cell = SizedBox(
       height: 36,
       child: Column(
@@ -170,14 +181,10 @@ class _MiniCalendarState extends State<MiniCalendar> {
             height: 26,
             alignment: Alignment.center,
             decoration: BoxDecoration(
-              color: isSelected
-                  ? AppColors.ink
-                  : isToday
-                  ? AppColors.thread
-                  : null,
+              color: isSelected ? context.colors.ink : null,
               shape: BoxShape.circle,
               border: isToday && !isSelected
-                  ? Border.all(color: AppColors.ink, width: 1.2)
+                  ? Border.all(color: textColor, width: 1.4)
                   : null,
             ),
             child: Text(
@@ -187,7 +194,7 @@ class _MiniCalendarState extends State<MiniCalendar> {
                 fontWeight: isSelected || isToday
                     ? FontWeight.w800
                     : FontWeight.w500,
-                color: isSelected ? Colors.white : AppColors.ink,
+                color: isSelected ? context.colors.background : textColor,
               ),
             ),
           ),
@@ -198,7 +205,9 @@ class _MiniCalendarState extends State<MiniCalendar> {
             child: hasEvent
                 ? Container(
                     decoration: BoxDecoration(
-                      color: AppColors.ink,
+                      color: planned
+                          ? context.colors.onPlan
+                          : context.colors.accent,
                       shape: BoxShape.circle,
                     ),
                   )
@@ -209,7 +218,7 @@ class _MiniCalendarState extends State<MiniCalendar> {
     );
 
     if (planned) {
-      // Planlı günler bitişik bir altın şerit oluşturur; şeridin başı ve
+      // Planlı günler bitişik renkli bir şerit oluşturur; şeridin başı ve
       // sonu yuvarlak.
       final prev =
           widget.plannedDates.contains(
@@ -223,14 +232,12 @@ class _MiniCalendarState extends State<MiniCalendar> {
         key: ValueKey('planned-${date.day}'),
         margin: const EdgeInsets.symmetric(vertical: 1),
         decoration: BoxDecoration(
-          gradient: SparkleColors.gradient,
+          gradient: context.colors.planGradient,
           borderRadius: BorderRadius.horizontal(
             left: Radius.circular(prev ? 0 : 14),
             right: Radius.circular(next ? 0 : 14),
           ),
-          boxShadow: const [
-            BoxShadow(color: SparkleColors.glow, blurRadius: 6),
-          ],
+          boxShadow: [BoxShadow(color: context.colors.planGlow, blurRadius: 6)],
         ),
         child: Sparkle(seed: date.day, count: 2, maxSize: 6, child: cell),
       );
@@ -258,7 +265,7 @@ class _NavButton extends StatelessWidget {
     return IconButton(
       visualDensity: VisualDensity.compact,
       onPressed: onTap,
-      icon: Icon(icon, size: 20, color: AppColors.slate),
+      icon: Icon(icon, size: 20, color: context.colors.slate),
     );
   }
 }

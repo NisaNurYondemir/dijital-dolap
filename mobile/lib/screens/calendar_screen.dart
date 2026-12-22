@@ -9,7 +9,7 @@ import 'package:dijital_dolap/providers/calendar_provider.dart';
 import 'package:dijital_dolap/providers/occasion_provider.dart';
 import 'package:dijital_dolap/providers/weather_provider.dart';
 import 'package:dijital_dolap/providers/week_plan_provider.dart';
-import 'package:dijital_dolap/theme/app_theme.dart';
+import 'package:dijital_dolap/theme/app_palette.dart';
 import 'package:dijital_dolap/utils/error_text.dart';
 import 'package:dijital_dolap/widgets/confirm_delete_dialog.dart';
 import 'package:dijital_dolap/widgets/event_outfits_sheet.dart';
@@ -207,11 +207,11 @@ class _WeekPlanSection extends StatelessWidget {
             margin: const EdgeInsets.only(bottom: 10),
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
-              gradient: AppColors.weatherGradient,
+              gradient: context.colors.heroGradient,
               borderRadius: BorderRadius.circular(16),
-              boxShadow: const [
+              boxShadow: [
                 BoxShadow(
-                  color: AppColors.shadow,
+                  color: context.colors.shadow,
                   blurRadius: 10,
                   offset: Offset(0, 4),
                 ),
@@ -336,12 +336,12 @@ class PlanCategoryIcon extends StatelessWidget {
     return Tooltip(
       message: categoryLabel(category),
       child: Container(
-        color: AppColors.chalk,
+        color: context.colors.background,
         alignment: Alignment.center,
         child: Icon(
           mainCategoryIcon(mainOf(category)),
           size: 20,
-          color: AppColors.slate,
+          color: context.colors.slate,
           semanticLabel: categoryLabel(category),
         ),
       ),
@@ -355,14 +355,17 @@ class _PlanThumb extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Image.network(
-      url,
-      fit: BoxFit.cover,
-      width: double.infinity,
-      height: double.infinity,
-      errorBuilder: (_, _, _) => Container(
-        color: AppColors.chalk,
-        child: const Icon(Icons.checkroom, size: 16, color: AppColors.slate),
+    return ColoredBox(
+      color: context.colors.tile,
+      child: Image.network(
+        url,
+        fit: BoxFit.contain,
+        width: double.infinity,
+        height: double.infinity,
+        errorBuilder: (_, _, _) => Container(
+          color: context.colors.background,
+          child: Icon(Icons.checkroom, size: 16, color: context.colors.slate),
+        ),
       ),
     );
   }
@@ -391,17 +394,17 @@ class _EventTile extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: context.colors.card,
         borderRadius: BorderRadius.circular(16),
         border: Border.all(
           color: insight != null && !insight.ready
-              ? Colors.red.shade300
-              : AppColors.line.withValues(alpha: 0.7),
+              ? context.colors.danger
+              : context.colors.line.withValues(alpha: 0.7),
           width: insight != null && !insight.ready ? 1.5 : 1,
         ),
-        boxShadow: const [
+        boxShadow: [
           BoxShadow(
-            color: AppColors.shadow,
+            color: context.colors.shadow,
             blurRadius: 10,
             offset: Offset(0, 4),
           ),
@@ -451,8 +454,8 @@ class _EventTile extends StatelessWidget {
                         .bodySmall
                         ?.copyWith(
                           color: insight.ready
-                              ? Colors.green.shade700
-                              : Colors.red.shade700,
+                              ? context.colors.success
+                              : context.colors.danger,
                         ),
                   ),
                 ],
@@ -620,6 +623,7 @@ class _EventDialogState extends State<_EventDialog> {
             ),
             const SizedBox(height: 12),
             DropdownButtonFormField<int?>(
+              style: Theme.of(context).textTheme.bodyLarge,
               key: ValueKey('event-occasion-$selectedId-${groups.length}'),
               initialValue: selectedId,
               isExpanded: true,
@@ -657,12 +661,12 @@ class _EventDialogState extends State<_EventDialog> {
                 child: LinearProgressIndicator(minHeight: 2),
               ),
             if (!occasions.loading && groups.isEmpty)
-              const Padding(
+              Padding(
                 padding: EdgeInsets.only(bottom: 8),
                 child: Text(
                   'Henüz kombin kategorin yok. “Yeni kategori” ile '
                   'düğün, iş, tatil gibi bir grup oluşturabilirsin.',
-                  style: TextStyle(fontSize: 12, color: AppColors.slate),
+                  style: TextStyle(fontSize: 12, color: context.colors.slate),
                 ),
               ),
             const SizedBox(height: 4),

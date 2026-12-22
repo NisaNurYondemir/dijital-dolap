@@ -27,6 +27,7 @@ Kişisel gardırobunuzu dijitalleştiren, fotoğraflardan kıyafet tanıyan ve k
 - Dolap istatistikleri ve uzun süredir giyilmeyenler için elden çıkarma önerileri
 - Kombin kaydetme, favoriler, puanlama
 - Giyim kaydı (wear log), stil profili ve istatistik ekranı
+- Açık ve koyu tema: telefonun ayarına uyar, Profil > Görünüm'den sabitlenebilir
 - Giyilen kombinin fotoğrafı: "giydim" deyince parçalar bir aradayken çekilen
   fotoğrafı eklemek isteyip istemediği sorulur; geçmişte kombine dokununca
   fotoğraf ve parçalar ayrı ayrı görünür. Önerilen kombine giyerken eklenen

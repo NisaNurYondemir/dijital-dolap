@@ -4,7 +4,7 @@ import 'package:dijital_dolap/data/api_client.dart';
 import 'package:dijital_dolap/models/clothing_categories.dart';
 import 'package:dijital_dolap/models/clothing_item.dart';
 import 'package:dijital_dolap/providers/clothing_provider.dart';
-import 'package:dijital_dolap/theme/app_theme.dart';
+import 'package:dijital_dolap/theme/app_palette.dart';
 import 'package:dijital_dolap/widgets/clothing_fields.dart';
 
 /// Var olan bir kıyafetin bilgilerini düzenler (fotoğraf değişmez).
@@ -215,9 +215,9 @@ class _EditClothingScreenState extends State<EditClothingScreen> {
           Container(
             height: 220,
             decoration: BoxDecoration(
-              color: AppColors.chalk,
+              color: context.colors.tile,
               borderRadius: BorderRadius.circular(18),
-              border: Border.all(color: AppColors.line),
+              border: Border.all(color: context.colors.line),
             ),
             clipBehavior: Clip.antiAlias,
             child: url != null
@@ -226,19 +226,20 @@ class _EditClothingScreenState extends State<EditClothingScreen> {
                     child: Image.network(
                       url,
                       fit: BoxFit.contain,
-                      errorBuilder: (_, _, _) => const Center(
+                      errorBuilder: (_, _, _) => Center(
                         child: Icon(Icons.broken_image_outlined,
-                            size: 40, color: AppColors.slate),
+                            size: 40, color: context.colors.onTile),
                       ),
                     ),
                   )
-                : const Center(
+                : Center(
                     child: Icon(Icons.checkroom,
-                        size: 48, color: AppColors.slate),
+                        size: 48, color: context.colors.onTile),
                   ),
           ),
           const SizedBox(height: 24),
           DropdownButtonFormField<String>(
+            style: Theme.of(context).textTheme.bodyLarge,
             key: ValueKey('main_$_mainCategory'),
             initialValue: _mainCategory,
             decoration: const InputDecoration(
@@ -258,6 +259,7 @@ class _EditClothingScreenState extends State<EditClothingScreen> {
           ),
           const SizedBox(height: 20),
           DropdownButtonFormField<String>(
+            style: Theme.of(context).textTheme.bodyLarge,
             key: ValueKey('cat_${_mainCategory}_$_category'),
             initialValue: _category,
             decoration: const InputDecoration(
@@ -303,9 +305,9 @@ class _EditClothingScreenState extends State<EditClothingScreen> {
                     padding:
                         const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                     decoration: BoxDecoration(
-                      color: Colors.white,
+                      color: context.colors.card,
                       borderRadius: BorderRadius.circular(20),
-                      border: Border.all(color: AppColors.line),
+                      border: Border.all(color: context.colors.line),
                     ),
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
@@ -316,7 +318,7 @@ class _EditClothingScreenState extends State<EditClothingScreen> {
                           decoration: BoxDecoration(
                             color: p.color,
                             shape: BoxShape.circle,
-                            border: Border.all(color: AppColors.line),
+                            border: Border.all(color: context.colors.line),
                           ),
                         ),
                         const SizedBox(width: 6),
@@ -330,6 +332,7 @@ class _EditClothingScreenState extends State<EditClothingScreen> {
             const SizedBox(height: 20),
           ],
           DropdownButtonFormField<String>(
+            style: Theme.of(context).textTheme.bodyLarge,
             key: ValueKey('pattern_$_pattern'),
             initialValue: _pattern,
             decoration: const InputDecoration(
@@ -346,6 +349,7 @@ class _EditClothingScreenState extends State<EditClothingScreen> {
           if (const {'cizgili', 'ekose', 'puantiyeli'}.contains(_pattern)) ...[
             const SizedBox(height: 16),
             DropdownButtonFormField<String>(
+              style: Theme.of(context).textTheme.bodyLarge,
               key: ValueKey('scale_$_patternScale'),
               initialValue: _patternScale ?? 'bilinmiyor',
               decoration: const InputDecoration(
@@ -392,15 +396,15 @@ class _EditClothingScreenState extends State<EditClothingScreen> {
           FilledButton.icon(
             onPressed: _busy ? null : _save,
             style: FilledButton.styleFrom(
-              backgroundColor: AppColors.ink,
+              backgroundColor: context.colors.primary,
               padding: const EdgeInsets.symmetric(vertical: 16),
             ),
             icon: _saving
-                ? const SizedBox(
+                ? SizedBox(
                     height: 20,
                     width: 20,
                     child: CircularProgressIndicator(
-                        strokeWidth: 2, color: Colors.white),
+                        strokeWidth: 2, color: context.colors.slate),
                   )
                 : const Icon(Icons.save_outlined),
             label: Text(

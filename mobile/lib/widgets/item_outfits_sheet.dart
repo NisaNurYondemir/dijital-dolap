@@ -4,7 +4,7 @@ import 'package:dijital_dolap/data/outfit_repository.dart';
 import 'package:dijital_dolap/models/clothing_categories.dart';
 import 'package:dijital_dolap/models/outfit.dart';
 import 'package:dijital_dolap/providers/outfit_provider.dart';
-import 'package:dijital_dolap/theme/app_theme.dart';
+import 'package:dijital_dolap/theme/app_palette.dart';
 import 'package:dijital_dolap/utils/error_text.dart';
 import 'package:dijital_dolap/widgets/clothing_thumb.dart';
 import 'package:dijital_dolap/widgets/score_summary.dart';
@@ -132,10 +132,10 @@ class _ItemOutfitsSheetState extends State<_ItemOutfitsSheet> {
       margin: const EdgeInsets.only(bottom: 14),
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: context.colors.card,
         borderRadius: BorderRadius.circular(18),
         border: Border.all(
-          color: index == 0 ? AppColors.thread : AppColors.line,
+          color: index == 0 ? context.colors.accent : context.colors.line,
           width: index == 0 ? 1.6 : 1,
         ),
       ),
@@ -163,7 +163,7 @@ class _ItemOutfitsSheetState extends State<_ItemOutfitsSheet> {
                           ? BoxDecoration(
                               borderRadius: BorderRadius.circular(13),
                               border: Border.all(
-                                color: AppColors.thread,
+                                color: context.colors.accent,
                                 width: 2,
                               ),
                             )
@@ -201,12 +201,12 @@ class _ItemOutfitsSheetState extends State<_ItemOutfitsSheet> {
                 : FilledButton.icon(
                     onPressed: saving ? null : () => _save(index, outfit),
                     icon: saving
-                        ? const SizedBox(
+                        ? SizedBox(
                             width: 16,
                             height: 16,
                             child: CircularProgressIndicator(
                               strokeWidth: 2,
-                              color: Colors.white,
+                              color: context.colors.slate,
                             ),
                           )
                         : const Icon(Icons.bookmark_add_outlined, size: 18),

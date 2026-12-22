@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:dijital_dolap/providers/auth_provider.dart';
-import 'package:dijital_dolap/theme/app_theme.dart';
+import 'package:dijital_dolap/theme/app_palette.dart';
 
 /// Şifremi unuttum: önce e-posta girilir ve koda istek atılır, sonra
 /// mailden gelen kod ile yeni şifre belirlenir.
@@ -38,7 +38,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
   void _snack(String text, {bool error = false}) {
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(
       content: Text(text),
-      backgroundColor: error ? Colors.redAccent : null,
+      backgroundColor: error ? context.colors.danger : null,
     ));
   }
 
@@ -92,7 +92,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    const Icon(Icons.lock_reset, size: 64, color: AppColors.ink),
+                    Icon(Icons.lock_reset, size: 64, color: context.colors.ink),
                     const SizedBox(height: 16),
                     Text(
                       _codeSent
@@ -172,11 +172,11 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                         onPressed:
                             loading ? null : (_codeSent ? _reset : _sendCode),
                         child: loading
-                            ? const SizedBox(
+                            ? SizedBox(
                                 height: 20,
                                 width: 20,
                                 child: CircularProgressIndicator(
-                                    strokeWidth: 2, color: Colors.white),
+                                    strokeWidth: 2, color: context.colors.slate),
                               )
                             : Text(_codeSent
                                 ? 'Şifreyi yenile'
