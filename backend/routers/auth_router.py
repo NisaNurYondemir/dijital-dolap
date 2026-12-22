@@ -38,6 +38,8 @@ router = APIRouter(prefix="/auth", tags=["auth"])
 _login_limiter = RateLimiter(max_attempts=5, window_seconds=900)
 # Kod doğrulama / şifre sıfırlama uç noktaları için IP başına deneme sınırı.
 _code_limiter = RateLimiter(max_attempts=20, window_seconds=900)
+# Aynı adresten toplu hesap açılmasın: saatte en fazla 10 kayıt.
+_register_limiter = RateLimiter(max_attempts=10, window_seconds=3600)
 
 # Profil fotoğrafları: backend/uploads/avatars (main.py /uploads'ı servis eder)
 AVATAR_DIR = Path(__file__).resolve().parent.parent / "uploads" / "avatars"
@@ -153,6 +155,7 @@ def change_password(
 @router.post("/register", status_code=201)
 def register(
     req: RegisterRequest,
+    request: Request,
     bg: BackgroundTasks,
     db: Session = Depends(get_db),
 ):
@@ -170,6 +173,14 @@ def register(
         raise HTTPException(400, "Bu e-posta zaten kayıtlı")
     if db.query(User).filter(User.username == username).first():
         raise HTTPException(400, "Bu kullanıcı adı zaten alınmış")
+
+    limit_key = f"register:{_client_ip(request)}"
+    if _register_limiter.blocked_for(limit_key) is not None:
+        raise HTTPException(
+            status.HTTP_429_TOO_MANY_REQUESTS,
+            "Bu ağdan çok fazla hesap açıldı. Lütfen daha sonra tekrar dene.",
+        )
+    _register_limiter.hit(limit_key)
 
     required = email_verification_required()
     user = User(

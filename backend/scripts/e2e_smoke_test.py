@@ -110,7 +110,7 @@ def main() -> int:
         c.add("alt tür adayları ana kategoriyle uyumlu",
               bool(cands) and all(main_of(x) == main for x in cands), str(cands))
 
-        r = requests.get(f"{base}/uploads/tmp/{temp}", timeout=30)
+        r = requests.get(f"{base}/{analysis['preview_path']}", timeout=30)
         c.add("önizleme 200", r.status_code == 200, f"{len(r.content)} bayt")
 
         body = {

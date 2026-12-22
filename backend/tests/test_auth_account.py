@@ -56,6 +56,7 @@ def env(monkeypatch, tmp_path):
     # Limiter'lar modül düzeyinde; testler birbirini etkilemesin.
     monkeypatch.setattr(ar, "_code_limiter", ar.RateLimiter(20, 900))
     monkeypatch.setattr(ar, "_login_limiter", ar.RateLimiter(5, 900))
+    monkeypatch.setattr(ar, "_register_limiter", ar.RateLimiter(10, 3600))
 
     app = FastAPI()
     app.include_router(ar.router)
@@ -422,3 +423,11 @@ def test_old_refresh_rows_are_cleaned_up(env):
     db = env.Session()
     assert db.query(RefreshToken).count() == 1
     db.close()
+
+
+def test_register_is_rate_limited_per_address(env):
+    for i in range(10):
+        r = _register(env, email=f"k{i}@ornek.com", username=f"kisi{i}")
+        assert r.status_code == 201, r.text
+    r = _register(env, email="k10@ornek.com", username="kisi10")
+    assert r.status_code == 429

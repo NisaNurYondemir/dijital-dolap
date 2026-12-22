@@ -64,7 +64,7 @@ def _image_data_uri(s, base_url: str, path):
     r = s.get(f"{base_url}/{path.lstrip('/')}", timeout=30)
     if r.status_code != 200:
         return None
-    mime = "image/png" if path.lower().endswith(".png") else "image/jpeg"
+    mime = "image/png" if path.lower().split("?")[0].endswith(".png") else "image/jpeg"
     return f"data:{mime};base64,{base64.b64encode(r.content).decode()}"
 
 
