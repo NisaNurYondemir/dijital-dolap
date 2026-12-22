@@ -1,7 +1,7 @@
 """Demo dolabı verisini sıfırlar ve zengin bir referans dolap kurar.
 
 Kullanım (backend klasöründe, backend çalışırken):
-    python scripts/seed_demo_wardrobe.py --email demo_user@example.com
+    python scripts/seed_demo_wardrobe.py --email demo_user@example.com --password <şifre>
 
 Ne yapar:
 1) Demo kullanıcı dolabını temizler (kıyafet + kombin + giyim geçmişi).
@@ -12,6 +12,7 @@ Ne yapar:
 """
 import argparse
 import json
+import os
 import urllib.parse
 import urllib.request
 
@@ -34,8 +35,11 @@ def req(path, token=None, method=None, form=None, json_body=None):
 # ── Argüman ve kullanıcı ─────────────────────────────────────────────────────
 parser = argparse.ArgumentParser()
 parser.add_argument('--email', default='demo_user@example.com')
-parser.add_argument('--password', default='demo1234')
+parser.add_argument('--password', default=os.getenv('DEMO_PASSWORD'),
+                    help='verilmezse DEMO_PASSWORD ortam değişkeni kullanılır')
 args = parser.parse_args()
+if not args.password:
+    parser.error('demo hesabının şifresini --password ile verin')
 
 tok = req('/auth/login', form={
     'username': args.email, 'password': args.password})['access_token']
