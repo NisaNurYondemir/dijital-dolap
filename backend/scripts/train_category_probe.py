@@ -90,6 +90,7 @@ def main(argv=None):  # pragma: no cover - model gerekir
     from sklearn.linear_model import LogisticRegression
 
     import clip_category as cc
+    from probe_blend import combine_probabilities
     from scripts.kombin_fotolarini_tara import _flatten_on_white, app_view
 
     def prepared(path: Path) -> bytes:
@@ -139,10 +140,11 @@ def main(argv=None):  # pragma: no cover - model gerekir
         blended = np.zeros(len(y), dtype=int)
         for train, test in GroupKFold(5).split(X, y, groups):
             clf = LogisticRegression(C=C_VALUE, max_iter=3000).fit(X[train], y[train])
-            probe_log = np.full((len(test), len(cc.CATEGORIES)), np.log(cc.PROBE_FLOOR))
             cols = [cc.CATEGORIES.index(c) for c in clf.classes_]
-            probe_log[:, cols] = clf.predict_log_proba(X[test])
-            blended[test] = (np.log(Z[test] + 1e-9) + PROBE_WEIGHT * probe_log).argmax(1)
+            blended[test] = combine_probabilities(
+                torch.tensor(Z[test], dtype=torch.float64),
+                torch.tensor(clf.predict_log_proba(X[test])), cols, PROBE_WEIGHT,
+            ).argmax(1).numpy()
         print(f"Zero-shot (kısıtsız): %{(Z.argmax(1) == truth).mean() * 100:.1f}")
         print(f"Zero-shot + prob:     %{(blended == truth).mean() * 100:.1f}")
 

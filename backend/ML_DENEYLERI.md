@@ -703,3 +703,30 @@ fazla parça" (tişört + ceket gibi) çıktı; bunlar hesaba katılmadı.
   olarak kaydedilir; `clip_category` dosyayı bulursa zero-shot ile
   log-olasılık toplamıyla birleştirir. Şal/atkı için prob henüz kazanç
   getirmiyor; daha çok şal ve atkı örneği gerekli.
+
+### Probun görmediği alt türler (2026-12-23)
+
+Beş alt türün eğitimde üçten az örneği var ve prob onları tanımıyor: tulum,
+takım elbise, iç çamaşırı, çorap, külotlu çorap. Bu türlere verilen 10⁻⁴
+taban olasılığı, zero-shot onları doğru bulsa bile puanlarını siliyordu.
+Yeni kural (`probe_blend.py`): prob yalnızca tanıdığı türler arasında
+olasılığı yeniden paylaştırır, tanımadığı türler zero-shot olasılığını korur.
+
+Seçim kuralı §16'daki gibi: ana küme ve kullanıcı kümesi en fazla 0,5 puan
+düşebilir. Sabit taban olarak 10⁻³, 1/38, 0,1 ve 0,3 de denendi. 0,3 bu sınırı
+aştı; diğerleri takım elbisede en fazla 3/24 verdi.
+
+| Ana kategori doğruluğu | Probsuz | Prob, 10⁻⁴ taban | Prob, yeni kural |
+|---|---|---|---|
+| Çorap (internet, 248) | 206 | 4 | **201** |
+| Takım elbise (internet, 24) | 14 | 0 | **9** |
+| İnternet kümesi (1.767), ana / alt tür | %90,5 / %78,2 | %79,2 / %66,9 | **%90,6 / %78,0** |
+| Ana küme (372), ana / alt tür | %94,9 / %86,3 | %94,4 / %85,5 | %94,1 / %85,5 |
+| Kullanıcı kümesi (1.123), alt tür* | %68,5 | %76,3 | %75,8 |
+| Kullanıcı kümesinde elbise (42)* | %66,7 | %96,9 | %84,3 |
+
+\* 5 katlı çapraz doğrulama, 10 rastgele bölmenin ortalaması. Ana ve internet
+kümeleri önceki bölümlerdeki gibi ham görsellerle ölçüldü. Bedeli: bazı
+elbiseler yeniden tulum sanılıyor; tulum ve takım elbise örneği eklenip prob
+yeniden eğitilirse bu da düzelir. İnternet kümesindeki `sal` klasöründe şal ve
+atkı birlikte doğru sayıldı.
