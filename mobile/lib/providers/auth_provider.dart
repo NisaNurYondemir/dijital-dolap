@@ -137,6 +137,17 @@ class AuthProvider extends ChangeNotifier {
     return error;
   }
 
+  /// Hesabı kalıcı olarak siler. Başarılıysa null, değilse hata metni.
+  Future<String?> deleteAccount(String password) async {
+    final error = await _guard(() => _service.deleteAccount(password));
+    if (error == null) {
+      _user = null;
+      _status = AuthStatus.unauthenticated;
+      notifyListeners();
+    }
+    return error;
+  }
+
   Future<String?> changePassword({
   required String currentPassword,
   required String newPassword,

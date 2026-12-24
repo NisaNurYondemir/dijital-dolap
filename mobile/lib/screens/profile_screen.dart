@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:dijital_dolap/widgets/morning_notification_tile.dart';
 import 'package:dijital_dolap/widgets/theme_mode_tile.dart';
 import 'package:dijital_dolap/widgets/data_sharing.dart';
+import 'package:dijital_dolap/widgets/delete_account_dialog.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
@@ -308,6 +309,25 @@ class ProfileScreen extends StatelessWidget {
     occasions.clear();
   }
 
+  Future<void> _deleteAccount(BuildContext context) async {
+    // Sağlayıcıları şimdiden al: hesap silinince bu ekran kapanır.
+    final auth = context.read<AuthProvider>();
+    final clothing = context.read<ClothingProvider>();
+    final outfits = context.read<OutfitProvider>();
+    final wear = context.read<WearProvider>();
+    final occasions = context.read<OccasionProvider>();
+    final messenger = ScaffoldMessenger.of(context);
+    final deleted = await showDeleteAccountDialog(context, auth.deleteAccount);
+    if (!deleted) return;
+    clothing.clear();
+    outfits.clear();
+    wear.clear();
+    occasions.clear();
+    messenger.showSnackBar(
+      const SnackBar(content: Text('Hesabın ve fotoğrafların silindi')),
+    );
+  }
+
   Future<void> _changePassword(BuildContext context) async {
   final currentCtrl = TextEditingController();
   final newCtrl = TextEditingController();
@@ -590,6 +610,11 @@ class ProfileScreen extends StatelessWidget {
             onPressed: () => _logoutAllDevices(context),
             style: TextButton.styleFrom(foregroundColor: context.colors.danger),
             child: const Text('Tüm cihazlardan çıkış yap'),
+          ),
+          TextButton(
+            onPressed: () => _deleteAccount(context),
+            style: TextButton.styleFrom(foregroundColor: context.colors.danger),
+            child: const Text('Hesabımı sil'),
           ),
         ],
       ),
