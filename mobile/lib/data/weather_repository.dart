@@ -15,6 +15,19 @@ class WeatherRepository {
     return WeatherInfo.fromJson(res as Map<String, dynamic>);
   }
 
+  /// Yarının tahmini ("Yarın: karlı, -2–4°C"); yarının önerileri de bunu
+  /// kullanır.
+  Future<WeatherInfo> getTomorrow({
+    required double latitude,
+    required double longitude,
+    String? city,
+  }) async {
+    final cityParam = city != null ? '&city=${Uri.encodeComponent(city)}' : '';
+    final res = await _api
+        .get('/weather/day?lat=$latitude&lon=$longitude$cityParam&day=1');
+    return WeatherInfo.fromJson(res as Map<String, dynamic>);
+  }
+
   Future<List<CitySuggestion>> searchCity(String name) async {
     final res = await _api.get(
       '/weather/search?name=${Uri.encodeComponent(name)}',

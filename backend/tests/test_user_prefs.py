@@ -91,7 +91,8 @@ def test_tesettur_karda_bere_onermez_atki_ekler():
 def test_haftalik_planda_her_yuvada_sal_var():
     clothes = [item("tshirt", 90, iid=1), item("gomlek", 80, iid=2),
                item("kazak", 60, iid=3), item("jean", 30, iid=4),
-               item("pantolon", 15, iid=5), item("sal", 50, iid=6)]
+               item("pantolon", 15, iid=5), item("sal", 50, iid=6),
+               item("sneaker", 90, iid=7)]
     start = date(2026, 12, 14)
     days = [DayRequest(day=start + timedelta(days=i)) for i in range(7)]
     days[0].events = [PlanEvent(title="Okul", occasion_type="school")]

@@ -62,6 +62,15 @@ class _MiniCalendarState extends State<MiniCalendar> {
     _month = DateTime(initial.year, initial.month);
   }
 
+  @override
+  void didUpdateWidget(MiniCalendar old) {
+    super.didUpdateWidget(old);
+    // Seçim dışarıdan değişince işaret de değişir; null bugüne döner.
+    if (old.initialDate != widget.initialDate) {
+      _selected = _day(widget.initialDate ?? DateTime.now());
+    }
+  }
+
   DateTime _day(DateTime d) => DateTime(d.year, d.month, d.day);
 
   @override
@@ -173,8 +182,11 @@ class _MiniCalendarState extends State<MiniCalendar> {
 
     Widget cell = SizedBox(
       height: 36,
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
+      // Planlı günün ışıltısı çocuğunu daraltır; hücre genişliği korunur.
+      width: double.infinity,
+      // Rakam hücrenin ortasında; etkinlik noktası altına biner.
+      child: Stack(
+        alignment: Alignment.center,
         children: [
           Container(
             width: 26,
@@ -198,21 +210,19 @@ class _MiniCalendarState extends State<MiniCalendar> {
               ),
             ),
           ),
-          const SizedBox(height: 3),
-          SizedBox(
-            width: 4,
-            height: 4,
-            child: hasEvent
-                ? Container(
-                    decoration: BoxDecoration(
-                      color: planned
-                          ? context.colors.onPlan
-                          : context.colors.accent,
-                      shape: BoxShape.circle,
-                    ),
-                  )
-                : null,
-          ),
+          if (hasEvent)
+            Positioned(
+              bottom: 0,
+              child: Container(
+                width: 4,
+                height: 4,
+                decoration: BoxDecoration(
+                  color:
+                      planned ? context.colors.onPlan : context.colors.accent,
+                  shape: BoxShape.circle,
+                ),
+              ),
+            ),
         ],
       ),
     );

@@ -135,53 +135,60 @@ Future<void> showWearFeedbackSheet(
                   style: TextStyle(fontSize: 12, color: context.colors.slate),
                 ),
                 const SizedBox(height: 8),
-                Row(
-                  children: [
-                    for (final (index, level) in _comfortLevels.indexed)
-                      Expanded(
-                        child: InkWell(
-                          borderRadius: BorderRadius.circular(12),
-                          onTap: () => setSheet(() =>
-                              comfort = comfort == level.value
-                                  ? null
-                                  : level.value),
-                          child: Container(
-                            margin: EdgeInsets.symmetric(
-                              horizontal: index == 0 || index == 4 ? 0 : 3,
-                            ),
-                            padding: const EdgeInsets.symmetric(vertical: 8),
-                            decoration: BoxDecoration(
-                              color: comfort == level.value
-                                  ? context.colors.accent.withValues(alpha: 0.16)
-                                  : context.colors.background,
-                              borderRadius: BorderRadius.circular(12),
-                              border: Border.all(
-                                color: comfort == level.value
-                                    ? context.colors.accent
-                                    : Colors.transparent,
+                // Tek ve iki satırlık etiketlerde kutular aynı boyda kalır.
+                IntrinsicHeight(
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      for (final (index, level) in _comfortLevels.indexed)
+                        Expanded(
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(12),
+                            onTap: () => setSheet(() =>
+                                comfort = comfort == level.value
+                                    ? null
+                                    : level.value),
+                            child: Container(
+                              margin: EdgeInsets.symmetric(
+                                horizontal: index == 0 || index == 4 ? 0 : 3,
                               ),
-                            ),
-                            child: Column(
-                              children: [
-                                Text(level.emoji,
-                                    style: const TextStyle(fontSize: 18)),
-                                Text(
-                                  level.label,
-                                  textAlign: TextAlign.center,
-                                  style: TextStyle(
-                                    fontSize: 9,
-                                    color: comfort == level.value
-                                        ? context.colors.ink
-                                        : context.colors.slate,
-                                    fontWeight: FontWeight.w600,
-                                  ),
+                              padding: const EdgeInsets.symmetric(vertical: 8),
+                              decoration: BoxDecoration(
+                                color: comfort == level.value
+                                    ? context.colors.accent.withValues(alpha: 0.16)
+                                    : context.colors.background,
+                                borderRadius: BorderRadius.circular(12),
+                                border: Border.all(
+                                  color: comfort == level.value
+                                      ? context.colors.accent
+                                      : Colors.transparent,
                                 ),
-                              ],
+                              ),
+                              child: Column(
+                                children: [
+                                  Text(level.emoji,
+                                      style: const TextStyle(fontSize: 18)),
+                                  Text(
+                                    level.label,
+                                    textAlign: TextAlign.center,
+                                    // Büyük yazıda "sıcakladım" bölünmesin.
+                                    textScaler: MediaQuery.textScalerOf(context)
+                                        .clamp(maxScaleFactor: 1.1),
+                                    style: TextStyle(
+                                      fontSize: 9,
+                                      color: comfort == level.value
+                                          ? context.colors.ink
+                                          : context.colors.slate,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ],
+                              ),
                             ),
                           ),
                         ),
-                      ),
-                  ],
+                    ],
+                  ),
                 ),
                 const SizedBox(height: 8),
                 Text(
@@ -292,10 +299,7 @@ Future<void> showWearFeedbackSheet(
                       onPressed: () async {
                         final picked = await showWardrobePickerSheet(
                           ctx,
-                          excludeIds: {
-                            for (final c in entry.clothes) c.id,
-                            for (final c in extras) c.id,
-                          },
+                          current: [...entry.clothes, ...extras],
                         );
                         if (picked != null && picked.isNotEmpty) {
                           setSheet(() => extras.addAll(picked));

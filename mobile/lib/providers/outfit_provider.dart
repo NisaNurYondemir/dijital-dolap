@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:dijital_dolap/data/outfit_repository.dart';
 import 'package:dijital_dolap/models/outfit.dart';
 import 'package:dijital_dolap/models/outfit_score.dart';
+import 'package:dijital_dolap/utils/error_text.dart';
 
 class OutfitProvider extends ChangeNotifier {
   final _repo = OutfitRepository();
@@ -105,6 +106,8 @@ class OutfitProvider extends ChangeNotifier {
   final Map<String, Future<Outfit>> _savingOutfits = {};
 
   /// Aynı parçalar için devam eden kayıt varsa onu bekler (çift dokunma).
+  /// [fromPhoto]: boydan fotoğraftan gelen kombinde kadraja girmeyen parça
+  /// eksik olabilir; sunucu o kombini eksik diye reddetmez.
   Future<Outfit> saveOutfit(
     List<int> clothingIds, {
     List<int> occasionIds = const [],
@@ -112,6 +115,8 @@ class OutfitProvider extends ChangeNotifier {
     String? name,
     String? description,
     int? reservedEventId,
+    bool fromPhoto = false,
+    bool fromSuggestion = false,
   }) {
     final key = ([...clothingIds]..sort()).join(',');
     final running = _savingOutfits[key];
@@ -123,6 +128,8 @@ class OutfitProvider extends ChangeNotifier {
       name: name,
       description: description,
       reservedEventId: reservedEventId,
+      fromPhoto: fromPhoto,
+      fromSuggestion: fromSuggestion,
     ).whenComplete(() {
       // Blok gövde şart: `=> _savingOutfits.remove(key)` kaldırılan Future'ı
       // (yani bu future'ın kendisini) döndürür; whenComplete de onun
@@ -140,6 +147,8 @@ class OutfitProvider extends ChangeNotifier {
     String? name,
     String? description,
     int? reservedEventId,
+    bool fromPhoto = false,
+    bool fromSuggestion = false,
   }) async {
     final outfit = await _repo.create(
       clothingIds,
@@ -148,6 +157,8 @@ class OutfitProvider extends ChangeNotifier {
       name: name,
       description: description,
       reservedEventId: reservedEventId,
+      fromPhoto: fromPhoto,
+      fromSuggestion: fromSuggestion,
     );
     // Sunucu aynı parçalardan oluşan kombini tekrar açmaz, mevcudu döner.
     _outfits.removeWhere((o) => o.id == outfit.id);
@@ -258,10 +269,65 @@ class OutfitProvider extends ChangeNotifier {
       notifyListeners();
       return updated;
     } catch (e) {
-      _mutationError = e.toString();
+      _mutationError = friendlyError(e);
       notifyListeners();
       return null;
     }
+  }
+
+  /// Etkinlik için ayrılmış kombin (yoksa null).
+  Outfit? reservedFor(int? eventId) {
+    if (eventId == null) return null;
+    for (final o in _outfits) {
+      if (o.reservedEvent?.id == eventId) return o;
+    }
+    return null;
+  }
+
+  /// Kombini etkinliğe ayırır; henüz kaydedilmemiş öneriyi önce kaydeder.
+  /// Etkinliğe daha önce ayrılmış başka kombin varsa onun yerine geçer.
+  /// Başarısızsa null döner, hata [error] içindedir.
+  Future<Outfit?> reserveForEvent(
+    List<int> clothingIds, {
+    int? outfitId,
+    required int eventId,
+    int? occasionId,
+  }) async {
+    if (_outfits.isEmpty) await loadAll();
+    final previous = [
+      for (final o in _outfits)
+        if (o.reservedEvent?.id == eventId) o,
+    ];
+    Outfit? reserved;
+    if (outfitId != null) {
+      reserved = await setReservation(
+        Outfit(id: outfitId, clothes: const []),
+        eventId,
+      );
+    } else {
+      try {
+        reserved = await saveOutfit(
+          clothingIds,
+          occasionIds: [?occasionId],
+          reservedEventId: eventId,
+          fromSuggestion: true,
+        );
+      } catch (e) {
+        _mutationError = friendlyError(e);
+        notifyListeners();
+        return null;
+      }
+      // Aynı parçalar başka etkinliğe ayrılmış bir kombinse sunucu onu
+      // değiştirmeden döndürür; bu etkinliğe taşınır.
+      if (reserved.reservedEvent?.id != eventId) {
+        reserved = await setReservation(reserved, eventId);
+      }
+    }
+    if (reserved == null) return null;
+    for (final old in previous) {
+      if (old.id != reserved.id) await setReservation(old, null);
+    }
+    return reserved;
   }
 
   Future<Outfit> toggleFavorite(Outfit outfit) async {

@@ -13,6 +13,7 @@ from dataclasses import dataclass
 from datetime import date, datetime, timezone
 from typing import Iterable, Optional
 
+from calendar_insights import local_day
 from suggestion import group_of_item
 
 BODY_GROUPS = {"ust", "alt", "elbise"}
@@ -35,7 +36,7 @@ class Reservation:
 
     @property
     def date_label(self) -> str:
-        d = self.event_date
+        d = local_day(self.event_date)
         return f"{d.day} {MONTHS_TR[d.month - 1]}"
 
     @property
@@ -43,26 +44,20 @@ class Reservation:
         return f"{self.event_title} ({self.date_label}) için ayrıldı"
 
 
-def _as_date(value: datetime) -> date:
-    if value.tzinfo is not None:
-        value = value.astimezone(timezone.utc)
-    return value.date()
-
-
 def is_upcoming(event_date: Optional[datetime], today: Optional[date] = None) -> bool:
     """Etkinlik bugünden sonra mı? (Bugünkü etkinlik için uyarı yok.)"""
     if event_date is None:
         return False
-    today = today or datetime.now(timezone.utc).date()
-    return _as_date(event_date) > today
+    today = today or local_day(datetime.now(timezone.utc))
+    return local_day(event_date) > today
 
 
 def is_shown(event_date: Optional[datetime], today: Optional[date] = None) -> bool:
     """Ayırma bilgisi kombinde gösterilsin mi? (Etkinlik günü dahil.)"""
     if event_date is None:
         return False
-    today = today or datetime.now(timezone.utc).date()
-    return _as_date(event_date) >= today
+    today = today or local_day(datetime.now(timezone.utc))
+    return local_day(event_date) >= today
 
 
 def build_reservations(outfits: Iterable, today: Optional[date] = None) -> list[Reservation]:

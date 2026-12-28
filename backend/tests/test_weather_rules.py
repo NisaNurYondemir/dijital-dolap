@@ -106,6 +106,6 @@ def test_cold_ranks_thin_tops_lower():
 
 
 def test_weather_tips():
-    clothes = [item("kazak", 90), item("pantolon", 10)]
+    clothes = [item("kazak", 90), item("pantolon", 10), item("bot", 10)]
     assert "Kar bekleniyor; bot ve kalın mont iyi gelir" in run(clothes, SNOW)[0].reasons
     assert "Yağmur bekleniyor; şemsiye almayı unutma" in run(clothes, RAIN)[0].reasons

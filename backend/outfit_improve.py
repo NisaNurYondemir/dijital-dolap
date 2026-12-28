@@ -17,7 +17,7 @@ from typing import Optional, Sequence
 from color_engine import ItemProfile, evaluate_outfit
 from occasion_rules import formality_fit, item_occasion_fit, occasion_label
 from outfit_scoring import score_outfit
-from suggestion import group_of_item, scope_of
+from suggestion import SUIT_SHIRTS, group_of_item, is_suit, scope_of
 from taxonomy import label_of, main_of
 from user_prefs import HIJAB_SCARF
 import weather_rules
@@ -185,6 +185,8 @@ def improve_outfit(
     groups = {group_of_item(i) for i in selected}
     names = {normalize_category(i.category) for i in selected}
     wanted: list[tuple[str, str]] = []   # (yuva/filtre, açıklama)
+    if "ust" not in groups and any(is_suit(i) for i in selected):
+        wanted.append(("shirt", "Takım elbisenin içine"))
     if "ayakkabi" not in groups:
         wanted.append(("ayakkabi", "Ayakkabı seçmedin; bu kombine yakışan"))
     if weather is not None and (
@@ -207,6 +209,8 @@ def improve_outfit(
                 i for i in pool
                 if normalize_category(i.category) in weather_rules.LAYER_ACCESSORIES
             ]
+        elif kind == "shirt":
+            options = [i for i in pool if normalize_category(i.category) in SUIT_SHIRTS]
         else:
             options = [i for i in pool if group_of_item(i) == kind]
             if kind == "dis":

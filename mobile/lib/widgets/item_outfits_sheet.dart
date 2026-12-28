@@ -62,7 +62,7 @@ class _ItemOutfitsSheetState extends State<_ItemOutfitsSheet> {
     try {
       await context.read<OutfitProvider>().saveOutfit([
         for (final c in outfit.clothes) c.id,
-      ]);
+      ], fromSuggestion: true);
       if (!mounted) return;
       setState(() => _saved.add(index));
       ScaffoldMessenger.of(
@@ -114,7 +114,7 @@ class _ItemOutfitsSheetState extends State<_ItemOutfitsSheet> {
               padding: const EdgeInsets.all(16),
               child: Text(
                 'Bu parçayla kombin kurulamadı. Tamamlayacak temiz parça '
-                '(ör. üst için alt ve ayakkabı) eklediğinde öneriler çıkar.',
+                '(ör. üst için alt) eklediğinde öneriler çıkar.',
                 style: text.bodyMedium,
               ),
             )

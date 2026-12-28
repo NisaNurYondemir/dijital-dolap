@@ -119,7 +119,8 @@ def try_item(
     tips = []
     if not results:
         tips.append("Bu parçayı tamamlayacak temiz parça bulunamadı "
-                    "(ör. üst için alt, ayakkabı için üst+alt)")
+                    "(ör. üst için alt, ayakkabı için üst ve alt, "
+                    "takım elbise için gömlek)")
     return TryResult(
         compatibility=compatibility,
         verdict=_verdict(compatibility, len(results)),

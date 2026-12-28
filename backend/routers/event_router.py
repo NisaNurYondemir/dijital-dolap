@@ -27,7 +27,7 @@ def _get_event(
         .first()
     )
     if not event:
-        raise HTTPException(404, "Olay bulunamadı")
+        raise HTTPException(404, "Etkinlik bulunamadı")
     return event
 
 
@@ -68,13 +68,29 @@ def create_event(
     current_user: User = Depends(get_current_user),
 ):
     if len(req.title.strip()) < 2:
-        raise HTTPException(400, "Olay başlığı çok kısa")
+        raise HTTPException(400, "Etkinlik adı çok kısa")
+    title = req.title.strip()
+    occasion_group_id = _resolve_occasion(req.occasion_group_id, db, current_user)
+    # Yanıt telefona ulaşmadan bağlantı koparsa kullanıcı aynı olayı yeniden
+    # gönderir: birebir aynı olay ikinci kez açılmaz, mevcut olan döner.
+    existing = (
+        db.query(CalendarEvent)
+        .filter(
+            CalendarEvent.user_id == current_user.id,
+            CalendarEvent.title == title,
+            CalendarEvent.event_date == req.event_date,
+            CalendarEvent.occasion_group_id == occasion_group_id,
+        )
+        .first()
+    )
+    if existing is not None:
+        return existing
     event = CalendarEvent(
         user_id=current_user.id,
-        title=req.title.strip(),
+        title=title,
         kind=req.kind,
         event_date=req.event_date,
-        occasion_group_id=_resolve_occasion(req.occasion_group_id, db, current_user),
+        occasion_group_id=occasion_group_id,
         note=req.note,
     )
     db.add(event)
@@ -93,7 +109,7 @@ def update_event(
     event = _get_event(event_id, db, current_user)
     if req.title is not None:
         if len(req.title.strip()) < 2:
-            raise HTTPException(400, "Olay başlığı çok kısa")
+            raise HTTPException(400, "Etkinlik adı çok kısa")
         event.title = req.title.strip()
     if req.kind is not None:
         event.kind = req.kind
@@ -146,6 +162,7 @@ def insights(
         clothes,
         datetime.now(timezone.utc),
         saved_occasion_ids=_saved_occasion_ids(db, current_user),
+        reserved_event_ids=_reserved_event_ids(db, current_user),
         window_days=window_days,
     )
     return [
@@ -160,6 +177,15 @@ def insights(
         )
         for i in found
     ]
+
+
+def _reserved_event_ids(db: Session, user: User) -> set[int]:
+    rows = (
+        db.query(Outfit.reserved_event_id)
+        .filter(Outfit.user_id == user.id, Outfit.reserved_event_id.isnot(None))
+        .all()
+    )
+    return {event_id for (event_id,) in rows}
 
 
 def _saved_occasion_ids(db: Session, user: User) -> set[int]:

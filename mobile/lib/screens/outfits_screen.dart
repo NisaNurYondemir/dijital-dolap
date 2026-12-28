@@ -100,18 +100,23 @@ class _WeatherBar extends StatelessWidget {
     required this.onPick,
     required this.onClear,
     required this.onLocate,
+    required this.day,
   });
 
   final VoidCallback onPick;
   final VoidCallback onClear;
   final VoidCallback onLocate;
 
+  /// Önerilerin günü (0 bugün, 1 yarın); çubuk o günün havasını gösterir.
+  final int day;
+
   @override
   Widget build(BuildContext context) {
     final weather = context.watch<WeatherProvider>();
-    final info = weather.weather;
+    final info = day == 1 ? weather.tomorrow : weather.weather;
 
-    final hasWeather = info != null || weather.error != null;
+    final hasWeather =
+        info != null || weather.weather != null || weather.error != null;
     if (!hasWeather) {
       return Padding(
         padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
@@ -175,13 +180,17 @@ class _WeatherBar extends StatelessWidget {
                 Text(
                   info != null
                       ? '${info.headline}${info.city != null ? ' — ${info.city}' : ''}'
-                      : (weather.error ?? 'Hava bilgisi alınamadı'),
+                      : (weather.error ??
+                          (day == 1
+                              ? 'Yarının tahmini alınamadı'
+                              : 'Hava bilgisi alınamadı')),
                   style: const TextStyle(
                     color: Colors.white,
                     fontSize: 13.5,
                     fontWeight: FontWeight.w700,
                     letterSpacing: -0.1,
                   ),
+                  maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                 ),
                 if (info != null && info.needsOuterwear)
@@ -194,6 +203,7 @@ class _WeatherBar extends StatelessWidget {
                         fontSize: 11.5,
                         fontWeight: FontWeight.w500,
                       ),
+                      maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                     ),
                   ),
@@ -441,6 +451,7 @@ class _SuggestionsTabState extends State<_SuggestionsTab> {
           onPick: _pickCity,
           onClear: _clearCity,
           onLocate: _useDeviceLocation,
+          day: _day,
         ),
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
@@ -516,7 +527,7 @@ class _SuggestionsTabState extends State<_SuggestionsTab> {
                             padding: const EdgeInsets.all(32),
                             child: Text(
                               selectedId == null
-                                  ? 'Öneri üretmek için dolabında temiz bir üst ve alt giysi ya da tek parça (elbise, tulum, takım elbise) olmalı.'
+                                  ? 'Öneri için dolabında temiz bir üst ile alt giyim ya da elbise olmalı. Takım elbisenin içine bir üst de gerekir.'
                                   : 'Bu amaç için yeterli parça yok. Başka bir grup seçebilir veya Tümü’ne dönebilirsin.',
                               textAlign: TextAlign.center,
                             ),
@@ -571,12 +582,11 @@ class _SuggestionCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          OutfitBoard(items: outfit.clothes),
+          ReservedOverlay(
+            event: outfit.reservedEvent,
+            child: OutfitBoard(items: outfit.clothes),
+          ),
           const SizedBox(height: 10),
-          if (outfit.reservedEvent != null) ...[
-            ReservedBadge(event: outfit.reservedEvent!),
-            const SizedBox(height: 8),
-          ],
           OutfitHeadline(outfit: outfit),
           const SizedBox(height: 10),
           // Aksiyonlar: Giydim (bir adımda kayıt + puan) / Kaydet / Favori.
@@ -617,7 +627,8 @@ class _SuggestionCard extends StatelessWidget {
     final ids = outfit.clothes.map((c) => c.id).toList();
     final provider = context.read<OutfitProvider>();
     try {
-      await provider.saveOutfit(ids, isFavorite: true);
+      await provider.saveOutfit(ids,
+          isFavorite: true, fromSuggestion: true);
       if (!context.mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Favorilere eklendi!')),
@@ -637,7 +648,7 @@ class _SuggestionCard extends StatelessWidget {
     final ids = outfit.clothes.map((c) => c.id).toList();
     final provider = context.read<OutfitProvider>();
     try {
-      final created = await provider.saveOutfit(ids);
+      final created = await provider.saveOutfit(ids, fromSuggestion: true);
       if (!context.mounted) return;
       // Grup seçme ekranı hemen açılır; bildirim butonu web'de
       // güvenilir çalışmadığı için aksiyonsuz onay gösterilir.
@@ -778,41 +789,40 @@ class _SavedOutfitCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              // Varsa önce kombinin bir arada (giyilmiş) fotoğrafı gelir.
-              if (photoUrl != null) ...[
-                Expanded(
-                  flex: 2,
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(16),
-                    child: Container(
-                      height: 210,
-                      color: context.colors.tile,
-                      child: Image.network(
-                        photoUrl,
-                        fit: BoxFit.contain,
-                        errorBuilder: (_, _, _) => Icon(
-                          Icons.broken_image_outlined,
-                          color: context.colors.onTile,
+          ReservedOverlay(
+            event: outfit.reservedEvent,
+            child: Row(
+              children: [
+                // Varsa önce kombinin bir arada (giyilmiş) fotoğrafı gelir.
+                if (photoUrl != null) ...[
+                  Expanded(
+                    flex: 2,
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(16),
+                      child: Container(
+                        height: 210,
+                        color: context.colors.tile,
+                        child: Image.network(
+                          photoUrl,
+                          fit: BoxFit.contain,
+                          errorBuilder: (_, _, _) => Icon(
+                            Icons.broken_image_outlined,
+                            color: context.colors.onTile,
+                          ),
                         ),
                       ),
                     ),
                   ),
+                  const SizedBox(width: 8),
+                ],
+                Expanded(
+                  flex: 3,
+                  child: OutfitBoard(items: outfit.clothes, height: 210),
                 ),
-                const SizedBox(width: 8),
               ],
-              Expanded(
-                flex: 3,
-                child: OutfitBoard(items: outfit.clothes, height: 210),
-              ),
-            ],
+            ),
           ),
           const SizedBox(height: 10),
-          if (outfit.reservedEvent != null) ...[
-            ReservedBadge(event: outfit.reservedEvent!),
-            const SizedBox(height: 8),
-          ],
           Row(
             children: [
               Expanded(

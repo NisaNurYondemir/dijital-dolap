@@ -9,7 +9,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Optional
 
-from calendar_insights import FORMAL_KINDS, calendar_days, days_phrase
+from calendar_insights import FORMAL_KINDS, calendar_days, days_phrase, local_day
 from suggestion import WeatherContext, group_of_item, suggest_outfits
 from weather import DayForecast
 from weather_rules import COLD_MAX_C
@@ -164,7 +164,8 @@ def build_week_plan(
 
         kind = _kind_of(event)
         formal = kind in FORMAL_KINDS
-        day_key = event.event_date.date().isoformat()
+        event_day = local_day(event.event_date)
+        day_key = event_day.isoformat()
         day = forecast.get(day_key)
         occasion_type = occasion_type_of(event)
         formal = formal or occasion_type == "formal"
@@ -181,7 +182,7 @@ def build_week_plan(
                 day=day,
                 occasion_type=occasion_type,
                 # Tahmin yoksa aya göre mevsim: Aralık'ta sandalet önerilmez.
-                season=None if day is not None else season_of_month(event.event_date.month),
+                season=None if day is not None else season_of_month(event_day.month),
                 prefs=prefs,
             )
         used_ids.update(

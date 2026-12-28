@@ -27,7 +27,8 @@ def test_every_outfit_contains_new_item():
 
 
 def test_accessory_is_added_to_best_outfits():
-    wardrobe = [item("tshirt", light=95), item("jean", hue=220, sat=50, light=30)]
+    wardrobe = [item("tshirt", light=95), item("jean", hue=220, sat=50, light=30),
+                item("sneaker", light=95)]
     scarf = item("sal", hue=0, sat=0, light=40, id_=0)
     result = try_item(scarf, wardrobe)
     assert result.suggestions and all(scarf in s.items for s in result.suggestions)

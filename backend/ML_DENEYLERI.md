@@ -701,5 +701,98 @@ fazla parça" (tişört + ceket gibi) çıktı; bunlar hesaba katılmadı.
   blazer → kaban, trençkotun aşırı tahmini.
 - Prob `scripts/train_category_probe.py` ile eğitilir, `weights/category_probe.pt`
   olarak kaydedilir; `clip_category` dosyayı bulursa zero-shot ile
-  log-olasılık toplamıyla birleştirir. Şal/atkı için prob henüz kazanç
+  birleştirir (birleştirme yöntemi: aşağıdaki bölüm). Şal/atkı için prob henüz kazanç
   getirmiyor; daha çok şal ve atkı örneği gerekli.
+
+## Katmanın bilmediği türler ve birleştirme yöntemi (2026-12-25)
+
+Doğrusal katman 38 alt türü tanıyor. Eğitim fotoğraflarında hiç ya da yeterli
+(en az üç) örneği olmayan beş tür (takım elbise, tulum, çorap, külotlu çorap,
+iç çamaşırı) için iki
+birleştirme karşılaştırıldı. Katman yeniden eğitilmedi, ağırlıkları aynı.
+
+- **Sabit taban (önceki):** bilinmeyen türlere 1e-4 olasılık verilir, sonra
+  zero-shot ile log-olasılık toplamı alınır. Bu türler fiilen seçilemez olur.
+- **Zero-shot payını koruma (`probe_blend.py`):** katman yalnızca bildiği
+  türlerin toplam payını kendi içinde yeniden dağıtır; bilinmeyen türlerin
+  zero-shot olasılığı değişmez.
+
+| Ana kategori doğruluğu | Yalnız zero-shot | Sabit taban | Payı koruma |
+|---|---|---|---|
+| Ana küme (372) | 353 (%94,9) | 351 (%94,4) | 350 (%94,1) |
+| Ek küme (84) | 77 (%91,7) | 56 (%66,7) | 73 (%86,9) |
+| İnternet kümesi (1.767) | 1.600 (%90,5) | 1.399 (%79,2) | 1.601 (%90,6) |
+| Toplam (2.223) | %91,3 | %81,2 | %91,0 |
+| Takım elbise, internet (24) | 14 | 0 | 9 |
+| Çorap, internet (248) | 206 | 4 | 201 |
+
+Alt tür (sınıf uyumu), ana küme: 321 / 318 / 318. Geliştirici kümesinde
+(1.123 parça, 5 katlı çapraz doğrulama, 10 bölmenin ortalaması) alt tür
+doğruluğu %68,5 / %75,8 / %76,3.
+
+Ölçümden önce yazılan ölçütler: (1) takım elbise ve çorap artar: sağlandı;
+(2) ek ve internet kümesi toplamı düşmez: sağlandı; (3) ana kümede en fazla
+0,5 puan düşüş, ayakkabı düşmez: sağlandı; (4) en az 20 görselli hiçbir tür 2
+puandan fazla düşmez: **sağlanmadı**. Geliştirici kümesinde elbise %96,9'dan
+%83,8'e (42 parça), kaban %82,7'den %79,5'e (37), atkı %69,0'dan %65,8'e (31)
+indi. Kaybedilen elbiselerin tümü tulum tahmini aldı; sabit tabanda tulum
+seçilemediği için elbise rakipsiz kalıyordu. Toplam kazanç nedeniyle yine de
+payı koruma seçildi.
+
+### Sınırlar
+
+- Takım elbise hâlâ zayıf ve katmansız zero-shot'ın (14/24) gerisinde: katman
+  blazer ve kabana olasılık topluyor. Çözümü takım elbise eğitim örneği.
+- Üç küme de daha önce istem ya da kural seçiminde kullanıldı; bağımsız
+  ölçüm değildir (bkz. aşağıdaki bağımsız test).
+
+### Bağımsız test kümesi (688 görsel, bir kez ölçüldü)
+
+Kaynak: Open Images V7 test ve doğrulama bölümleri, 14 tür grubu, kutudan
+kırpılmış görseller. Plan ve sürümler ölçümden önce sabitlendi. 1.352 adaydan
+ön elemeyle 698 kaldı, etiket kontrolünde 10 görsel daha çıktı. Görseller ve
+listeleri depoda değildir.
+
+| | Yalnız zero-shot | Sabit taban | Payı koruma |
+|---|---|---|---|
+| Ana kategori | 590 (%85,8) | 522 (%75,9) | 580 (%84,3; %95 GA 81,4-86,8) |
+| Alt tür (kabul kümesi) | 548 (%79,7) | 446 (%64,8) | 509 (%74,0; %95 GA 70,6-77,1) |
+
+Çıkarılan 10 görselle birlikte (698) payı koruma %83,8 / %73,6. Payı koruma ile
+zero-shot arasındaki fark ana kategoride anlamlı değil (McNemar p = 0,19), alt
+türde anlamlı (p < 0,001): katman, eğitildiği fotoğraflara benzemeyen
+görsellerde alt türü kötüleştiriyor (en çok şort, şapka, sandalet). Sonuç
+görüldükten sonra ayar değiştirilmedi.
+
+### Katman ağırlığı (λ = 0,9)
+
+Yukarıdaki bağımsız test λ = 1 ile yapıldı. O sonuç görüldükten sonra, katmanın
+etkisini azaltan λ değerleri denendi. Seçim kuralı ölçümden önce yazıldı:
+Clothing Dataset doğrulama bölümü (341 görsel, daha önce hiç kullanılmadı) ile
+geliştirici kümesinin çapraz doğrulamasındaki alt tür doğruluklarının ortalaması
+en yüksek olan; ana kategoride CLIP'ten en çok 0,5 puan düşüş; 0,2 puandan
+küçük farkta küçük λ. Bağımsız küme seçimde kullanılmadı.
+
+| λ | 341 ana | 341 alt | 1.123 alt (ç.d.) |
+|---|---|---|---|
+| 0 (yalnız CLIP) | %93,5 | %80,6 | %68,5 |
+| 0,5 | %93,8 | %86,5 | %73,9 |
+| 0,8 | %94,1 | %87,4 | %75,8 |
+| **0,9** | %94,1 | %87,4 | %76,2 |
+| 1,0 | %93,8 | %86,2 | %76,3 |
+
+Bağımsız 688 görselde λ = 0,9: ana 586 (%85,2), alt 518 (%75,3). Diğer kümeler:
+372'de 349 / 319, 84'te 73, 1.767'de 1.606; üç kümenin toplamı %91,2.
+Katman yeniden eğitilmedi; dosyadaki `weight` alanı 0,9 oldu.
+
+## Kombin fotoğrafında başörtüsü (2026-12-25)
+
+SegFormer (ATR) sınıflarında başörtüsü yok: başa sarılan şalın üst kısmı
+"şapka", kalanı "atkı" olabiliyor. `_is_headscarf`: şapka bölgesinin
+çevresindeki kişi piksellerinin en az %5'i atkıysa iki bölge tek şal sayılır.
+Eşik Open Images'tan 68 fotoğrafta seçildi (14 başörtüsünün 10'u, 45 gerçek
+şapkanın 6'sı birleşti). Görülmemiş fotoğraflarda: 24 başörtüsünün 14'ü
+düzeldi, atkıyla takılan 129 gerçek şapkanın 30'u yanlışlıkla kayboldu. Bu
+yüzden kural yalnızca tesettür tercihi açık kullanıcıda çalışır. Etiketleri tek
+kişi fotoğrafa bakarak verdi. Geliştiricinin 48 şallı kombininde fazladan şapka
+6'dan 2'ye indi.

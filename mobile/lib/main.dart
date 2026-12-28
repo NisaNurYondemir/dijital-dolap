@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart' show kIsWeb;
 
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:dijital_dolap/services/morning_notifier.dart';
 import 'package:dijital_dolap/services/system_bars.dart';
 import 'package:flutter/semantics.dart';
@@ -140,6 +141,9 @@ class _DijitalDolapAppState extends State<DijitalDolapApp> {
         builder: (context, theme, _) => MaterialApp(
           title: 'Dijital Dolap',
           debugShowCheckedModeBanner: false,
+          locale: const Locale('tr'),
+          supportedLocales: const [Locale('tr')],
+          localizationsDelegates: GlobalMaterialLocalizations.delegates,
           theme: AppTheme.light,
           darkTheme: AppTheme.dark,
           themeMode: theme.mode,

@@ -1,4 +1,7 @@
+import 'package:flutter/foundation.dart' show setEquals;
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import 'package:dijital_dolap/providers/outfit_provider.dart';
 import 'package:dijital_dolap/theme/app_palette.dart';
 import 'package:dijital_dolap/data/outfit_repository.dart';
 import 'package:dijital_dolap/models/outfit_extras.dart';
@@ -46,6 +49,48 @@ Future<bool> confirmWearIfReserved(
   return ok == true;
 }
 
+/// Kombin başka bir etkinliğe ayrılmışsa taşımadan önce sorar; yoksa öbür
+/// etkinlik sessizce kombinsiz kalırdı. Devam edilecekse true döner.
+Future<bool> confirmMoveReservation(
+  BuildContext context, {
+  required List<int> clothingIds,
+  required int eventId,
+}) async {
+  final ids = clothingIds.toSet();
+  final other = context
+      .read<OutfitProvider>()
+      .outfits
+      .where((o) =>
+          o.reservedEvent != null &&
+          o.reservedEvent!.id != eventId &&
+          setEquals({for (final c in o.clothes) c.id}, ids))
+      .firstOrNull
+      ?.reservedEvent;
+  if (other == null) return true;
+  final ok = await showDialog<bool>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      icon: const Icon(Icons.event_available_outlined),
+      title: const Text('Bu kombin ayrıldı'),
+      content: Text(
+        'Bu kombin "${other.title}" için ayrılmış. Buraya taşırsan '
+        '"${other.title}" kombinsiz kalır.',
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(ctx, false),
+          child: const Text('Vazgeç'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.pop(ctx, true),
+          child: const Text('Buraya taşı'),
+        ),
+      ],
+    ),
+  );
+  return ok == true;
+}
+
 /// "📅 Düğün (20 Ocak) için ayrıldı" rozeti.
 class ReservedBadge extends StatelessWidget {
   const ReservedBadge({super.key, required this.event});
@@ -79,6 +124,41 @@ class ReservedBadge extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// Ayrılma rozetini kombin görselinin köşesine koyar: rozet sonradan
+/// gelince ya da kalkınca altındaki düğmeler yer değiştirmez.
+class ReservedOverlay extends StatelessWidget {
+  const ReservedOverlay({super.key, required this.event, required this.child});
+
+  final ReservedEvent? event;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return Stack(
+      children: [
+        child,
+        if (event != null)
+          Positioned(
+            top: 8,
+            left: 8,
+            right: 8,
+            child: Align(
+              alignment: Alignment.topLeft,
+              child: DecoratedBox(
+                // Rozetin zemini saydam; kıyafetin üstünde okunur kalsın.
+                decoration: BoxDecoration(
+                  color: context.colors.card,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: ReservedBadge(event: event!),
+              ),
+            ),
+          ),
+      ],
     );
   }
 }

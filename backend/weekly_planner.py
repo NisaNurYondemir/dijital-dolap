@@ -47,6 +47,7 @@ from suggestion import (
     Suggestion,
     WeatherContext,
     group_of_item,
+    shoes_of,
     suggest_outfits,
 )
 from taxonomy import label_of
@@ -94,6 +95,8 @@ class PlanEvent:
     # planlayıcı bu kombine dokunmaz, yuvayı sabit gösterir.
     reserved_items: Optional[list] = None
     reserved_outfit_id: Optional[int] = None
+    # Kombinin kendi amacı; puan Kombinlerim'dekiyle aynı hesaplansın.
+    reserved_occasion: Optional[str] = None
 
 
 @dataclass
@@ -297,6 +300,7 @@ def _slot_candidates(
     now: datetime,
     combined_label: Optional[str] = None,
     prefs: Optional[OutfitPrefs] = None,
+    wardrobe: Optional[Sequence] = None,
 ) -> tuple[list[Suggestion], Optional[str]]:
     """Bir yuva (gün/etkinlik) için puana göre sıralı kombin adayları.
 
@@ -325,6 +329,7 @@ def _slot_candidates(
             weather=weather,
             style=style,
             prefs=prefs,
+            wardrobe=wardrobe or clothes,
         )
 
     def run_with_fallback(pool, occasion_type):
@@ -372,6 +377,15 @@ def _slot_candidates(
 # Haftada daha önce seçilmiş her gövde parçası için efektif skordan düşülen
 # pay. Tek parça (elbise) üst+alt yerine geçtiği için iki kat sayılır.
 REPEAT_PENALTY = 0.15
+
+
+def _extras(options: list[Suggestion], outerwear: bool) -> int:
+    """İlk seçenekteki ayakkabı ve (soğuksa) dış giyim sayısı; yoksa -1."""
+    if not options:
+        return -1
+    items = options[0].items
+    outer = outerwear and any(group_of_item(i) == "dis" for i in items)
+    return int(bool(shoes_of(items))) + int(outer)
 
 
 def _repeat_cost(items, used_counts: dict[int, int]) -> float:
@@ -425,9 +439,14 @@ def _fixed_of(events: list[PlanEvent]) -> Optional[PlanEvent]:
 
 
 def _reserved_option(event: PlanEvent) -> Suggestion:
+    items = list(event.reserved_items or [])
+    result = score_outfit(items, event.reserved_occasion)
     return Suggestion(
-        items=list(event.reserved_items or []),
-        score=1.0,
+        items=items,
+        score=result.score,
+        color_score=result.color_score,
+        pattern_score=result.pattern_score,
+        occasion_score=result.occasion_score,
         reasons=[f"{event.title} için ayırdığın kombin"],
     )
 
@@ -503,16 +522,19 @@ def build_weekly_plan(
                         rng_seed=f"{seed}-{req.day.isoformat()}-{index}", now=now,
                         combined_label=" ve ".join(e.title for e in events) if combined else None,
                         prefs=prefs,
+                        wardrobe=clothes,
                     )
 
                 options, note = candidates(pool)
-                if not options and len(pool) < len(wearable):
-                    # Temiz kalacak parça yetmedi: kirli sepetine düşecek
-                    # parçalarla öner, ama çamaşır gerektiğini söyle.
-                    options, _ = candidates(wearable)
-                    short = bool(options)
+                cold = bool(weather and weather.needs_outerwear)
+                if _extras(options, cold) < 1 + cold and len(pool) < len(wearable):
+                    # Temiz kalacak parça (mont ve ayakkabı dahil) yetmedi:
+                    # kirli sepetine düşecek parçalarla öner, ama çamaşır
+                    # gerektiğini söyle.
+                    more, _ = candidates(wearable)
+                    short = _extras(more, cold) > _extras(options, cold)
                     if short:
-                        note = LAUNDRY_SHORT_NOTE
+                        options, note = more, LAUNDRY_SHORT_NOTE
                 if avoid_body_sets:
                     free = [o for o in options
                             if not any(b and b <= _body_ids(o.items) for b in avoid_body_sets)]
@@ -563,6 +585,7 @@ def build_weekly_plan(
         season=season_all,
         laundry=LaundryTracker(wear_budget, holds),
         prefs=prefs,
+        wardrobe=clothes,
     )
     return WeekPlanResult(days=day_plans, bonus=bonus, season=season_all)
 
@@ -690,6 +713,7 @@ def build_bonus(
     season: Optional[str] = None,
     laundry: Optional[LaundryTracker] = None,
     prefs: Optional[OutfitPrefs] = None,
+    wardrobe: Optional[Sequence] = None,
 ) -> Optional[BonusPlan]:
     slots = [s for d in day_plans for s in d.slots]
     if not slots:
@@ -726,6 +750,7 @@ def build_bonus(
                 weather=weather,
                 style=style,
                 prefs=prefs,
+                wardrobe=wardrobe or clothes,
             )
             results = [r for r in results if any(i is item for i in r.items)]
             if laundry is not None:

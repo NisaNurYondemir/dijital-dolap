@@ -186,7 +186,14 @@ class _TryInStoreScreenState extends State<TryInStoreScreen> {
                     Expanded(
                       child: OutlinedButton(
                         onPressed: _saving ? null : _giveUp,
-                        child: const Text('Vazgeçtim'),
+                        style: OutlinedButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(horizontal: 8),
+                        ),
+                        // Dar ekranda ya da büyük yazıda harf alta kaymasın.
+                        child: const FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text('Vazgeçtim', maxLines: 1),
+                        ),
                       ),
                     ),
                     const SizedBox(width: 10),
@@ -203,7 +210,10 @@ class _TryInStoreScreenState extends State<TryInStoreScreen> {
                                     strokeWidth: 2, color: context.colors.slate),
                               )
                             : const Icon(Icons.shopping_bag_outlined),
-                        label: const Text('Aldım, dolabıma ekle'),
+                        label: const FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text('Aldım, dolabıma ekle', maxLines: 1),
+                        ),
                       ),
                     ),
                   ],

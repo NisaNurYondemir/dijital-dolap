@@ -43,6 +43,39 @@ class ClothingCard extends StatelessWidget {
     ];
   }
 
+  Widget _image(BuildContext context, String? url, Color color, Color iconColor) {
+    return Container(
+      width: double.infinity,
+      // Görsel varsa nötr zemin (arka planı silinmiş PNG net görünsün),
+      // yoksa kıyafetin rengi
+      color: url != null ? context.colors.tile : color,
+      child: url != null
+          ? Padding(
+              padding: const EdgeInsets.all(8),
+              child: Image.network(
+                url,
+                fit: BoxFit.contain,
+                loadingBuilder: (context, child, progress) {
+                  if (progress == null) return child;
+                  return const Center(
+                    child: SizedBox(
+                      width: 24,
+                      height: 24,
+                      child: CircularProgressIndicator(
+                          strokeWidth: 2),
+                    ),
+                  );
+                },
+                errorBuilder: (_, _, _) => Center(
+                  child: Icon(Icons.broken_image_outlined,
+                      size: 40, color: context.colors.onTile),
+                ),
+              ),
+            )
+          : Icon(Icons.checkroom, size: 52, color: iconColor),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final color = item.color ?? context.colors.line;
@@ -74,35 +107,17 @@ class ClothingCard extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Expanded(
-                child: Container(
-                  width: double.infinity,
-                  // Görsel varsa nötr zemin (arka planı silinmiş PNG net görünsün),
-                  // yoksa kıyafetin rengi
-                  color: url != null ? context.colors.tile : color,
-                  child: url != null
-                      ? Padding(
-                          padding: const EdgeInsets.all(8),
-                          child: Image.network(
-                            url,
-                            fit: BoxFit.contain,
-                            loadingBuilder: (context, child, progress) {
-                              if (progress == null) return child;
-                              return const Center(
-                                child: SizedBox(
-                                  width: 24,
-                                  height: 24,
-                                  child: CircularProgressIndicator(
-                                      strokeWidth: 2),
-                                ),
-                              );
-                            },
-                            errorBuilder: (_, _, _) => Center(
-                              child: Icon(Icons.broken_image_outlined,
-                                  size: 40, color: context.colors.onTile),
-                            ),
-                          ),
-                        )
-                      : Icon(Icons.checkroom, size: 52, color: iconColor),
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    _image(context, url, color, iconColor),
+                    if (!item.isWearable)
+                      Positioned(
+                        left: 8,
+                        bottom: 8,
+                        child: _StatusBadge(dirty: item.isDirty),
+                      ),
+                  ],
                 ),
               ),
               Padding(
@@ -141,6 +156,32 @@ class ClothingCard extends StatelessWidget {
               ),
             ],
           ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Giyilmeye hazır olmayan parçanın görsel üstündeki işareti.
+class _StatusBadge extends StatelessWidget {
+  const _StatusBadge({required this.dirty});
+
+  final bool dirty;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+      decoration: BoxDecoration(
+        color: context.colors.warningSurface,
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Text(
+        dirty ? 'Kirli' : 'Ütü gerek',
+        style: TextStyle(
+          fontSize: 10,
+          fontWeight: FontWeight.w700,
+          color: context.colors.warning,
         ),
       ),
     );

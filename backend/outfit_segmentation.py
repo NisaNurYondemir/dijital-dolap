@@ -27,6 +27,7 @@ from typing import Optional, Sequence
 
 import numpy as np
 from PIL import Image, ImageOps
+from scipy import ndimage
 
 from taxonomy import hierarchical_prediction, main_of
 
@@ -69,6 +70,15 @@ MIN_PART_RATIO = {"kemer": 0.004, "sapka": 0.006, "sal": 0.008}
 DEFAULT_MIN_RATIO = 0.015
 CROP_PADDING = 0.06
 
+# Modelde başörtüsü sınıfı yok; başa sarılan şalın üst kısmını "şapka",
+# kalanını "atkı" sayabiliyor. Şapka bölgesinin hemen çevresindeki kişi
+# piksellerinin en az bu oranı atkıysa iki bölge tek şal sayılır. Gerçek şapka
+# ile atkının arasında çoğunlukla yüz ya da saç kalır. Yine de atkısı şapkasına
+# değen kişilerde şapka kaybolabildiğinden kural yalnızca tesettür tercihi açık
+# kullanıcıda çalışır (ölçüm: ML_DENEYLERI.md).
+HEADSCARF_CONTACT_RATIO = 0.05
+HEADSCARF_REACH = 0.01      # bakılan çevrenin genişliği (uzun kenara oranı)
+
 
 @dataclass
 class Part:
@@ -79,15 +89,25 @@ class Part:
     png_bytes: bytes          # arka planı şeffaf, kırpılmış görsel
 
 
+def _is_headscarf(hat: np.ndarray, scarf: np.ndarray, person: np.ndarray) -> bool:
+    """Şapka bölgesi, başa sarılmış şalın bir parçası mı?"""
+    reach = max(3, int(HEADSCARF_REACH * max(hat.shape)))
+    around = ndimage.binary_dilation(hat, iterations=reach) & ~hat & person
+    total = int(around.sum())
+    return total > 0 and int((around & scarf).sum()) / total >= HEADSCARF_CONTACT_RATIO
+
+
 def parts_from_label_map(
     label_map: np.ndarray,
     rgb: np.ndarray,
     min_ratio: Optional[dict[str, float]] = None,
+    merge_headscarf: bool = False,
 ) -> list[Part]:
     """Etiket haritasından (H x W) kıyafet bölgelerini çıkarır.
 
     rgb: aynı boyutta (H x W x 3) uint8 görsel. Ayakkabılar (sol+sağ) tek
-    parça olarak birleştirilir. Çok küçük bölgeler atılır.
+    parça olarak birleştirilir. merge_headscarf açıksa başa sarılan şalın
+    "şapka" sanılan kısmı şala katılır. Çok küçük bölgeler atılır.
     """
     if label_map.shape != rgb.shape[:2]:
         raise ValueError("Etiket haritası ve görsel boyutu farklı")
@@ -102,15 +122,24 @@ def parts_from_label_map(
             continue
         masks[kind] = masks[kind] | hit if kind in masks else hit
 
+    def big_enough(kind: str) -> bool:
+        return kind in masks and (
+            float(masks[kind].sum()) / person_area >= thresholds.get(kind, DEFAULT_MIN_RATIO)
+        )
+
+    if (
+        merge_headscarf and big_enough("sapka") and big_enough("sal")
+        and _is_headscarf(masks["sapka"], masks["sal"], person)
+    ):
+        masks["sal"] = masks["sal"] | masks.pop("sapka")
+
     h, w = label_map.shape
     parts: list[Part] = []
     for kind in PART_ORDER:
-        mask = masks.get(kind)
-        if mask is None:
+        if not big_enough(kind):
             continue
+        mask = masks[kind]
         ratio = float(mask.sum()) / person_area
-        if ratio < thresholds.get(kind, DEFAULT_MIN_RATIO):
-            continue
         ys, xs = np.nonzero(mask)
         top, bottom = int(ys.min()), int(ys.max()) + 1
         left, right = int(xs.min()), int(xs.max()) + 1
@@ -210,11 +239,33 @@ def segment(image: Image.Image) -> np.ndarray:  # pragma: no cover - model gerek
     return upsampled.argmax(dim=1)[0].cpu().numpy()
 
 
-def split_outfit_photo(image_bytes: bytes) -> list[Part]:  # pragma: no cover
+# Tek parça fotoğrafında arka plan maskesini denetlemek için kullanılan
+# bölgeler. Çanta, ayakkabı ve küçük aksesuarlar bilerek dışarıda: model bu
+# ürünleri kişi üstünde değilken güvenilir ayırmaz.
+GARMENT_KINDS = {"ust", "alt", "etek", "elbise"}
+
+
+def garment_mask(image: Image.Image) -> np.ndarray:
+    """Kıyafet pikselleri (H x W, bool), görselin kendi boyutunda."""
+    small = image.copy()
+    small.thumbnail((1024, 1024))
+    labels = [i for i, kind in SEG_LABELS.items() if kind in GARMENT_KINDS]
+    mask = np.isin(segment(small), labels)
+    if small.size == image.size:
+        return mask
+    resized = Image.fromarray(mask).resize(image.size, Image.Resampling.NEAREST)
+    return np.asarray(resized, dtype=bool)
+
+
+def split_outfit_photo(
+    image_bytes: bytes, merge_headscarf: bool = False,
+) -> list[Part]:  # pragma: no cover
     """Fotoğrafı açar, ayrıştırır, parçaları döner."""
     with Image.open(BytesIO(image_bytes)) as img:
         # EXIF yönü: dikey telefon fotoğrafı yan yatmış işlenmesin.
         img = ImageOps.exif_transpose(img).convert("RGB")
         img.thumbnail((1024, 1024))
         label_map = segment(img)
-        return parts_from_label_map(label_map, np.asarray(img, dtype=np.uint8))
+        return parts_from_label_map(
+            label_map, np.asarray(img, dtype=np.uint8), merge_headscarf=merge_headscarf,
+        )

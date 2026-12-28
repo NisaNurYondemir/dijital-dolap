@@ -8,12 +8,15 @@ import 'package:dijital_dolap/models/clothing_categories.dart';
 import 'package:dijital_dolap/models/clothing_item.dart';
 import 'package:dijital_dolap/models/outfit.dart';
 import 'package:dijital_dolap/providers/occasion_provider.dart';
+import 'package:dijital_dolap/providers/outfit_provider.dart';
 import 'package:dijital_dolap/screens/outfit_detail_screen.dart';
 import 'package:dijital_dolap/utils/error_text.dart';
 import 'package:dijital_dolap/widgets/clothing_thumb.dart';
+import 'package:dijital_dolap/widgets/reservation_guard.dart';
 
-/// Bir olaya uygun kombinleri listeler: önce o amaçla kaydedilmiş
-/// kombinler (kombin kimliğiyle), sonra öneri motorunun adayları.
+/// Bir olaya uygun kombinleri listeler: önce olaya ayrılmış kombin, sonra
+/// o amaçla kaydedilmiş kombinler, en son öneri motorunun adayları. Her
+/// kombin kendi düğmesiyle olaya ayrılabilir.
 /// Kartlara fotoğraflarla gösterilir; tıklayınca kombin detay sayfası
 /// (giyim geçmişi, puanlar, sıcaklık hissi) açılır.
 Future<void> showEventOutfitsSheet(
@@ -41,28 +44,38 @@ class _EventOutfitsSheet extends StatefulWidget {
 }
 
 class _EventOutfitsSheetState extends State<_EventOutfitsSheet> {
-  List<Outfit>? _saved;
   List<Outfit>? _suggestions;
+  bool _savedLoaded = false;
+  bool _busy = false;
   String? _error;
+  String? _actionError;
+
+  /// Bugünkü ve ileri tarihli olaylara kombin ayrılabilir.
+  late final bool _canReserve = () {
+    final now = DateTime.now();
+    final d = widget.event.eventDate;
+    return widget.event.id != null &&
+        !DateTime(d.year, d.month, d.day)
+            .isBefore(DateTime(now.year, now.month, now.day));
+  }();
 
   @override
   void initState() {
     super.initState();
-    _load();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _load());
   }
 
   Future<void> _load() async {
-    final repo = OutfitRepository();
+    if (!mounted) return;
+    final provider = context.read<OutfitProvider>();
+    await provider.loadAll();
+    if (!mounted) return;
+    setState(() {
+      _savedLoaded = true;
+      _error = provider.outfitsError;
+    });
     try {
-      final saved = await repo.getAll(occasionId: widget.event.occasionGroupId);
-      if (!mounted) return;
-      setState(() => _saved = saved);
-    } catch (e) {
-      if (!mounted) return;
-      setState(() => _error = e.toString());
-    }
-    try {
-      final suggestions = await repo.getSuggestions(
+      final suggestions = await OutfitRepository().getSuggestions(
         occasionId: widget.event.occasionGroupId,
       );
       if (!mounted) return;
@@ -74,6 +87,57 @@ class _EventOutfitsSheetState extends State<_EventOutfitsSheet> {
       if (!mounted) return;
       setState(() => _error = e.toString());
     }
+  }
+
+  Future<void> _reserve(Outfit outfit) async {
+    if (_busy) return;
+    final ok = await confirmMoveReservation(
+      context,
+      clothingIds: [for (final c in outfit.clothes) c.id],
+      eventId: widget.event.id!,
+    );
+    if (!ok || !mounted) return;
+    setState(() {
+      _busy = true;
+      _actionError = null;
+    });
+    final provider = context.read<OutfitProvider>();
+    final messenger = ScaffoldMessenger.of(context);
+    final reserved = await provider.reserveForEvent(
+      [for (final c in outfit.clothes) c.id],
+      outfitId: outfit.id,
+      eventId: widget.event.id!,
+      occasionId: widget.event.occasionGroupId,
+    );
+    if (!mounted) return;
+    if (reserved == null) {
+      setState(() {
+        _busy = false;
+        _actionError = friendlyError(provider.error ?? 'Kombin ayrılamadı');
+      });
+      return;
+    }
+    Navigator.of(context).pop();
+    messenger.showSnackBar(SnackBar(
+      content: Text('Kombin "${widget.event.title}" için ayrıldı'),
+    ));
+  }
+
+  Future<void> _release(Outfit outfit) async {
+    if (_busy) return;
+    setState(() {
+      _busy = true;
+      _actionError = null;
+    });
+    final provider = context.read<OutfitProvider>();
+    final updated = await provider.setReservation(outfit, null);
+    if (!mounted) return;
+    setState(() {
+      _busy = false;
+      if (updated == null) {
+        _actionError = friendlyError(provider.error ?? 'Ayırma kaldırılamadı');
+      }
+    });
   }
 
   @override
@@ -93,7 +157,7 @@ class _EventOutfitsSheetState extends State<_EventOutfitsSheet> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Bu olay için kombinler',
+                  'Bu etkinlik için kombinler',
                   style: Theme.of(context).textTheme.titleMedium,
                 ),
                 Text(
@@ -128,7 +192,27 @@ class _EventOutfitsSheetState extends State<_EventOutfitsSheet> {
   }
 
   Widget _body(ScrollController controller) {
-    if (_error != null && _saved == null && _suggestions == null) {
+    final all = context.watch<OutfitProvider>().outfits;
+    final groupId = widget.event.occasionGroupId;
+    final reserved = [
+      for (final o in all)
+        if (widget.event.id != null && o.reservedEvent?.id == widget.event.id)
+          o,
+    ];
+    final saved = [
+      for (final o in all)
+        if (!reserved.contains(o) &&
+            (groupId == null || o.groups.any((g) => g.id == groupId)))
+          o,
+    ];
+    // Zaten kaydedilmiş kombin öneri olarak ikinci kez gösterilmez.
+    final shownKeys = {for (final o in reserved.followedBy(saved)) _keyOf(o)};
+    final suggestions = [
+      for (final o in _suggestions ?? const <Outfit>[])
+        if (!shownKeys.contains(_keyOf(o))) o,
+    ];
+    final empty = reserved.isEmpty && saved.isEmpty && suggestions.isEmpty;
+    if (empty && _error != null) {
       return Center(
         child: Padding(
           padding: const EdgeInsets.all(24),
@@ -139,12 +223,10 @@ class _EventOutfitsSheetState extends State<_EventOutfitsSheet> {
         ),
       );
     }
-    if (_saved == null && _suggestions == null) {
+    if (empty && (!_savedLoaded || _suggestions == null)) {
       return const Center(child: CircularProgressIndicator());
     }
-    final saved = _saved ?? const [];
-    final suggestions = _suggestions ?? const [];
-    if (saved.isEmpty && suggestions.isEmpty) {
+    if (empty) {
       return const Center(
         child: Padding(
           padding: EdgeInsets.all(24),
@@ -157,42 +239,58 @@ class _EventOutfitsSheetState extends State<_EventOutfitsSheet> {
         ),
       );
     }
-    // Kategori seçiliyse o kategorideki kayıtlı kombinlerin parçalarını
-    // hazır/hazır değil olarak özetle. Kayıtlı kombin yoksa önerilerdeki
-    // parçalar gösterilir.
-    final statusSource = saved.isNotEmpty ? saved : suggestions;
-    final statusItems = _uniqueItems(statusSource);
-    final statusLabel = widget.event.occasionGroupId == null
-        ? 'Kombinlerdeki parçalar'
-        : (saved.isNotEmpty
-            ? 'Bu kategorideki parçalar'
-            : 'Önerilerdeki parçalar');
+    final statusItems =
+        _uniqueItems([...reserved, ...saved, ...suggestions]);
+    Widget tile(Outfit outfit, {bool isReserved = false}) => Padding(
+          padding: const EdgeInsets.only(bottom: 12),
+          child: _OutfitTile(
+            outfit: outfit,
+            reservedHere: isReserved,
+            busy: _busy,
+            onReserve: _canReserve ? () => _reserve(outfit) : null,
+            onRelease: () => _release(outfit),
+          ),
+        );
     return ListView(
       controller: controller,
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
       children: [
-        if (statusItems.isNotEmpty) ...[
-          _ItemStatusSection(label: statusLabel, items: statusItems),
-          const SizedBox(height: 12),
+        if (_actionError != null)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: Text(
+              _actionError!,
+              style: TextStyle(color: context.colors.danger),
+            ),
+          ),
+        if (reserved.isNotEmpty) ...[
+          _sectionLabel(context, 'Bu etkinliğe ayırdığın kombin'),
+          for (final outfit in reserved) tile(outfit, isReserved: true),
         ],
         if (saved.isNotEmpty) ...[
           _sectionLabel(context, 'Kaydedilmiş kombinler'),
-          for (final outfit in saved) ...[
-            _OutfitTile(outfit: outfit),
-            const SizedBox(height: 12),
-          ],
-          const SizedBox(height: 8),
+          for (final outfit in saved) tile(outfit),
         ],
         if (suggestions.isNotEmpty) ...[
           _sectionLabel(context, 'Öneriler'),
-          for (final outfit in suggestions) ...[
-            _OutfitTile(outfit: outfit),
-            const SizedBox(height: 12),
-          ],
+          for (final outfit in suggestions) tile(outfit),
         ],
+        // Parça durumu ayrıntıdır; istenince açılır.
+        ExpansionTile(
+          tilePadding: const EdgeInsets.symmetric(horizontal: 4),
+          shape: const Border(),
+          title: const Text(
+            'Parçaların durumu',
+            style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+          ),
+          children: [_ItemStatusSection(items: statusItems)],
+        ),
       ],
     );
   }
+
+  String _keyOf(Outfit outfit) =>
+      ([for (final c in outfit.clothes) c.id]..sort()).join(',');
 
   List<ClothingItem> _uniqueItems(List<Outfit> outfits) {
     final seen = <int>{};
@@ -226,11 +324,10 @@ Widget _sectionLabel(BuildContext context, String text) {
   );
 }
 
-/// Kategorideki parçaları "müsait" ve "müsait değil" olarak ikiye ayırır.
+/// Kombinlerdeki parçaları "müsait" ve "müsait değil" olarak ikiye ayırır.
 class _ItemStatusSection extends StatelessWidget {
-  const _ItemStatusSection({required this.label, required this.items});
+  const _ItemStatusSection({required this.items});
 
-  final String label;
   final List<ClothingItem> items;
 
   @override
@@ -240,7 +337,6 @@ class _ItemStatusSection extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _sectionLabel(context, label),
         _StatusRow(
           label: 'Müsait parçalar',
           items: ready,
@@ -362,9 +458,23 @@ class _StatusRow extends StatelessWidget {
 }
 
 class _OutfitTile extends StatelessWidget {
-  const _OutfitTile({required this.outfit});
+  const _OutfitTile({
+    required this.outfit,
+    required this.reservedHere,
+    required this.busy,
+    required this.onReserve,
+    required this.onRelease,
+  });
 
   final Outfit outfit;
+
+  /// Kombin bu olaya mı ayrılmış?
+  final bool reservedHere;
+  final bool busy;
+
+  /// null: olay geçmişte kaldı, kombin ayrılamaz.
+  final VoidCallback? onReserve;
+  final VoidCallback onRelease;
 
   String get _availabilityText {
     final unavailable = outfit.clothes.where((c) => !c.isWearable).toList();
@@ -466,15 +576,29 @@ class _OutfitTile extends StatelessWidget {
                   ),
                 ),
               ],
-              const SizedBox(height: 4),
-              Text(
-                'Detay ve giyim geçmişi için dokun',
-                style: TextStyle(
-                  fontSize: 11,
-                  color: context.colors.slate,
-                  fontStyle: FontStyle.italic,
+              if (!reservedHere && outfit.reservedEvent != null) ...[
+                const SizedBox(height: 8),
+                ReservedBadge(event: outfit.reservedEvent!),
+              ],
+              const SizedBox(height: 10),
+              if (reservedHere)
+                SizedBox(
+                  width: double.infinity,
+                  child: OutlinedButton.icon(
+                    onPressed: busy ? null : onRelease,
+                    icon: const Icon(Icons.event_busy_outlined, size: 18),
+                    label: const Text('Ayırmayı kaldır'),
+                  ),
+                )
+              else if (onReserve != null)
+                SizedBox(
+                  width: double.infinity,
+                  child: FilledButton.icon(
+                    onPressed: busy ? null : onReserve,
+                    icon: const Icon(Icons.event_available_outlined, size: 18),
+                    label: const Text('Bu etkinliğe ayır'),
+                  ),
                 ),
-              ),
             ],
           ),
         ),
