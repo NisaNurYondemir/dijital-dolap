@@ -9,8 +9,9 @@ manuel kirli/temiz işaretleyebilir. Kurallar kullanıcı başına saklanır ve
 verilmeyen kategoriler varsayılana düşer.
 
 Varsayılanlar grup bazlıdır (suggestion.CATEGORY_GROUPS ile uyumlu):
-üst beden 1 giyilme, alt beden 2 giyilme, iç çamaşır/çorap 1 giyilme;
-şapka, çanta, ayakkabı gibi parçalar varsayılan olarak manuel.
+üst beden 1 giyilme, alt beden 2 giyilme, elbise/tulum 3 giyilme,
+iç çamaşır/çorap 1 giyilme; dış giyim (ceket, mont, yelek...), takım
+elbise, ayakkabı, şapka, çanta gibi parçalar varsayılan olarak manuel.
 """
 
 from typing import Optional
@@ -23,13 +24,17 @@ _DEFAULT_LIMITS = {
     "ust": 1,        # tişört, gömlek, kazak... her giyilişte kirli
     "alt": 2,        # pantolon, eşofman, etek... 2 giyiliş
     "ayakkabi": None,  # manuel
-    "elbise": 1,
-    "dis": 2,        # ceket/mont/yelek birkaç giyilişte
+    "elbise": 3,     # elbise, tulum (takım elbise manuel, aşağıda)
+    "dis": None,     # ceket, mont, yelek... manuel
     None: None,      # şapka, çanta, sal... manuel
 }
 
 # İç çamaşır / çorap her giyilişte kirli
 _ONE_WEAR_CATEGORIES = {"iccamasir", "corap"}
+
+# Grubunun eşiğine uymayan manuel türler: takım elbise "elbise" grubunda
+# ama kuru temizlemeye gider, giyilme sayısıyla kirlenmez
+_MANUAL_CATEGORIES = {"takimelbise"}
 
 
 class LaundryRule:
@@ -50,6 +55,8 @@ def default_rule(category: str) -> LaundryRule:
     name = normalize(category)
     if name in _ONE_WEAR_CATEGORIES:
         return LaundryRule(enabled=True, wear_limit=1)
+    if name in _MANUAL_CATEGORIES:
+        return LaundryRule(enabled=False, wear_limit=None)
     limit = _DEFAULT_LIMITS.get(group_of(name))
     if limit is None:
         return LaundryRule(enabled=False, wear_limit=None)

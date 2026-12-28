@@ -437,8 +437,11 @@ class _OutfitDetailScreenState extends State<OutfitDetailScreen> {
           const SizedBox(height: 20),
           if (!_saved)
             Text(
-              'Bu kombin henüz kaydedilmemiş. "Giydim" ile kaydedebilir veya '
-              'kombinler ekranından kaydedip giyim geçmişini burada izleyebilirsin.',
+              _outfit.reservedOutfitId != null
+                  ? 'Bu kombin Kombinlerim\'de kayıtlı. Giyim geçmişini oradan '
+                      'açınca görürsün.'
+                  : 'Bu kombin henüz kaydedilmemiş. "Giydim" ile kaydedebilir veya '
+                      'kombinler ekranından kaydedip giyim geçmişini burada izleyebilirsin.',
               style: text.bodySmall?.copyWith(color: context.colors.slate),
             )
           else ...[

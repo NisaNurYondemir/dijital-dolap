@@ -86,6 +86,9 @@ class PlanSlot {
   /// bu yuvanın kombini yeniden seçildi.
   final bool updated;
 
+  /// Temiz kıyafet yetmedi: kombin ancak önce çamaşır yıkanırsa giyilir.
+  final bool laundryShort;
+
   PlanSlot({
     required this.key,
     required this.title,
@@ -97,6 +100,7 @@ class PlanSlot {
     this.fixed = false,
     this.reservedOutfitId,
     this.updated = false,
+    this.laundryShort = false,
   });
 
   factory PlanSlot.fromJson(Map<String, dynamic> json) => PlanSlot(
@@ -116,6 +120,7 @@ class PlanSlot {
     fixed: json['fixed'] as bool? ?? false,
     reservedOutfitId: json['reserved_outfit_id'] as int?,
     updated: json['updated'] as bool? ?? false,
+    laundryShort: json['laundry_short'] as bool? ?? false,
   );
 
   /// Bir alternatifi seçer; önceki seçim alternatiflere geri döner.
@@ -215,6 +220,50 @@ class WeeklyPlan {
         if (!s.fixed && s.chosen != null && s.chosen!.itemIds.isNotEmpty)
           {'key': s.key, 'item_ids': s.chosen!.itemIds},
   ];
+
+  /// Dolabın haftaya yetmediği günler (gün adları, tarih sırasıyla).
+  ///
+  /// missing: hiç kombin çıkmadı; laundry: önce çamaşır gerekiyor;
+  /// repeated: aynı üst ve alt (ya da elbise) haftada daha önce giyiliyor.
+  ({List<String> missing, List<String> laundry, List<String> repeated})
+  shortages() {
+    final missing = <String>[];
+    final laundry = <String>[];
+    final repeated = <String>[];
+    final worn = <String>{};
+    void add(List<String> list, PlanDay d) {
+      if (!list.contains(d.weekday)) list.add(d.weekday);
+    }
+
+    for (final d in days) {
+      final today = <String>{};
+      for (final s in d.slots) {
+        final chosen = s.chosen;
+        if (chosen == null) {
+          add(missing, d);
+          continue;
+        }
+        final body = _bodyKey(chosen.itemIds);
+        if (s.laundryShort) {
+          add(laundry, d);
+        } else if (worn.contains(body)) {
+          add(repeated, d);
+        }
+        if (body.isNotEmpty) today.add(body);
+      }
+      worn.addAll(today);
+    }
+    return (missing: missing, laundry: laundry, repeated: repeated);
+  }
+
+  String _bodyKey(List<int> ids) {
+    const body = {'ust', 'alt', 'tek'};
+    final out = [
+      for (final id in ids)
+        if (body.contains(items[id]?.effectiveMainCategory)) id,
+    ]..sort();
+    return out.join(',');
+  }
 
   /// Son yeniden planlamada değişen yuvalar ("Per · Okul").
   List<String> updatedLabels() => [

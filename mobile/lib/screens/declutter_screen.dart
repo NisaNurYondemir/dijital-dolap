@@ -93,7 +93,8 @@ class _DeclutterScreenState extends State<DeclutterScreen> {
             Padding(
               padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
               child: Text(
-                'Bu parça dolabından çıkarılacak. Giyim geçmişin korunur.',
+                'Bu parça dolabından çıkarılacak. Yer aldığı kayıtlı kombinler '
+                'de silinecek. Giyim geçmişin korunur. Bu işlem geri alınamaz.',
                 style: Theme.of(context).textTheme.bodyMedium,
               ),
             ),

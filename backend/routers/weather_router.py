@@ -2,8 +2,8 @@ from typing import List, Optional
 
 from fastapi import APIRouter, HTTPException, Query
 
-from schemas.weather import CityOut, WeatherCurrentOut
-from weather import WeatherError, fetch_weather, geocode, reverse_geocode
+from schemas.weather import CityOut, WeatherCurrentOut, WeatherDayOut
+from weather import WeatherError, fetch_daily_forecast, fetch_weather, geocode, reverse_geocode
 
 router = APIRouter(prefix="/weather", tags=["weather"])
 
@@ -33,6 +33,35 @@ def current_weather(
         "headline": summary.headline(),
         "needs_outerwear": summary.needs_outerwear,
         "season_hint": summary.season_hint,
+    }
+
+
+@router.get(
+    "/day",
+    response_model=WeatherDayOut,
+    responses={502: {"description": "Hava servisine ulaşılamadı"}},
+)
+def day_weather(
+    lat: float = Query(..., ge=-90, le=90),
+    lon: float = Query(..., ge=-180, le=180),
+    city: Optional[str] = Query(None, max_length=80),
+    day: int = Query(1, ge=1, le=6, description="1 yarın"),
+):
+    """İleri bir günün tahmini; o günün önerileri de bu tahmini kullanır."""
+    try:
+        forecast = fetch_daily_forecast(lat, lon, days=day + 1)
+    except WeatherError as exc:
+        raise HTTPException(502, str(exc))
+    if len(forecast) <= day:
+        raise HTTPException(502, "Bu gün için tahmin yok")
+    target = forecast[day]
+    label = "Yarın" if day == 1 else target.date
+    return {
+        "temperature_c": round((target.min_c + target.max_c) / 2, 1),
+        "description": target.description,
+        "city": city,
+        "headline": f"{label}: {target.headline()}",
+        "needs_outerwear": target.needs_outerwear,
     }
 
 

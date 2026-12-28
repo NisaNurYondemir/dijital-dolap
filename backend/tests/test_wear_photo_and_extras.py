@@ -193,7 +193,8 @@ def test_outfit_photo_upload_and_cleanup(ctx):
     client, _, add, tmp = ctx
     top = add("tshirt", "ust")
     jacket = add("ceket", "dis")
-    outfit = client.post("/outfits/", json={"clothing_ids": [top, jacket]}).json()
+    outfit = client.post("/outfits/", json={"clothing_ids": [top, jacket],
+                                           "from_photo": True}).json()
     assert outfit["photo_path"] is None
 
     files = {"file": ("boy.jpg", _jpeg(), "image/jpeg")}

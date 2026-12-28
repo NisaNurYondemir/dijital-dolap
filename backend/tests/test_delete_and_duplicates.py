@@ -78,7 +78,8 @@ def ctx(tmp_path, monkeypatch):
 def test_delete_unworn_item_removes_its_outfits(ctx):
     client, db, add = ctx
     top, bottom = add("kazak", "ust"), add("jean", "alt")
-    r = client.post("/outfits/", json={"clothing_ids": [top, bottom]})
+    shoes = add("sneaker", "ayakkabi")
+    r = client.post("/outfits/", json={"clothing_ids": [top, bottom, shoes]})
     assert r.status_code == 201
     assert client.delete(f"/clothes/{top}").status_code == 204
     db.expire_all()
@@ -90,7 +91,8 @@ def test_delete_unworn_item_removes_its_outfits(ctx):
 def test_delete_worn_item_keeps_history(ctx):
     client, db, add = ctx
     top, bottom = add("kazak", "ust"), add("jean", "alt")
-    outfit_id = client.post("/outfits/", json={"clothing_ids": [top, bottom]}).json()["id"]
+    shoes = add("sneaker", "ayakkabi")
+    outfit_id = client.post("/outfits/", json={"clothing_ids": [top, bottom, shoes]}).json()["id"]
     assert client.post("/wear/", json={"outfit_id": outfit_id}).status_code == 201
     assert client.delete(f"/clothes/{top}").status_code == 204
 
@@ -99,7 +101,7 @@ def test_delete_worn_item_keeps_history(ctx):
     assert client.get(f"/clothes/{top}").status_code == 404
     history = client.get("/wear/").json()
     assert len(history) == 1
-    assert {c["id"] for c in history[0]["clothes"]} == {top, bottom}
+    assert {c["id"] for c in history[0]["clothes"]} == {top, bottom, shoes}
     db.expire_all()
     assert db.query(Outfit).count() == 0
 
@@ -107,8 +109,9 @@ def test_delete_worn_item_keeps_history(ctx):
 def test_same_outfit_is_not_saved_twice(ctx):
     client, db, add = ctx
     top, bottom = add("kazak", "ust"), add("jean", "alt")
-    first = client.post("/outfits/", json={"clothing_ids": [top, bottom]}).json()
-    second = client.post("/outfits/", json={"clothing_ids": [bottom, top]}).json()
+    shoes = add("sneaker", "ayakkabi")
+    first = client.post("/outfits/", json={"clothing_ids": [top, bottom, shoes]}).json()
+    second = client.post("/outfits/", json={"clothing_ids": [shoes, bottom, top]}).json()
     assert first["id"] == second["id"]
     assert db.query(Outfit).count() == 1
 

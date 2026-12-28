@@ -91,12 +91,16 @@ class OutfitRepository {
     String? name,
     String? description,
     int? reservedEventId,
+    bool fromPhoto = false,
+    bool fromSuggestion = false,
   }) async {
     final res = await _api.post('/outfits/', body: {
       'clothing_ids': clothingIds,
       if (occasionIds.isNotEmpty) 'occasion_ids': occasionIds,
       'reserved_event_id': ?reservedEventId,
       'is_favorite': isFavorite,
+      if (fromPhoto) 'from_photo': true,
+      if (fromSuggestion) 'from_suggestion': true,
       if (name != null && name.trim().isNotEmpty) 'name': name.trim(),
       if (description != null && description.trim().isNotEmpty)
         'description': description.trim(),

@@ -45,7 +45,7 @@ def test_higher_rated_item_is_preferred_when_color_is_equal():
 
     result = suggest_outfits(
         [top, loved, disliked],
-        rng=rng(),
+        include_shoes=False, rng=rng(),
         history={
             2: history(rating=5, last_days=30),
             3: history(rating=1, last_days=30),
@@ -65,7 +65,7 @@ def test_occasion_history_prefers_items_worn_for_that_occasion():
 
     result = suggest_outfits(
         [top, work, casual],
-        rng=rng(),
+        include_shoes=False, rng=rng(),
         history={
             2: history(occasion_rating=5),
             3: history(occasion_rating=1),
@@ -86,7 +86,7 @@ def test_saved_outfit_affinity_is_used_for_occasion():
 
     result = suggest_outfits(
         [top, in_work_outfit, other],
-        rng=rng(),
+        include_shoes=False, rng=rng(),
         history={2: history(affinity=2), 3: history(affinity=0)},
         occasion_name="İş",
         now=NOW,
@@ -103,7 +103,7 @@ def test_recently_worn_item_is_rotated_out_when_color_is_equal():
 
     result = suggest_outfits(
         [top, recent, waiting],
-        rng=rng(),
+        include_shoes=False, rng=rng(),
         history={
             2: history(rating=5, last_days=1),
             3: history(rating=5, last_days=30),
@@ -122,7 +122,7 @@ def test_pair_history_rewards_items_worn_together():
 
     result = suggest_outfits(
         [top, good_pair, bad_pair],
-        rng=rng(),
+        include_shoes=False, rng=rng(),
         pair_history={
             (1, 2): PairHistory(count=1, rating_sum=5, rating_count=1),
             (1, 3): PairHistory(count=1, rating_sum=1, rating_count=1),
@@ -138,7 +138,7 @@ def test_no_history_keeps_legacy_color_score():
     top = item(1, "tshirt", hue=0)
     pants = item(2, "pantolon", hue=0, sat=0, light=5)
 
-    result = suggest_outfits([top, pants], rng=rng())
+    result = suggest_outfits([top, pants], include_shoes=False, rng=rng())
 
     assert result[0].color_score == 1.0
     assert result[0].score == 1.0
@@ -151,7 +151,7 @@ def test_occasion_without_history_gets_fallback_reason():
 
     result = suggest_outfits(
         [top, pants],
-        rng=rng(),
+        include_shoes=False, rng=rng(),
         history=None,
         occasion_name="Spor",
     )
@@ -167,7 +167,7 @@ def test_weather_context_adds_reason_and_outerwear():
     result = suggest_outfits(
         [top, bottom, outer],
         include_outerwear=True,
-        rng=rng(),
+        include_shoes=False, rng=rng(),
         now=NOW,
         weather=weather,
     )

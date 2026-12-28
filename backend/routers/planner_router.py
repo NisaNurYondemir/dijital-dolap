@@ -22,6 +22,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session, selectinload
 
 from auth import get_current_user, get_db
+from calendar_insights import local_day
 from models.calendar_event import CalendarEvent
 from models.clothing import Clothing
 from models.occasion import OccasionGroup
@@ -29,6 +30,7 @@ from models.outfit import Outfit, WearHistory
 from models.user import User
 from laundry import rule_for
 from occasion_types import OCCASION_TYPE_LABELS, infer_occasion_type
+from outfit_rules import missing_piece_message
 from reservations import MONTHS_TR, build_reservations
 from user_prefs import prefs_of_user, schedule_for
 from week import occasion_type_of
@@ -110,13 +112,6 @@ def _week_range(start: date) -> tuple[datetime, datetime]:
     return begin - timedelta(hours=14), begin + timedelta(days=WEEK_DAYS, hours=14)
 
 
-def _local_day(value: datetime) -> date:
-    """Olay tarihinin gün kısmı (planlayıcı olayları 12:00 UTC'de tutulur)."""
-    if value.tzinfo is None:
-        value = value.replace(tzinfo=timezone.utc)
-    return value.astimezone(timezone.utc).date()
-
-
 def _event_at(day: date) -> datetime:
     # Öğlen UTC: Türkiye saatinde (UTC+3) de aynı gün.
     return datetime.combine(day, time(12, 0), tzinfo=timezone.utc)
@@ -165,6 +160,8 @@ def _plan_event(
         event_id=e.event_id,
         reserved_items=list(outfit.clothes) if outfit is not None else None,
         reserved_outfit_id=outfit.id if outfit is not None else None,
+        reserved_occasion=outfit.groups[0].occasion_type
+        if outfit is not None and outfit.groups else None,
     )
 
 
@@ -236,7 +233,7 @@ def _week_events(db: Session, user: User, start: date) -> list[CalendarEvent]:
         .order_by(CalendarEvent.event_date.asc(), CalendarEvent.id.asc())
         .all()
     )
-    return [e for e in rows if start <= _local_day(e.event_date) < end]
+    return [e for e in rows if start <= local_day(e.event_date) < end]
 
 
 def _plan_outfits(db: Session, user: User, event_ids: list[int]) -> list[Outfit]:
@@ -306,7 +303,7 @@ def get_week(
         single = True
         reserved = []
         for e in events:
-            if _local_day(e.event_date) != day:
+            if local_day(e.event_date) != day:
                 continue
             outfit = by_event.get(e.id)
             if outfit is not None:
@@ -426,13 +423,13 @@ def plan_week(
         if not (
             (o.description or "").startswith(PLAN_MARKER)
             and o.reserved_event is not None
-            and req.start <= _local_day(o.reserved_event.event_date) < end
+            and req.start <= local_day(o.reserved_event.event_date) < end
         )
     ]
     reservations = build_reservations(
         reserved_outfits, today=req.start - timedelta(days=1),
     )
-    holds = [(_local_day(r.event_date), r.all_ids) for r in reservations]
+    holds = [(local_day(r.event_date), r.all_ids) for r in reservations]
     other_reserved = [r.body_ids for r in reservations]
 
     result = build_weekly_plan(
@@ -471,6 +468,7 @@ def plan_week(
                 "fixed": s.fixed,
                 "reserved_outfit_id": s.reserved_outfit_id,
                 "updated": s.updated,
+                "laundry_short": s.laundry_short,
                 "chosen": _option_out(s.options[0]) if s.options else None,
                 "alternatives": [_option_out(o) for o in s.options[1:]],
             })
@@ -570,11 +568,17 @@ def reserve_week(
         ).all()
     } if own_event_ids else {}
     if len(own_events) != len(own_event_ids):
-        raise HTTPException(404, "Olay bulunamadı")
+        raise HTTPException(404, "Etkinlik bulunamadı")
     for s in req.slots:
         for e in s.events:
             if e.occasion_group_id is not None and e.occasion_group_id not in groups:
                 raise HTTPException(404, "Amaç grubu bulunamadı")
+
+    # Plan uygun ayakkabı bulamadığı güne ayakkabısız kombin önerebilir.
+    for s in req.slots:
+        message = missing_piece_message([clothes[i] for i in s.item_ids], has_shoes=False)
+        if message:
+            raise HTTPException(422, f"{SHORT_DAYS[s.date.weekday()]} {s.date.day}: {message}")
 
     _clear_week(db, current_user, req.start)
     label = _label_range(req.start)
@@ -662,7 +666,7 @@ def planned_days(
         .all()
     )
     days = sorted({
-        _local_day(o.reserved_event.event_date)
+        local_day(o.reserved_event.event_date)
         for o in outfits if o.reserved_event is not None
     })
     weeks: list[dict] = []

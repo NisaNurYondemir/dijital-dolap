@@ -245,7 +245,14 @@ class _AddClothingScreenState extends State<AddClothingScreen> {
             OutlinedButton.icon(
               onPressed: _openOutfitPhoto,
               icon: const Icon(Icons.accessibility_new),
-              label: const Text('Boydan / kombin fotoğrafından birden çok parça ekle'),
+              style: OutlinedButton.styleFrom(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+              ),
+              label: const Text(
+                'Boydan fotoğraftan birden çok parça ekle',
+                textAlign: TextAlign.center,
+              ),
             ),
           ],
           const SizedBox(height: 20),
@@ -428,7 +435,7 @@ class _AddClothingScreenState extends State<AddClothingScreen> {
           prefixIcon: const Icon(Icons.texture_outlined),
           helperText: analysis.patternConfidence == null
               ? null
-              : 'CLIP güveni: %${(analysis.patternConfidence! * 100).round()}',
+              : 'Tahmin güveni: %${(analysis.patternConfidence! * 100).round()}',
         ),
         items: [
           for (final e in kPatternLabels.entries)

@@ -12,13 +12,15 @@ Palet, çok renkli/desenli kıyafetleri tek bir renge indirgemeden temsil eder.
 """
 import colorsys
 import io
+import logging
 from dataclasses import dataclass, field
 from typing import Optional
 
 from colorthief import ColorThief
-from PIL import Image
+from PIL import Image, ImageOps
 from rembg import new_session, remove
 
+logger = logging.getLogger(__name__)
 
 _SESSION = new_session("u2net")
 
@@ -27,6 +29,12 @@ MAX_PALETTE_COLORS = 3     # baskın + en fazla 2 yan renk
 MIN_COLOR_RATIO = 0.08     # bu oranın altındaki renkler (dikiş, gölge) atılır
 MERGE_DELTA_E = 18.0       # bu algısal mesafenin altındaki renkler birleştirilir
 MAX_CLUSTERS = 8           # k-means küme sayısı (sonra birleştirilir)
+
+# U²-Net maskesi, ayrıştırma modelinin bulduğu kıyafetin yarısından azını
+# kapsıyorsa kıyafet silinmiş sayılır (ör. yalnızca etiket kalmıştır).
+MIN_GARMENT_COVERAGE = 0.5
+MIN_COMPONENT_RATIO = 0.1  # en büyük parçanın bu oranından küçük kopuk alan atılır
+OPAQUE_ALPHA = 125
 
 
 @dataclass
@@ -67,7 +75,66 @@ def _rgb_to_hsl(r: float, g: float, b: float) -> tuple[float, float, float]:
 
 
 def remove_background(image_bytes: bytes) -> bytes:
-    return remove(image_bytes, session=_SESSION)
+    """Arka planı siler; kıyafet de silindiyse maskeyi onarır.
+
+    U²-Net kıyafeti tanımaz, göze en çok çarpan nesneyi seçer. Kontrastlı bir
+    fiyat etiketi varsa yalnızca etiketi bırakabilir (bkz. `rescue_garment`).
+    """
+    return rescue_garment(image_bytes, remove(image_bytes, session=_SESSION))
+
+
+def _garment_mask(image: Image.Image):
+    """Ayrıştırma modeline göre kıyafet pikselleri; model çalışmazsa None."""
+    from outfit_segmentation import SegmentationUnavailable, garment_mask
+
+    try:
+        return garment_mask(image)
+    except SegmentationUnavailable as exc:
+        logger.warning("Kıyafet maskesi denetlenemedi: %s", exc)
+    except Exception:  # denetim başarısızsa fotoğraf yine de eklenebilmeli
+        logger.exception("Kıyafet maskesi denetlenemedi")
+    return None
+
+
+def rescue_garment(image_bytes: bytes, cleaned: bytes) -> bytes:
+    """U²-Net kıyafeti sildiyse maskeyi ayrıştırma modelininkiyle tamamlar.
+
+    Maske karenin yarısını zaten kaplıyorsa kıyafetin yarısından azını
+    kapsaması beklenmez; ayrıştırma modeli boşuna çalıştırılmaz. Sağlam
+    maskelerde `cleaned` aynen döner.
+    """
+    import numpy as np
+    from scipy import ndimage
+
+    with Image.open(io.BytesIO(cleaned)) as src:
+        alpha = np.asarray(src.convert("RGBA"))[:, :, 3]
+    kept = alpha >= OPAQUE_ALPHA
+    if kept.mean() >= MIN_GARMENT_COVERAGE:
+        return cleaned
+
+    with Image.open(io.BytesIO(image_bytes)) as src:
+        # rembg EXIF yönünü uygular; iki maske aynı yönde olmalı.
+        original = ImageOps.exif_transpose(src).convert("RGB")
+    if original.size != alpha.shape[::-1]:
+        return cleaned
+    garment = _garment_mask(original)
+    # Bulunan kıyafet, U²-Net'in bıraktığından küçükse silinmiş bir kıyafet
+    # değildir (ör. çanta fotoğrafında duvarın bir bölümü).
+    if garment is None or garment.sum() <= kept.sum():
+        return cleaned
+    if kept[garment].mean() >= MIN_GARMENT_COVERAGE:
+        return cleaned
+
+    # Etiket kıyafetin üstünde kalır: iki maske birleştirilir.
+    components, count = ndimage.label(garment | kept)
+    sizes = np.bincount(components.ravel(), minlength=count + 1)
+    sizes[0] = 0
+    mask = (sizes >= sizes.max() * MIN_COMPONENT_RATIO)[components]
+
+    original.putalpha(Image.fromarray(np.where(mask, 255, 0).astype(np.uint8)))
+    out = io.BytesIO()
+    original.save(out, format="PNG")
+    return out.getvalue()
 
 
 def extract_dominant_color(image_bytes: bytes) -> ColorResult:

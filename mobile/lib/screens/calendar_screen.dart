@@ -1,12 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:dijital_dolap/widgets/reservation_guard.dart';
 import 'package:dijital_dolap/data/api_client.dart';
 import 'package:dijital_dolap/models/calendar.dart';
 import 'package:dijital_dolap/models/clothing_categories.dart';
 import 'package:dijital_dolap/models/occasion_group.dart';
+import 'package:dijital_dolap/models/outfit.dart';
 import 'package:dijital_dolap/models/week_plan.dart';
 import 'package:dijital_dolap/providers/calendar_provider.dart';
 import 'package:dijital_dolap/providers/occasion_provider.dart';
+import 'package:dijital_dolap/providers/outfit_provider.dart';
 import 'package:dijital_dolap/providers/weather_provider.dart';
 import 'package:dijital_dolap/providers/week_plan_provider.dart';
 import 'package:dijital_dolap/theme/app_palette.dart';
@@ -28,11 +31,15 @@ class CalendarScreen extends StatefulWidget {
 class _CalendarScreenState extends State<CalendarScreen> {
   static DateTime _dayOf(DateTime d) => DateTime(d.year, d.month, d.day);
 
+  /// Takvimde dokunulan gün; null ise liste bugünden başlar.
+  DateTime? _selectedDay;
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       context.read<CalendarProvider>().loadAll();
+      context.read<OutfitProvider>().loadAll();
       final city = context.read<WeatherProvider>().city;
       context.read<WeekPlanProvider>().load(
             latitude: city?.latitude,
@@ -51,13 +58,14 @@ class _CalendarScreenState extends State<CalendarScreen> {
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => _editEvent(context),
         icon: const Icon(Icons.event_available),
-        label: const Text('Olay ekle'),
+        label: const Text('Etkinlik ekle'),
       ),
       body: RefreshIndicator(
         onRefresh: () async {
           final city = context.read<WeatherProvider>().city;
           await Future.wait([
             context.read<CalendarProvider>().loadAll(),
+            context.read<OutfitProvider>().loadAll(),
             context.read<WeekPlanProvider>().load(
                   latitude: city?.latitude,
                   longitude: city?.longitude,
@@ -86,49 +94,54 @@ class _CalendarScreenState extends State<CalendarScreen> {
     CalendarProvider p,
     WeekPlanProvider week,
   ) {
-    final plans = week.plansSafe;
-    if (p.events.isEmpty && plans.isEmpty) {
-      return ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          MiniCalendar(eventDates: const {}, plannedDates: p.planned.days),
-          const SizedBox(height: 12),
-          PlannerEntryCard(planned: p.planned),
-          const SizedBox(height: 48),
-          const Center(
-            child: Padding(
-              padding: EdgeInsets.all(32),
-              child: Text(
-                'Yaklaşan bir olay yok. Düğün, nişan veya özel bir\n'
-                'gün için hatırlatıcı ekleyebilirsin.',
-                textAlign: TextAlign.center,
-              ),
-            ),
+    final today = _dayOf(DateTime.now());
+    final day = _selectedDay;
+    // Gün seçilmediyse bugün ve sonrası, seçildiyse (geçmiş de olsa) o gün.
+    final events = [
+      for (final e in p.events)
+        if (day == null
+            ? !_dayOf(e.eventDate).isBefore(today)
+            : _dayOf(e.eventDate) == day)
+          e,
+    ];
+    final header = [
+      MiniCalendar(
+        eventDates: p.events.map((e) => _dayOf(e.eventDate)).toSet(),
+        plannedDates: p.planned.days,
+        initialDate: day,
+        onDaySelected: (d) =>
+            setState(() => _selectedDay = d == day ? null : d),
+      ),
+      PlannerEntryCard(planned: p.planned),
+      if (day != null)
+        _SelectedDayBar(
+          day: day,
+          onClear: () => setState(() => _selectedDay = null),
+        ),
+      if (events.isEmpty)
+        Padding(
+          padding: const EdgeInsets.all(32),
+          child: Text(
+            day != null
+                ? 'Bu günde etkinlik yok.'
+                : 'Yaklaşan bir etkinlik yok. Düğün, nişan veya özel bir gün '
+                    'için hatırlatıcı ekleyebilirsin.',
+            textAlign: TextAlign.center,
           ),
-        ],
-      );
-    }
+        ),
+    ];
     return ListView.separated(
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
-      itemCount: p.events.length + (plans.isNotEmpty ? 1 : 0) + 2,
+      itemCount: header.length + events.length,
       separatorBuilder: (_, _) => const SizedBox(height: 12),
       itemBuilder: (_, i) {
-        if (i == 0) {
-          return MiniCalendar(
-            eventDates: p.events.map((e) => _dayOf(e.eventDate)).toSet(),
-            plannedDates: p.planned.days,
-          );
-        }
-        if (i == 1) return PlannerEntryCard(planned: p.planned);
-        final i2 = i - 2;
-        if (plans.isNotEmpty && i2 == 0) {
-          return _WeekPlanSection(result: week.data!);
-        }
-        final index = i2 - (plans.isNotEmpty ? 1 : 0);
+        if (i < header.length) return header[i];
+        final event = events[i - header.length];
         return _EventTile(
-          event: p.events[index],
-          onEdit: () =>
-              _editEvent(context, existing: p.events[index]),
+          key: ValueKey('event-${event.id}'),
+          event: event,
+          week: week.data,
+          onEdit: () => _editEvent(context, existing: event),
         );
       },
     );
@@ -136,22 +149,66 @@ class _CalendarScreenState extends State<CalendarScreen> {
 
   Future<void> _editEvent(BuildContext context,
       {CalendarEvent? existing}) async {
-    final ok = await showDialog<Object>(
+    // Kaydedildiyse olay döner; vazgeçildiyse null.
+    final saved = await showDialog<CalendarEvent>(
       context: context,
-      builder: (_) =>
-          _EventDialog(existing: existing),
+      builder: (_) => _EventDialog(existing: existing),
     );
-    if (ok != null && context.mounted) {
+    if (saved != null && context.mounted) {
+      // Kaydedilen etkinlik seçili günde değilse listede kaybolmasın.
+      if (_selectedDay != null && _dayOf(saved.eventDate) != _selectedDay) {
+        setState(() => _selectedDay = null);
+      }
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(existing == null
-            ? 'Olay eklendi'
-            : 'Olay güncellendi')),
+            ? 'Etkinlik eklendi'
+            : 'Etkinlik güncellendi')),
       );
       // Yeni olay için hemen kombin önerilerini göster
-      if (ok is CalendarEvent && context.mounted) {
-        await showEventOutfitsSheet(context, ok);
+      if (existing == null) {
+        await showEventOutfitsSheet(context, saved);
       }
     }
+  }
+}
+
+const _months = [
+  'Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran',
+  'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık',
+];
+
+String _monthName(int month) {
+  if (month < 1 || month > 12) return '';
+  return _months[month - 1];
+}
+
+/// Seçili günün adı ve bütün listeye dönüş düğmesi.
+class _SelectedDayBar extends StatelessWidget {
+  const _SelectedDayBar({required this.day, required this.onClear});
+
+  final DateTime day;
+  final VoidCallback onClear;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        Expanded(
+          child: Text(
+            '${day.day} ${_monthName(day.month)}',
+            style: TextStyle(
+              fontSize: 16,
+              fontWeight: FontWeight.w700,
+              color: context.colors.ink,
+            ),
+          ),
+        ),
+        TextButton(
+          onPressed: onClear,
+          child: const Text('Yaklaşanları göster'),
+        ),
+      ],
+    );
   }
 }
 
@@ -183,125 +240,6 @@ String _kindForOccasion(OccasionGroup? group) {
     return 'ozel_gun';
   }
   return 'genel';
-}
-
-/// Hafta planı: yaklaşan olaylar için hava + hazır set kartı.
-class _WeekPlanSection extends StatelessWidget {
-  const _WeekPlanSection({required this.result});
-  final WeekPlanResult result;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Padding(
-          padding: const EdgeInsets.only(bottom: 8, left: 2),
-          child: Text(
-            'Önümüzdeki hafta',
-            style: Theme.of(context).textTheme.titleMedium,
-          ),
-        ),
-        for (final plan in result.plans.take(4))
-          Container(
-            margin: const EdgeInsets.only(bottom: 10),
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              gradient: context.colors.heroGradient,
-              borderRadius: BorderRadius.circular(16),
-              boxShadow: [
-                BoxShadow(
-                  color: context.colors.shadow,
-                  blurRadius: 10,
-                  offset: Offset(0, 4),
-                ),
-              ],
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Icon(
-                      plan.needsOuterwear
-                          ? Icons.ac_unit
-                          : Icons.event_outlined,
-                      size: 20,
-                      color: Colors.white,
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            '${daysLeftText(plan.daysLeft)}: ${plan.title}',
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontWeight: FontWeight.w800,
-                              fontSize: 14,
-                            ),
-                          ),
-                          if (plan.weatherHeadline != null)
-                            Text(
-                              plan.weatherHeadline!,
-                              style: TextStyle(
-                                color: Colors.white.withValues(alpha: 0.85),
-                                fontSize: 12,
-                              ),
-                            ),
-                        ],
-                      ),
-                    ),
-                    // Hazır set görselleri
-                    Row(
-                      children: [
-                        for (final id in plan.itemIds)
-                          if (result.item(id) != null)
-                            Container(
-                              margin: const EdgeInsets.only(left: 5),
-                              decoration: BoxDecoration(
-                                borderRadius: BorderRadius.circular(8),
-                                color: Colors.white.withValues(alpha: 0.9),
-                              ),
-                              padding: const EdgeInsets.all(2),
-                              child: SizedBox(
-                                width: 40,
-                                height: 40,
-                                child: _imagePathOf(result, id) != null
-                                    ? _PlanThumb(_imagePathOf(result, id)!)
-                                    : PlanCategoryIcon(
-                                        category: result.item(id)!.category,
-                                      ),
-                              ),
-                            ),
-                      ],
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  plan.message,
-                  style: TextStyle(
-                    color: Colors.white.withValues(alpha: 0.92),
-                    fontSize: 12.5,
-                    height: 1.35,
-                  ),
-                ),
-              ],
-            ),
-          ),
-      ],
-    );
-  }
-
-  String? _imagePathOf(WeekPlanResult result, int id) {
-    final img = result.item(id)?.imagePath;
-    if (img == null || img.isEmpty) return null;
-    return '${ApiClient.baseUrl}/'
-        '${img.replaceAll('\\', '/').replaceFirst(RegExp('^/'), '')}';
-  }
 }
 
 /// Ana kategoriye göre simge; fotoğrafı olmayan parçalar için.
@@ -371,36 +309,96 @@ class _PlanThumb extends StatelessWidget {
   }
 }
 
-class _EventTile extends StatelessWidget {
-  const _EventTile({required this.event, required this.onEdit});
+/// Bir olay ve kombini tek kartta: ayrılan kombin, yoksa hava durumuna
+/// göre öneri; ikisinin altında ayırma düğmeleri.
+class _EventTile extends StatefulWidget {
+  const _EventTile({
+    super.key,
+    required this.event,
+    required this.week,
+    required this.onEdit,
+  });
 
   final CalendarEvent event;
+
+  /// Önümüzdeki 7 günün hava ve kombin önerileri (yüklenmediyse null).
+  final WeekPlanResult? week;
   final VoidCallback onEdit;
 
-  String get _daysText => daysLeftText(daysUntil(event.eventDate));
+  @override
+  State<_EventTile> createState() => _EventTileState();
+}
+
+class _EventTileState extends State<_EventTile> {
+  bool _reserving = false;
+
+  CalendarEvent get event => widget.event;
+
+  /// Karttaki öneriyi doğrudan bu olaya ayırır.
+  Future<void> _reserve(List<int> itemIds) async {
+    if (_reserving) return;
+    final ok = await confirmMoveReservation(
+      context,
+      clothingIds: itemIds,
+      eventId: event.id!,
+    );
+    if (!ok || !mounted) return;
+    setState(() => _reserving = true);
+    final provider = context.read<OutfitProvider>();
+    final outfit = await provider.reserveForEvent(
+      itemIds,
+      eventId: event.id!,
+      occasionId: event.occasionGroupId,
+    );
+    if (!mounted) return;
+    setState(() => _reserving = false);
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content: Text(outfit == null
+          ? friendlyError(provider.error ?? 'Kombin ayrılamadı')
+          : 'Kombin "${event.title}" için ayrıldı'),
+    ));
+  }
+
+  Future<void> _delete() async {
+    if (event.id == null) return;
+    final ok = await confirmDelete(
+      context,
+      title: 'Etkinlik silinsin mi?',
+      message: '"${event.title}" takvimden kaldırılacak.',
+    );
+    if (ok && mounted) context.read<CalendarProvider>().delete(event.id!);
+  }
 
   @override
   Widget build(BuildContext context) {
     final p = context.watch<CalendarProvider>();
+    final text = Theme.of(context).textTheme;
     final occasion = context.watch<OccasionProvider>().byId(
           event.occasionGroupId,
         );
+    final reserved = context.watch<OutfitProvider>().reservedFor(event.id);
     final typeLabel = occasion?.label ?? (_kinds[event.kind] ?? event.kind);
-    final insights = p.insights
-        .where((i) => i.eventId == event.id)
-        .toList();
-    final insight = insights.isEmpty ? null : insights.first;
+    final days = daysUntil(event.eventDate);
+    final plan = widget.week?.plans
+        .where((plan) => plan.eventId == event.id)
+        .firstOrNull;
+    // Kombin ayrıldıysa "eksik" uyarısı gösterilmez.
+    final warning = reserved != null
+        ? null
+        : p.insights
+            .where((i) => i.eventId == event.id && !i.ready)
+            .firstOrNull;
 
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
       decoration: BoxDecoration(
         color: context.colors.card,
         borderRadius: BorderRadius.circular(16),
         border: Border.all(
-          color: insight != null && !insight.ready
+          color: warning != null
               ? context.colors.danger
               : context.colors.line.withValues(alpha: 0.7),
-          width: insight != null && !insight.ready ? 1.5 : 1,
+          width: warning != null ? 1.5 : 1,
         ),
         boxShadow: [
           BoxShadow(
@@ -410,96 +408,182 @@ class _EventTile extends StatelessWidget {
           ),
         ],
       ),
-      child: Row(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          SizedBox(
-            width: 56,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  '${event.eventDate.day}',
-                  style: Theme.of(context)
-                      .textTheme
-                      .titleMedium
-                      ?.copyWith(fontSize: 18),
+          Row(
+            children: [
+              SizedBox(
+                width: 56,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      '${event.eventDate.day}',
+                      style: text.titleMedium?.copyWith(fontSize: 18),
+                    ),
+                    Text(
+                      _monthName(event.eventDate.month),
+                      style: text.bodySmall,
+                    ),
+                  ],
                 ),
-                Text(
-                  _monthName(event.eventDate.month),
-                  style: Theme.of(context).textTheme.bodySmall,
+              ),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(event.title, style: text.titleMedium),
+                    const SizedBox(height: 2),
+                    Text(
+                      [
+                        daysLeftText(days),
+                        typeLabel,
+                        ?plan?.weatherHeadline,
+                      ].join(' · '),
+                      style: text.bodySmall,
+                    ),
+                  ],
                 ),
-              ],
+              ),
+              IconButton(
+                icon: const Icon(Icons.edit_outlined),
+                tooltip: 'Düzenle',
+                visualDensity: VisualDensity.compact,
+                onPressed: widget.onEdit,
+              ),
+              IconButton(
+                icon: const Icon(Icons.delete_outline),
+                tooltip: 'Sil',
+                visualDensity: VisualDensity.compact,
+                onPressed: _delete,
+              ),
+            ],
+          ),
+          if (warning != null) ...[
+            const SizedBox(height: 6),
+            Text(
+              warning.message,
+              style: text.bodySmall?.copyWith(color: context.colors.danger),
             ),
-          ),
-          const SizedBox(width: 6),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(event.title,
-                    style: Theme.of(context).textTheme.titleMedium),
-                const SizedBox(height: 2),
-                Text(
-                  '$_daysText · $typeLabel',
-                  style: Theme.of(context).textTheme.bodySmall,
-                ),
-                if (insight != null) ...[
-                  const SizedBox(height: 4),
-                  Text(
-                    insight.message,
-                    style: Theme.of(context)
-                        .textTheme
-                        .bodySmall
-                        ?.copyWith(
-                          color: insight.ready
-                              ? context.colors.success
-                              : context.colors.danger,
-                        ),
-                  ),
-                ],
-              ],
-            ),
-          ),
-          IconButton(
-            icon: const Icon(Icons.auto_awesome_outlined),
-            tooltip: 'Kombin önerileri',
-            onPressed: () => showEventOutfitsSheet(context, event),
-          ),
-          IconButton(
-            icon: const Icon(Icons.delete_outline),
-            tooltip: 'Sil',
-            onPressed: () async {
-              if (event.id == null) return;
-              final ok = await confirmDelete(
-                context,
-                title: 'Etkinlik silinsin mi?',
-                message: '"${event.title}" takvimden kaldırılacak.',
-              );
-              if (ok && context.mounted) {
-                context.read<CalendarProvider>().delete(event.id!);
-              }
-            },
-          ),
-          IconButton(
-            icon: const Icon(Icons.edit_outlined),
-            tooltip: 'Düzenle',
-            onPressed: onEdit,
-          ),
+          ],
+          // Geçmiş olaya kombin ayrılamaz.
+          if (event.id != null && days >= 0) ..._outfitArea(reserved, plan),
         ],
       ),
     );
   }
 
-  static const _months = [
-    'Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran',
-    'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık',
-  ];
+  List<Widget> _outfitArea(Outfit? reserved, WeekPlan? plan) {
+    final suggested = [
+      for (final id in plan?.itemIds ?? const <int>[]) ?widget.week?.item(id),
+    ];
+    final pieces = reserved != null
+        ? [
+            for (final c in reserved.clothes)
+              (category: c.category, image: c.imageUrlFor(ApiClient.baseUrl)),
+          ]
+        : [
+            for (final i in suggested)
+              (category: i.category, image: _planImage(i)),
+          ];
+    void openSheet() => showEventOutfitsSheet(context, event);
 
-  String _monthName(int month) {
-    if (month < 1 || month > 12) return '';
-    return _months[month - 1];
+    return [
+      const SizedBox(height: 10),
+      if (pieces.isNotEmpty) ...[
+        Row(
+          children: [
+            Icon(
+              reserved != null
+                  ? Icons.event_available
+                  : Icons.auto_awesome_outlined,
+              size: 16,
+              color: reserved != null
+                  ? context.colors.success
+                  : context.colors.slate,
+            ),
+            const SizedBox(width: 6),
+            Text(
+              reserved != null ? 'Ayırdığın kombin' : 'Önerilen kombin',
+              style: TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w700,
+                color: reserved != null
+                    ? context.colors.success
+                    : context.colors.slate,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 6,
+          runSpacing: 6,
+          children: [
+            for (final piece in pieces)
+              ClipRRect(
+                borderRadius: BorderRadius.circular(10),
+                child: SizedBox(
+                  width: 52,
+                  height: 62,
+                  child: piece.image != null
+                      ? _PlanThumb(piece.image!)
+                      : PlanCategoryIcon(category: piece.category),
+                ),
+              ),
+          ],
+        ),
+        const SizedBox(height: 10),
+      ],
+      if (reserved != null)
+        SizedBox(
+          width: double.infinity,
+          child: OutlinedButton(
+            onPressed: openSheet,
+            child: const Text('Değiştir veya kaldır'),
+          ),
+        )
+      else if (suggested.isNotEmpty)
+        Row(
+          children: [
+            Expanded(
+              child: FilledButton(
+                onPressed: _reserving
+                    ? null
+                    : () => _reserve([for (final i in suggested) i.id]),
+                child: Text(_reserving ? 'Ayrılıyor…' : 'Bunu ayır'),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: OutlinedButton(
+                onPressed: _reserving ? null : openSheet,
+                child: const Text('Diğerleri'),
+              ),
+            ),
+          ],
+        )
+      else
+        SizedBox(
+          width: double.infinity,
+          child: OutlinedButton.icon(
+            onPressed: openSheet,
+            icon: const Icon(Icons.auto_awesome_outlined, size: 18),
+            label: const Text('Kombin seç ve ayır'),
+          ),
+        ),
+    ];
+  }
+
+  String? _planImage(PlanItem item) {
+    final img = item.imagePath;
+    if (img == null || img.isEmpty) return null;
+    return '${ApiClient.baseUrl}/'
+        '${img.replaceAll('\\', '/').replaceFirst(RegExp('^/'), '')}';
   }
 }
 
@@ -516,6 +600,8 @@ class _EventDialogState extends State<_EventDialog> {
   late final TextEditingController _controller;
   late DateTime _date;
   int? _occasionId;
+  bool _saving = false;
+  String? _error;
 
   @override
   void initState() {
@@ -559,8 +645,17 @@ class _EventDialogState extends State<_EventDialog> {
   }
 
   Future<void> _save() async {
+    // Yanıt beklenirken ikinci dokunuş olayı bir kez daha eklemesin.
+    if (_saving) return;
     final title = _controller.text.trim();
-    if (title.length < 2) return;
+    if (title.length < 2) {
+      setState(() => _error = 'Etkinlik adı en az 2 harf olmalı');
+      return;
+    }
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
     final provider = context.read<CalendarProvider>();
     final group = context.read<OccasionProvider>().byId(_occasionId);
     final kind = _occasionId == null
@@ -576,25 +671,22 @@ class _EventDialogState extends State<_EventDialog> {
       occasionGroupId: _occasionId,
       note: widget.existing?.note,
     );
-    final dynamic result;
+    final CalendarEvent? saved;
     if (widget.existing == null) {
-      result = await provider.create(event);
-      if (result == null) {
-        if (!mounted) return;
-        Navigator.of(context, rootNavigator: true).pop(false);
-        return;
-      }
+      saved = await provider.create(event);
     } else {
-      final ok = await provider.update(event);
-      if (!ok) {
-        if (!mounted) return;
-        Navigator.of(context, rootNavigator: true).pop(false);
-        return;
-      }
-      result = true;
+      saved = await provider.update(event) ? event : null;
     }
     if (!mounted) return;
-    Navigator.of(context, rootNavigator: true).pop(result);
+    if (saved == null) {
+      // Pencere açık kalır: yazılanlar kaybolmaz, tekrar denenebilir.
+      setState(() {
+        _saving = false;
+        _error = provider.mutationError ?? 'Etkinlik kaydedilemedi';
+      });
+      return;
+    }
+    Navigator.of(context, rootNavigator: true).pop(saved);
   }
 
   @override
@@ -606,7 +698,7 @@ class _EventDialogState extends State<_EventDialog> {
         : null;
 
     return AlertDialog(
-      title: Text(widget.existing == null ? 'Olay ekle' : 'Olayı düzenle'),
+      title: Text(widget.existing == null ? 'Etkinlik ekle' : 'Etkinliği düzenle'),
       content: SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -680,17 +772,26 @@ class _EventDialogState extends State<_EventDialog> {
                 ),
               ),
             ),
+            if (_error != null) ...[
+              const SizedBox(height: 8),
+              Text(
+                _error!,
+                style: TextStyle(fontSize: 13, color: context.colors.danger),
+              ),
+            ],
           ],
         ),
       ),
       actions: [
         TextButton(
-          onPressed: () => Navigator.of(context).pop(false),
+          onPressed: _saving ? null : () => Navigator.of(context).pop(),
           child: const Text('İptal'),
         ),
         FilledButton(
-          onPressed: _save,
-          child: Text(widget.existing == null ? 'Ekle' : 'Kaydet'),
+          onPressed: _saving ? null : _save,
+          child: Text(_saving
+              ? 'Kaydediliyor…'
+              : (widget.existing == null ? 'Ekle' : 'Kaydet')),
         ),
       ],
     );

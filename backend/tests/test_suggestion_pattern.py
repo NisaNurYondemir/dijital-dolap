@@ -29,7 +29,7 @@ def test_patterned_skirt_scores_lower_than_solid_skirt():
     solid = item("etek", pattern="duz")
     floral = item("etek", pattern="cicekli", scale="orta")
 
-    result = suggest_outfits([top, solid, floral], rng=rng())
+    result = suggest_outfits([top, solid, floral], include_shoes=False, rng=rng())
 
     assert len(result) == 2
     assert solid in result[0].items
@@ -42,7 +42,7 @@ def test_conflict_reason_is_explained():
     top = item("tshirt", pattern="cizgili", scale="orta")
     floral = item("etek", pattern="cicekli", scale="orta")
 
-    suggestion = suggest_outfits([top, floral], rng=rng())[0]
+    suggestion = suggest_outfits([top, floral], include_shoes=False, rng=rng())[0]
 
     assert any("desen" in r.lower() for r in suggestion.reasons)
 
@@ -65,7 +65,7 @@ def test_items_without_pattern_data_keep_old_scores():
     top = item("tshirt", hue=0, sat=80, light=50)
     pants = item("pantolon", hue=0, sat=0, light=5)   # siyah -> nötr
 
-    suggestion = suggest_outfits([top, pants], rng=rng())[0]
+    suggestion = suggest_outfits([top, pants], include_shoes=False, rng=rng())[0]
 
     assert suggestion.pattern_score == 1.0
     assert suggestion.score == suggestion.color_score

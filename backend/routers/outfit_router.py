@@ -19,6 +19,7 @@ from models.calendar_event import CalendarEvent
 from outfit_improve import improve_outfit
 from taxonomy import resolve_main_category
 from try_item import try_item
+from outfit_rules import missing_piece_message
 from reservations import (
     Reservation, build_reservations, find_conflict, is_shown, is_upcoming,
     order_with_reservations,
@@ -45,7 +46,8 @@ from schemas.outfit import (
 )
 from schemas.wear import WearOut
 from suggestion import (
-    ItemHistory, PairHistory, WeatherContext, group_of_item, suggest_outfits,
+    ItemHistory, PairHistory, WeatherContext, group_of_item, shoes_of,
+    suggest_outfits,
 )
 from user_prefs import blend_thermal, merge_style_weights, prefs_of_user
 from style_profile import (
@@ -139,6 +141,25 @@ def resolve_clothes(clothing_ids: list[int], db: Session, user: User) -> list[Cl
     return items
 
 
+def user_owns_shoes(db: Session, user: User) -> bool:
+    """Kullanıcının dolabında (kirli de olsa) ayakkabı var mı?"""
+    return bool(shoes_of(
+        db.query(Clothing)
+        .filter(Clothing.user_id == user.id, Clothing.deleted_at.is_(None))
+        .all()
+    ))
+
+
+def require_complete(
+    clothes: list[Clothing], db: Session, user: User, from_suggestion: bool = False,
+) -> None:
+    """Eksik parçalı kombini (ör. tişört + ayakkabı) reddeder."""
+    need_shoes = not from_suggestion and user_owns_shoes(db, user)
+    message = missing_piece_message(clothes, need_shoes)
+    if message:
+        raise HTTPException(422, message)
+
+
 def resolve_reserved_event(
     event_id: Optional[int], db: Session, user: User,
 ) -> Optional[CalendarEvent]:
@@ -228,6 +249,8 @@ def create_outfit(
         db.commit()
         return _outfit_out(get_owned_outfit(existing.id, db, current_user))
 
+    if not req.from_photo:
+        require_complete(clothes, db, current_user, req.from_suggestion)
     outfit = Outfit(
         user_id=current_user.id,
         is_favorite=req.is_favorite,
@@ -541,37 +564,17 @@ def suggest(
         weather_ctx, weather_season = _weather_context(db, current_user, lat, lon, city)
     target_day = date.today() + timedelta(days=day)
 
-    all_clothes = (
+    # Amaç seçiliyse o amaçla daha önce kullanılan parçalar puanda öne çıkar;
+    # adaylar dolabın tamamıdır. Yalnız o parçalara daraltılırsa tek kombin
+    # ayıran kullanıcıya hep aynı kombin gelirdi.
+    clothes = (
         db.query(Clothing).filter(Clothing.user_id == current_user.id, Clothing.deleted_at.is_(None)).all()
     )
-    clothes = all_clothes
     feedback = _feedback_rows(db, current_user)
     history, pairs = _wear_signals(db, current_user, occasion, feedback)
-    style = _style_weights(db, current_user, all_clothes)
+    style = _style_weights(db, current_user, clothes)
     disliked = disliked_sets(feedback)
     liked = liked_keys(feedback)
-
-    # Amaç seçiliyse ve o amaçla ilişkili yeterli parça varsa adayları daralt;
-    # yoksa tüm dolaptan önererek yeni kullanıcıyı boş ekranla bırakma.
-    if occasion is not None:
-        related_ids = {
-            item_id
-            for item_id, signals in history.items()
-            if signals.occasion_wear_count or signals.occasion_outfit_count
-        }
-        related = [item for item in all_clothes if item.id in related_ids]
-        has_top = any(group_of_item(item) == "ust" for item in related)
-        has_bottom = any(group_of_item(item) == "alt" for item in related)
-        has_dress = any(group_of_item(item) == "elbise" for item in related)
-        if (has_top and has_bottom) or has_dress:
-            # Yalnızca gövde parçaları daraltılır; ayakkabı ve dış giyim
-            # tüm dolaptan seçilir. Aksi hâlde o amaçla hiç ayakkabı
-            # kaydedilmemişse öneriler ayakkabısız gelir.
-            clothes = related + [
-                item for item in all_clothes
-                if item.id not in related_ids
-                and group_of_item(item) not in ("ust", "alt", "elbise")
-            ]
 
     prefs = prefs_of_user(current_user)
     effective_season: Optional[str] = season if season else weather_season
@@ -579,9 +582,9 @@ def suggest(
         weather_ctx is not None and weather_ctx.needs_outerwear
     )
 
-    def _run(candidate_clothes, season_value: Optional[str]):
+    def _run(season_value: Optional[str]):
         return suggest_outfits(
-            candidate_clothes,
+            clothes,
             season=season_value,
             limit=limit,
             offset=offset,   # "Başka öneriler" sayfası
@@ -601,17 +604,11 @@ def suggest(
             liked=liked_sets(feedback),
         )
 
-    results = _run(clothes, effective_season)
-    # İlişkili parçalar etkinlik kurallarına takıldıysa tüm dolaba dön;
-    # böylece daraltma yüzünden boş ekran oluşmaz.
-    if not results and clothes is not all_clothes:
-        results = _run(all_clothes, effective_season)
+    results = _run(effective_season)
     if not results and weather_season and season is None:
         # Hava filtresi dolabı sıfırladıysa mevsim kısıtını bırakır; hava
         # açıklamaları yine de önerilerin nedenlerine işlenir.
-        results = _run(clothes, None)
-        if not results and clothes is not all_clothes:
-            results = _run(all_clothes, None)
+        results = _run(None)
     # Etkinlik için ayrılmış kombinler listenin sonuna, notuyla birlikte.
     ordered = order_with_reservations(results, active_reservations(db, current_user))
     out = []
@@ -1099,7 +1096,9 @@ def update_outfit(
         setattr(outfit, field, value)
 
     if req.clothing_ids is not None:
-        outfit.clothes = resolve_clothes(req.clothing_ids, db, current_user)
+        clothes = resolve_clothes(req.clothing_ids, db, current_user)
+        require_complete(clothes, db, current_user)
+        outfit.clothes = clothes
 
     if req.occasion_ids is not None:
         outfit.groups = resolve_groups(req.occasion_ids, db, current_user)

@@ -18,6 +18,7 @@ import clip
 import torch
 from PIL import Image
 
+from probe_blend import blend
 from taxonomy import SUBTYPES, hierarchical_prediction
 
 # Model bir kez yüklenir
@@ -44,10 +45,9 @@ CLIP_LOGIT_SCALE = 100.0
 
 # Kullanıcının düzelttiği örneklerle eğitilmiş lineer prob (isteğe bağlı,
 # scripts/train_category_probe.py üretir). Varsa zero-shot olasılıklarıyla
-# log-olasılık toplamı olarak birleştirilir; probun görmediği alt türler
-# zero-shot'a kalır. Dosya repoda tutulmaz (.gitignore: *.pt).
+# birleştirilir (probe_blend.blend); probun görmediği alt türlerin olasılığı
+# değişmez. Dosya repoda tutulmaz (.gitignore: *.pt).
 PROBE_PATH = Path(__file__).with_name("weights") / "category_probe.pt"
-PROBE_FLOOR = 1e-4      # probun bilmediği alt türün olasılık tabanı
 _probe = None
 _probe_checked = False
 
@@ -124,9 +124,10 @@ def blend_with_probe(zero_shot: torch.Tensor, feat: torch.Tensor, probe) -> torc
     """Zero-shot olasılıklarını (N) prob tahminiyle birleştirir."""
     head, columns, weight = probe
     with torch.no_grad():
-        probe_log = torch.full_like(zero_shot, torch.log(torch.tensor(PROBE_FLOOR)).item())
-        probe_log[columns] = head(feat.float()).log_softmax(dim=-1)[0]
-        return (zero_shot.clamp_min(1e-9).log() + weight * probe_log).softmax(dim=-1)
+        probe_log = head(feat.float()).log_softmax(dim=-1)[0]
+    blended = blend(zero_shot.cpu().numpy(), probe_log.cpu().numpy(),
+                    columns.cpu().numpy(), weight)
+    return torch.tensor(blended, dtype=torch.float32, device=zero_shot.device)
 
 
 def _subtype_probs(feat: torch.Tensor) -> torch.Tensor:

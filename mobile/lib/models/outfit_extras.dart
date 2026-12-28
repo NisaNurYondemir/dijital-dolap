@@ -20,7 +20,7 @@ class ReservedEvent {
     return ReservedEvent(
       id: json['id'] as int,
       title: json['title'] as String? ?? '',
-      eventDate: DateTime.parse(json['event_date'] as String),
+      eventDate: DateTime.parse(json['event_date'] as String).toLocal(),
       message: json['message'] as String? ?? '',
     );
   }

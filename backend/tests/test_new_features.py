@@ -329,6 +329,7 @@ def test_morning_message_mentions_temperature_and_items(ctx, monkeypatch):
     from weather import WeatherSummary
     add("kazak", "ust", color_name="Lacivert", hue=220, sat=60, light=30)
     add("pantolon", "alt", color_name="Siyah", light=10)
+    add("bot", "ayakkabi", color_name="Siyah", light=10)
     monkeypatch.setattr(outfit_router, "fetch_weather", lambda lat, lon, city=None: WeatherSummary(
         temperature_c=4.2, precipitation_mm=0, wind_kmh=5, code=0, description="açık", city=city))
     res = client.get("/outfits/morning?lat=41&lon=29&city=İstanbul").json()

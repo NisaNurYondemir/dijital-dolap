@@ -59,3 +59,40 @@ def test_prediction_is_limited_to_part_kind():
 def test_prediction_without_signal_falls_back_to_allowed():
     result = restricted_prediction(SUBS, [0.0] * len(SUBS), "canta")
     assert result["category"] == "canta"
+
+
+def _head(hat_rows, face_rows, scarf_rows):
+    """Baş bölgesi: şapka, yüz ve atkı satırları verilir; altta üst giyim var."""
+    labels = np.zeros((120, 60), dtype=np.int64)
+    labels[60:110, 10:50] = 4
+    labels[slice(*scarf_rows), 15:45] = 17
+    labels[slice(*face_rows), 22:38] = 11
+    labels[slice(*hat_rows), 18:42] = 1
+    return labels, np.zeros((120, 60, 3), dtype=np.uint8)
+
+
+def test_headscarf_labelled_as_hat_and_scarf_is_one_part():
+    # Şal başın üstünden boyna kesintisiz iner, yüz ortada açıktır.
+    labels, rgb = _head((5, 20), (20, 40), (20, 70))
+    parts = parts_from_label_map(labels, rgb, merge_headscarf=True)
+    assert [p.kind for p in parts] == ["sal", "ust"]
+    left, top, right, bottom = parts[0].bbox
+    assert top <= 5 and bottom >= 70          # başın üstü de şal parçasında
+
+
+def test_real_hat_above_the_face_stays_separate_from_the_scarf():
+    labels, rgb = _head((5, 20), (20, 45), (45, 70))
+    parts = parts_from_label_map(labels, rgb, merge_headscarf=True)
+    assert [p.kind for p in parts] == ["sapka", "sal", "ust"]
+
+
+def test_tiny_scarf_noise_does_not_swallow_the_hat():
+    labels, rgb = _head((5, 20), (20, 45), (0, 0))
+    labels[20, 18:22] = 17                    # şapkaya değen 4 piksellik gürültü
+    parts = parts_from_label_map(labels, rgb, merge_headscarf=True)
+    assert [p.kind for p in parts] == ["sapka", "ust"]
+
+
+def test_headscarf_rule_is_off_without_the_hijab_preference():
+    labels, rgb = _head((5, 20), (20, 40), (20, 70))
+    assert [p.kind for p in parts_from_label_map(labels, rgb)] == ["sapka", "sal", "ust"]

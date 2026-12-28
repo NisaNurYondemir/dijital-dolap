@@ -20,7 +20,7 @@ class CalendarEvent {
       id: json['id'] as int?,
       title: json['title']?.toString() ?? '',
       kind: json['kind']?.toString() ?? 'genel',
-      eventDate: DateTime.parse(json['event_date'] as String),
+      eventDate: DateTime.parse(json['event_date'] as String).toLocal(),
       occasionGroupId: json['occasion_group_id'] as int?,
       note: json['note']?.toString(),
     );

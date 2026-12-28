@@ -17,6 +17,8 @@ import 'package:dijital_dolap/providers/outfit_provider.dart';
 import 'package:dijital_dolap/providers/weather_provider.dart';
 import 'package:dijital_dolap/theme/app_palette.dart';
 import 'package:dijital_dolap/utils/error_text.dart';
+import 'package:dijital_dolap/utils/outfit_selection.dart';
+import 'package:dijital_dolap/widgets/anchored_sliver.dart';
 import 'package:dijital_dolap/widgets/clothing_thumb.dart';
 import 'package:dijital_dolap/widgets/reservation_guard.dart';
 
@@ -78,10 +80,26 @@ class _NewOutfitScreenState extends State<NewOutfitScreen> {
   }
 
   void _toggle(ClothingItem item) {
+    if (_selected.contains(item.id)) {
+      setState(() => _selected.remove(item.id));
+      _scheduleEvaluation();
+      return;
+    }
+    final current = [
+      for (final other in context.read<ClothingProvider>().items)
+        if (_selected.contains(other.id)) other,
+    ];
+    final change = selectionChangeFor(item, current);
+    if (change.limitMessage != null) {
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text(change.limitMessage!)));
+      return;
+    }
     setState(() {
-      if (!_selected.remove(item.id)) {
-        _selected.add(item.id);
-      }
+      _selected
+        ..removeAll(change.replaced)
+        ..add(item.id);
     });
     _scheduleEvaluation();
   }
@@ -219,6 +237,14 @@ class _NewOutfitScreenState extends State<NewOutfitScreen> {
       for (final id in _selected)
         if (byId[id] != null) byId[id]!,
     ];
+    final ownsShoes = all.any((i) => i.effectiveMainCategory == 'ayakkabi');
+    final missing = missingPieceMessage(selectedItems, ownsShoes: ownsShoes);
+    final hint = missing ??
+        (_selected.length < 2
+            ? 'Kaydetmek için en az 2 parça seç.'
+            : ownsShoes
+                ? null
+                : 'Ayakkabı eklemedin. Kombin ayakkabısız kaydedilecek.');
 
     return Scaffold(
       appBar: AppBar(title: const Text('Yeni kombin')),
@@ -228,11 +254,12 @@ class _NewOutfitScreenState extends State<NewOutfitScreen> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              if (_selected.length < 2)
+              if (hint != null)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 6),
                   child: Text(
-                    'En az iki parça seçince puan hesaplanır.',
+                    hint,
+                    textAlign: TextAlign.center,
                     style: theme.textTheme.bodySmall,
                   ),
                 ),
@@ -240,7 +267,9 @@ class _NewOutfitScreenState extends State<NewOutfitScreen> {
                 width: double.infinity,
                 child: FilledButton.icon(
                   onPressed:
-                      _selected.length >= 2 && !_saving ? _save : null,
+                      missing == null && _selected.length >= 2 && !_saving
+                          ? _save
+                          : null,
                   icon: _saving
                       ? SizedBox(
                           width: 18,
@@ -269,74 +298,104 @@ class _NewOutfitScreenState extends State<NewOutfitScreen> {
                   error: clothing.error,
                   onRetry: () => clothing.loadAll(),
                 )
-              : ListView(
-                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
-                  children: [
-                    _scoreCard(theme),
-                    if (_selected.length >= 2) ...[
-                      const SizedBox(height: 12),
-                      _improvementCard(theme, byId),
-                    ],
-                    const SizedBox(height: 16),
-                    _selectedSection(theme, selectedItems),
-                    const SizedBox(height: 16),
-                    _detailsSection(theme, occasions.groups),
-                    const SizedBox(height: 20),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            'Parçalar',
-                            style: theme.textTheme.titleLarge,
-                          ),
-                        ),
-                        Text(
-                          '${shown.length} parça',
-                          style: theme.textTheme.bodySmall,
-                        ),
-                      ],
+              : CustomScrollView(
+                  slivers: [
+                    const SliverToBoxAdapter(child: SizedBox(height: 12)),
+                    // Puan, öneriler ve seçilenler parça seçildikçe büyüyüp
+                    // küçülür; ekranın üstünde kaldıklarında aşağıdaki
+                    // parça listesi yerinden oynamaz.
+                    AnchoredSliver(child: _padded(_scoreCard(theme))),
+                    AnchoredSliver(
+                      child: _selected.length >= 2
+                          ? _padded(
+                              _improvementCard(theme, byId),
+                              top: 12,
+                            )
+                          : const SizedBox.shrink(),
                     ),
-                    const SizedBox(height: 8),
-                    CategoryFilter(
-                      categories: [for (final i in all) i.category],
-                      value: filter,
-                      onChanged: (v) => setState(() => _filter = v),
+                    AnchoredSliver(
+                      child: _padded(
+                        _selectedSection(theme, selectedItems),
+                        top: 16,
+                      ),
                     ),
-                    const SizedBox(height: 10),
+                    SliverToBoxAdapter(
+                      child: _padded(
+                        _detailsSection(theme, occasions.groups),
+                        top: 16,
+                      ),
+                    ),
+                    SliverToBoxAdapter(
+                      child: _padded(
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                'Parçalar',
+                                style: theme.textTheme.titleLarge,
+                              ),
+                            ),
+                            Text(
+                              '${shown.length} parça',
+                              style: theme.textTheme.bodySmall,
+                            ),
+                          ],
+                        ),
+                        top: 20,
+                      ),
+                    ),
+                    SliverToBoxAdapter(
+                      child: _padded(
+                        CategoryFilter(
+                          categories: [for (final i in all) i.category],
+                          value: filter,
+                          onChanged: (v) => setState(() => _filter = v),
+                        ),
+                        top: 8,
+                      ),
+                    ),
                     if (shown.isEmpty)
-                      Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 24),
-                        child: Text(
-                          'Bu kategoride parça yok.',
-                          textAlign: TextAlign.center,
-                          style: theme.textTheme.bodyMedium,
+                      SliverToBoxAdapter(
+                        child: Padding(
+                          padding: const EdgeInsets.fromLTRB(16, 34, 16, 48),
+                          child: Text(
+                            'Bu kategoride parça yok.',
+                            textAlign: TextAlign.center,
+                            style: theme.textTheme.bodyMedium,
+                          ),
                         ),
                       )
                     else
-                      GridView.builder(
-                        shrinkWrap: true,
-                        physics: const NeverScrollableScrollPhysics(),
-                        itemCount: shown.length,
-                        gridDelegate:
-                            const SliverGridDelegateWithFixedCrossAxisCount(
-                          crossAxisCount: 2,
-                          mainAxisSpacing: 12,
-                          crossAxisSpacing: 12,
-                          childAspectRatio: 0.70,
+                      SliverPadding(
+                        padding: const EdgeInsets.fromLTRB(16, 10, 16, 24),
+                        sliver: SliverGrid.builder(
+                          itemCount: shown.length,
+                          gridDelegate:
+                              const SliverGridDelegateWithFixedCrossAxisCount(
+                            crossAxisCount: 2,
+                            mainAxisSpacing: 12,
+                            crossAxisSpacing: 12,
+                            childAspectRatio: 0.70,
+                          ),
+                          itemBuilder: (context, i) {
+                            final item = shown[i];
+                            return _PickCard(
+                              item: item,
+                              selected: _selected.contains(item.id),
+                              onTap: () => _toggle(item),
+                            );
+                          },
                         ),
-                        itemBuilder: (context, i) {
-                          final item = shown[i];
-                          return _PickCard(
-                            item: item,
-                            selected: _selected.contains(item.id),
-                            onTap: () => _toggle(item),
-                          );
-                        },
                       ),
                   ],
                 ),
     );
   }
+
+  Widget _padded(Widget child, {double top = 0}) => Padding(
+        padding: EdgeInsets.fromLTRB(16, top, 16, 0),
+        child: child,
+      );
 
   Widget _surface({required Widget child}) {
     return Container(
@@ -737,18 +796,21 @@ class _NewOutfitScreenState extends State<NewOutfitScreen> {
             ],
           ),
           const SizedBox(height: 8),
-          ListTile(
-            contentPadding: EdgeInsets.zero,
-            leading: Icon(_reservedEventId == null
-                ? Icons.event_outlined
-                : Icons.event_available),
-            title: Text(_reservedEventId == null
-                ? 'Bir etkinlik için ayır (isteğe bağlı)'
-                : '$_reservedEventTitle için ayrıldı'),
-            subtitle: const Text(
-                'Ayrılan kombin önerilerde en sona alınır, giyerken uyarırım'),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: _pickReservation,
+          Material(
+            type: MaterialType.transparency,
+            child: ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: Icon(_reservedEventId == null
+                  ? Icons.event_outlined
+                  : Icons.event_available),
+              title: Text(_reservedEventId == null
+                  ? 'Bir etkinlik için ayır (isteğe bağlı)'
+                  : '$_reservedEventTitle için ayrıldı'),
+              subtitle: const Text(
+                  'Ayrılan kombin önerilerde en sona alınır, giyerken uyarırım'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: _pickReservation,
+            ),
           ),
         ],
       ),

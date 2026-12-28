@@ -208,7 +208,7 @@ class _DirtyBasket extends StatelessWidget {
                   onPressed: selected.isEmpty ? null : onWashSelected,
                   icon: const Icon(Icons.local_laundry_service_outlined,
                       size: 18),
-                  label: Text('Seçilenleri yıkandı (${selected.length})'),
+                  label: Text('Seçilenler yıkandı (${selected.length})'),
                 ),
               ),
               const SizedBox(width: 8),

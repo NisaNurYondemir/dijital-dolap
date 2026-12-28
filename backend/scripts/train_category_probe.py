@@ -34,7 +34,7 @@ SKIP = {"yanlis_bolge", "birlesik"}
 IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".webp"}
 SAME_ITEM_DISTANCE = 0.12   # kosinüs uzaklığı: bunun altı "aynı parça" sayılır
 C_VALUE = 10.0          # lojistik regresyon düzenlileştirmesi (ölçümle seçildi)
-PROBE_WEIGHT = 1.0      # zero-shot ile birleştirmede probun ağırlığı
+PROBE_WEIGHT = 0.9      # zero-shot ile birleştirmede probun ağırlığı (seçimi: ML_DENEYLERI.md)
 MIN_PER_CLASS = 3       # bundan az örneği olan alt tür proba girmez
 
 
@@ -90,6 +90,7 @@ def main(argv=None):  # pragma: no cover - model gerekir
     from sklearn.linear_model import LogisticRegression
 
     import clip_category as cc
+    from probe_blend import blend
     from scripts.kombin_fotolarini_tara import _flatten_on_white, app_view
 
     def prepared(path: Path) -> bytes:
@@ -139,10 +140,9 @@ def main(argv=None):  # pragma: no cover - model gerekir
         blended = np.zeros(len(y), dtype=int)
         for train, test in GroupKFold(5).split(X, y, groups):
             clf = LogisticRegression(C=C_VALUE, max_iter=3000).fit(X[train], y[train])
-            probe_log = np.full((len(test), len(cc.CATEGORIES)), np.log(cc.PROBE_FLOOR))
             cols = [cc.CATEGORIES.index(c) for c in clf.classes_]
-            probe_log[:, cols] = clf.predict_log_proba(X[test])
-            blended[test] = (np.log(Z[test] + 1e-9) + PROBE_WEIGHT * probe_log).argmax(1)
+            blended[test] = blend(Z[test], clf.predict_log_proba(X[test]), cols,
+                                  PROBE_WEIGHT).argmax(1)
         print(f"Zero-shot (kısıtsız): %{(Z.argmax(1) == truth).mean() * 100:.1f}")
         print(f"Zero-shot + prob:     %{(blended == truth).mean() * 100:.1f}")
 

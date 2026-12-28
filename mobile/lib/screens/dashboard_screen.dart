@@ -499,11 +499,10 @@ class _NeverWornChip extends StatelessWidget {
                     style: Theme.of(context).textTheme.titleMedium,
                   ),
                   Text(
-                    item.daysInWardrobe != null
-                        ? 'Dolabında ${item.daysInWardrobe} gündür ama hiç giymedin'
+                    (item.daysInWardrobe ?? 0) > 0
+                        ? '${item.daysInWardrobe} gündür dolabında, hiç giymedin'
                         : 'Henüz hiç giyilmedi',
                     style: Theme.of(context).textTheme.bodySmall,
-                    overflow: TextOverflow.ellipsis,
                   ),
                 ],
               ),

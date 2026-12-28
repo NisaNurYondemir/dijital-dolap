@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
 import 'package:dijital_dolap/screens/packing_screen.dart';
 import 'package:dijital_dolap/data/app_refresh.dart';
@@ -8,6 +9,7 @@ import 'package:dijital_dolap/models/clothing_categories.dart';
 import 'package:dijital_dolap/models/clothing_item.dart';
 import 'package:dijital_dolap/models/outfit.dart';
 import 'package:dijital_dolap/models/wear_entry.dart';
+import 'package:dijital_dolap/models/weather.dart';
 import 'package:dijital_dolap/providers/calendar_provider.dart';
 import 'package:dijital_dolap/providers/clothing_provider.dart';
 import 'package:dijital_dolap/providers/outfit_provider.dart';
@@ -31,10 +33,7 @@ import 'package:dijital_dolap/widgets/week_strip.dart';
 /// Ana Sayfa: bugünün kombini, hafta şeridi, yarının önerisi, son giyilen
 /// kombin ve kirli kıyafet özeti.
 class HomeTabScreen extends StatefulWidget {
-  const HomeTabScreen({super.key, required this.onOpenSuggestions});
-
-  /// "Daha fazla öneri gör" → Kombinler sekmesine geçiş.
-  final VoidCallback onOpenSuggestions;
+  const HomeTabScreen({super.key});
 
   @override
   State<HomeTabScreen> createState() => _HomeTabScreenState();
@@ -44,37 +43,74 @@ class _HomeTabScreenState extends State<HomeTabScreen> {
   DateTime _selectedDay = _dayOf(DateTime.now());
   List<Outfit>? _suggestions;
   String? _suggestionsError;
+
+  /// Bugünün önerileri hangi şehir için istendi (devamı da onunla istenir).
+  CitySuggestion? _suggestionsCity;
   List<Outfit>? _tomorrow;
   String? _tomorrowError;
 
   static DateTime _dayOf(DateTime d) => DateTime(d.year, d.month, d.day);
 
+  /// Önerilerin en son istendiği şehir; değişirse yeniden istenir.
+  CitySuggestion? _requestedCity;
+  int _request = 0;
+  late final WeatherProvider _weather = context.read<WeatherProvider>();
+
   @override
   void initState() {
     super.initState();
     AppRefresh.suggestions.addListener(_loadSuggestions);
+    _weather.addListener(_onWeather);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       context.read<CalendarProvider>().loadAll();
       context.read<ClothingProvider>().loadAll();
       context.read<WearProvider>().load();
+      context.read<OutfitProvider>().loadAll();
       _loadSuggestions();
     });
+  }
+
+  /// Kombinler sekmesinde şehir seçilince ya da kaldırılınca.
+  void _onWeather() {
+    if (!identical(_weather.city, _requestedCity)) _loadSuggestions();
+  }
+
+  /// [day] gününün etkinliğine ayrılmış (haftalık plan dahil) kombinler.
+  /// Bugün giyilmiş olanlar yeniden gösterilmez.
+  List<Outfit> _reservedOn(
+      DateTime day, List<Outfit> outfits, List<WearEntry> wears) {
+    final worn = {
+      for (final w in wears)
+        if (w.wornAt != null && _dayOf(w.wornAt!.toLocal()) == day)
+          // Giyerken eklenen atkı gibi parçalar kombini başka kombin yapmaz.
+          _idsOf([for (final c in w.clothes) if (!w.isExtra(c.id)) c]),
+    };
+    return [
+      for (final o in outfits)
+        if (o.reservedEvent != null &&
+            _dayOf(o.reservedEvent!.eventDate.toLocal()) == day &&
+            !worn.contains(_idsOf(o.clothes)))
+          o,
+    ];
   }
 
   @override
   void dispose() {
     AppRefresh.suggestions.removeListener(_loadSuggestions);
+    _weather.removeListener(_onWeather);
     super.dispose();
   }
 
   Future<void> _loadSuggestions() async {
     if (!mounted) return;
-    await Future.wait([_loadDay(0), _loadDay(1)]);
+    _requestedCity = _weather.city;
+    final request = ++_request;
+    await Future.wait([_loadDay(0, request), _loadDay(1, request)]);
   }
 
   /// day 0: bugün (anlık hava), 1: yarın (günlük tahmin).
-  Future<void> _loadDay(int day) async {
-    final city = context.read<WeatherProvider>().city;
+  Future<void> _loadDay(int day, int request) async {
+    final city = _requestedCity;
     try {
       final res = await OutfitRepository().getSuggestions(
         latitude: city?.latitude,
@@ -82,10 +118,12 @@ class _HomeTabScreenState extends State<HomeTabScreen> {
         city: city?.name,
         day: day,
       );
-      if (!mounted) return;
+      // Bu sırada yeniden istendiyse eski yanıt yenisinin üstüne yazılmaz.
+      if (!mounted || request != _request) return;
       setState(() {
         if (day == 0) {
           _suggestions = res;
+          _suggestionsCity = city;
           _suggestionsError = null;
         } else {
           _tomorrow = res;
@@ -93,7 +131,7 @@ class _HomeTabScreenState extends State<HomeTabScreen> {
         }
       });
     } catch (e) {
-      if (!mounted) return;
+      if (!mounted || request != _request) return;
       final msg = e is ApiException ? e.message : 'Bağlantı hatası: $e';
       setState(() {
         if (day == 0) {
@@ -103,6 +141,26 @@ class _HomeTabScreenState extends State<HomeTabScreen> {
         }
       });
     }
+  }
+
+  /// Bugünün listesine sıradaki önerileri ekler; yeni öneri yoksa false.
+  Future<bool> _loadMoreToday() async {
+    final list = _suggestions;
+    // Sunucu en çok 100 öneri ileri gider.
+    if (list == null || list.length > 100) return false;
+    final city = _suggestionsCity;
+    final more = await OutfitRepository().getSuggestions(
+      latitude: city?.latitude,
+      longitude: city?.longitude,
+      city: city?.name,
+      offset: list.length,
+    );
+    // Bu sırada liste baştan yüklendiyse eski sayfanın devamı eklenmez.
+    if (!mounted || !identical(list, _suggestions) || more.isEmpty) {
+      return false;
+    }
+    setState(() => list.addAll(more));
+    return true;
   }
 
   Future<void> _openNewOutfit() async {
@@ -122,6 +180,9 @@ class _HomeTabScreenState extends State<HomeTabScreen> {
     final calendar = context.watch<CalendarProvider>();
     final clothing = context.watch<ClothingProvider>();
     final wear = context.watch<WearProvider>();
+    final outfits = context.watch<OutfitProvider>().outfits;
+    final today = _dayOf(DateTime.now());
+    final emptyText = _emptyText(clothing.items);
 
     final total = clothing.items.length;
     final dirtyItems =
@@ -138,6 +199,7 @@ class _HomeTabScreenState extends State<HomeTabScreen> {
           context.read<CalendarProvider>().loadAll(),
           context.read<ClothingProvider>().loadAll(),
           context.read<WearProvider>().load(),
+          context.read<OutfitProvider>().loadAll(),
           _loadSuggestions(),
         ]),
         child: ListView(
@@ -146,9 +208,12 @@ class _HomeTabScreenState extends State<HomeTabScreen> {
             // ── Bugünün kombini ──
             _DayOutfitCard(
               title: 'Bugünün kombini',
+              reserved: _reservedOn(today, outfits, wear.entries),
               suggestions: _suggestions,
               error: _suggestionsError,
-              onMore: widget.onOpenSuggestions,
+              emptyText: emptyText,
+              onMore: _loadMoreToday,
+              onWorn: _loadSuggestions,
               hero: true,
             ),
             const SizedBox(height: 12),
@@ -218,8 +283,14 @@ class _HomeTabScreenState extends State<HomeTabScreen> {
             // ── Yarının önerisi (yarının hava tahminine göre) ──
             _DayOutfitCard(
               title: 'Yarın için öneri',
+              reserved: _reservedOn(
+                DateTime(today.year, today.month, today.day + 1),
+                outfits,
+                const [],
+              ),
               suggestions: _tomorrow,
               error: _tomorrowError,
+              emptyText: emptyText,
             ),
             const SizedBox(height: 20),
 
@@ -310,23 +381,54 @@ class _SectionHeader extends StatelessWidget {
 
 // ── Günün kombini ────────────────────────────────────────────────────────────
 
-/// Bir günün en iyi önerisi. [hero] ana sayfanın başındaki büyük karttır:
+/// Parça id'lerinden sırasız anahtar.
+String _idsOf(List<ClothingItem> clothes) =>
+    ([for (final c in clothes) c.id]..sort()).join(',');
+
+/// Öneri çıkmadığında neyin eksik olduğunu söyler.
+String _emptyText(List<ClothingItem> items) {
+  if (items.isEmpty) {
+    return 'Henüz öneri yok. Dolabına parça ekledikçe öneriler burada görünür.';
+  }
+  final wearable = items.where((i) => i.isWearable).toList();
+  final mains = {for (final i in wearable) i.effectiveMainCategory};
+  final hasTop = mains.contains('ust');
+  final hasBottom = mains.contains('alt');
+  if (!hasTop && !hasBottom) {
+    return 'Öneri için dolabında temiz bir üst ile alt giyim ya da elbise gerekiyor.';
+  }
+  if (!hasBottom) return 'Öneri için dolabında temiz bir alt giyim gerekiyor.';
+  if (!hasTop) return 'Öneri için dolabında temiz bir üst giyim gerekiyor.';
+  return 'Bugünün havasına ve tercihlerine uyan kombin çıkmadı.';
+}
+
+/// Bir günün kombini: o güne ayrılan varsa önce o, sonra öneriler. [hero] ana sayfanın başındaki büyük karttır:
 /// "Giydim" ile kaydedilir, "Başka öner" sıradaki öneriyi getirir.
 class _DayOutfitCard extends StatefulWidget {
   const _DayOutfitCard({
     required this.title,
     required this.suggestions,
     required this.error,
+    required this.emptyText,
+    this.reserved = const [],
     this.onMore,
+    this.onWorn,
     this.hero = false,
   });
 
   final String title;
   final List<Outfit>? suggestions;
   final String? error;
+  final String emptyText;
 
-  /// Öneriler bitince Kombinler sekmesini açar.
-  final VoidCallback? onMore;
+  /// O güne ayrılmış kombinler, önerilerden önce gösterilir.
+  final List<Outfit> reserved;
+
+  /// "Giydim" kaydedilince: giyilen parçalar kirliye düşmüş olabilir.
+  final VoidCallback? onWorn;
+
+  /// Eldeki öneriler bitince listeye yenilerini ekler; kalmadıysa false.
+  final Future<bool> Function()? onMore;
   final bool hero;
 
   @override
@@ -341,16 +443,55 @@ class _DayOutfitCardState extends State<_DayOutfitCard> {
   void didUpdateWidget(_DayOutfitCard old) {
     super.didUpdateWidget(old);
     // Liste yenilendiyse en iyi öneriden başlanır.
-    if (!identical(old.suggestions, widget.suggestions)) _index = 0;
+    if (!identical(old.suggestions, widget.suggestions) ||
+        !listEquals([for (final o in old.reserved) o.id],
+            [for (final o in widget.reserved) o.id])) {
+      _index = 0;
+    }
   }
 
-  void _next() {
-    final count = widget.suggestions?.length ?? 0;
-    if (_index + 1 < count) {
+  /// Ayrılan kombinler ve onların aynısı olmayan öneriler.
+  List<Outfit> get _shown {
+    final reserved = {for (final o in widget.reserved) _idsOf(o.clothes)};
+    return [
+      ...widget.reserved,
+      for (final o in widget.suggestions ?? const <Outfit>[])
+        if (!reserved.contains(_idsOf(o.clothes))) o,
+    ];
+  }
+
+  Future<void> _next() async {
+    if (_busy) return;
+    final list = widget.suggestions;
+    if (_index + 1 < _shown.length) {
       setState(() => _index++);
-    } else {
-      setState(() => _index = 0);
-      widget.onMore?.call();
+      return;
+    }
+    setState(() => _busy = true);
+    String? message;
+    var added = false;
+    try {
+      added = await widget.onMore?.call() ?? false;
+      if (!added) message = 'Başka öneri kalmadı, baştan gösteriyorum.';
+    } catch (e) {
+      message = friendlyError(e is ApiException ? e.message : '$e');
+    }
+    if (!mounted) return;
+    setState(() {
+      _busy = false;
+      // Liste bu sırada yenilendiyse zaten en iyi öneriden başlandı.
+      if (!identical(list, widget.suggestions)) {
+        message = null;
+      } else if (added && _index + 1 < _shown.length) {
+        _index++;
+      } else {
+        _index = 0;
+      }
+    });
+    if (message != null) {
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text(message!)));
     }
   }
 
@@ -358,7 +499,8 @@ class _DayOutfitCardState extends State<_DayOutfitCard> {
     if (_busy) return;
     setState(() => _busy = true);
     try {
-      await wearOutfit(context, outfit);
+      final entry = await wearOutfit(context, outfit);
+      if (entry != null) widget.onWorn?.call();
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -384,11 +526,11 @@ class _DayOutfitCardState extends State<_DayOutfitCard> {
   @override
   Widget build(BuildContext context) {
     final note = TextStyle(color: context.colors.slate, fontSize: 13);
-    if (widget.error != null) {
+    final list = _shown;
+    if (widget.error != null && list.isEmpty) {
       return _message(context, Text(friendlyError(widget.error), style: note));
     }
-    final list = widget.suggestions;
-    if (list == null) {
+    if (widget.suggestions == null && list.isEmpty) {
       return _message(
         context,
         SizedBox(
@@ -402,13 +544,14 @@ class _DayOutfitCardState extends State<_DayOutfitCard> {
     if (list.isEmpty) {
       return _message(
         context,
-        Text(
-          'Henüz öneri yok. Dolabına parça ekledikçe öneriler burada görünür.',
-          style: note,
-        ),
+        Text(widget.emptyText, style: note),
       );
     }
     final outfit = list[_index < list.length ? _index : 0];
+    final summary = [
+      if (outfit.scorePercent != null) '%${outfit.scorePercent} uyum',
+      ?OutfitHeadline.firstReason(outfit),
+    ].join(' · ');
     return InkWell(
       borderRadius: BorderRadius.circular(18),
       onTap: () => Navigator.of(context).push(
@@ -420,31 +563,27 @@ class _DayOutfitCardState extends State<_DayOutfitCard> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            OutfitBoard(
-              items: outfit.clothes,
-              height: widget.hero ? 272 : 210,
+            ReservedOverlay(
+              event: outfit.reservedEvent,
+              child: OutfitBoard(
+                items: outfit.clothes,
+                height: widget.hero ? 272 : 210,
+              ),
             ),
             const SizedBox(height: 12),
             _title(context),
             const SizedBox(height: 2),
-            Text(
-              [
-                if (outfit.scorePercent != null)
-                  '%${outfit.scorePercent} uyum',
-                ?OutfitHeadline.firstReason(outfit),
-              ].join(' · '),
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: 12.5,
-                height: 1.35,
-                color: context.colors.slate,
+            if (summary.isNotEmpty)
+              Text(
+                summary,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 12.5,
+                  height: 1.35,
+                  color: context.colors.slate,
+                ),
               ),
-            ),
-            if (outfit.reservedEvent != null) ...[
-              const SizedBox(height: 8),
-              ReservedBadge(event: outfit.reservedEvent!),
-            ],
             const SizedBox(height: 8),
             _ReadyRow(ready: outfit.clothes.every((c) => c.isWearable)),
             if (widget.hero) ...[

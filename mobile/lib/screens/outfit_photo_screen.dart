@@ -274,6 +274,7 @@ class _OutfitPhotoScreenState extends State<OutfitPhotoScreen> {
         final outfit = await outfits.saveOutfit(
           ids,
           occasionIds: _occasionIds.toList(),
+          fromPhoto: true,
         );
         outfitSaved = true;
         outfitId = outfit.id;

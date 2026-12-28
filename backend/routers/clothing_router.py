@@ -267,7 +267,7 @@ def analyze_outfit_photo(
     image_bytes = _upright(image_bytes)
 
     try:
-        parts = split_outfit_photo(image_bytes)
+        parts = split_outfit_photo(image_bytes, merge_headscarf=bool(current_user.hijab))
     except SegmentationUnavailable as exc:
         logger.warning("Kombin ayrıştırma kullanılamıyor: %s", exc)
         raise HTTPException(503, "Kombin fotoğrafı ayrıştırma şu an kullanılamıyor")
@@ -420,7 +420,8 @@ def list_clothes(
     if is_ironed is not None:
         q = q.filter(Clothing.is_ironed == is_ironed)
 
-    items = q.all()
+    # Sabit sıra: düzenlenen ya da giyilen parça listede yer değiştirmez.
+    items = q.order_by(Clothing.id).all()
     if season is not None:
         # Birden fazla mevsimli parçalar da eşleşsin ("kis,sonbahar" kışta da çıkar)
         items = [i for i in items if season_matches(i.season, season)]

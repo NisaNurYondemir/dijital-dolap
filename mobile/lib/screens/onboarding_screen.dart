@@ -198,9 +198,13 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     return Scaffold(
       appBar: AppBar(
         automaticallyImplyLeading: false,
-        title: Text(_index == 0
-            ? 'Hoş geldin'
-            : '${_steps[_index - 1].title} · $_index/${_steps.length}'),
+        // Uzun başlık ("İstenmeyen parçalar") dar ekranda kesilmesin.
+        title: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(_index == 0
+              ? 'Hoş geldin'
+              : '${_steps[_index - 1].title} · $_index/${_steps.length}'),
+        ),
         actions: [
           if (prefs != null && _index > 0)
             TextButton(

@@ -76,7 +76,12 @@ class CalendarProvider extends ChangeNotifier {
   Future<CalendarEvent?> create(CalendarEvent event) async {
     try {
       final created = await _repo.create(event);
-      _events = [..._events, created]
+      // Bu sırada yenilenen liste olayı zaten getirmiş olabilir.
+      _events = [
+        for (final e in _events)
+          if (e.id != created.id) e,
+        created,
+      ]
         ..sort((a, b) => a.eventDate.compareTo(b.eventDate));
       _mutationError = null;
       notifyListeners();
@@ -125,7 +130,7 @@ class CalendarProvider extends ChangeNotifier {
     final text = e.toString();
     if (text.contains('ApiException(400')) return 'Kayıt geçersiz';
     if (text.contains('possibly')) return 'Kayıt geçersiz';
-    return 'Olay kaydedilemedi';
+    return 'Etkinlik kaydedilemedi';
   }
 
   void clear() {

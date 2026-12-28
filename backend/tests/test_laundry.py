@@ -34,6 +34,34 @@ def test_aksesuarlar_ozel_otomatik_kapali():
         assert not rule.enabled, cat
 
 
+def test_dis_giyim_varsayilani_manuel():
+    for cat in ("ceket", "mont", "yelek", "kaban", "trenckot", "blazer", "hirka"):
+        rule = default_rule(cat)
+        assert not rule.enabled, cat
+        assert not should_mark_dirty(50, rule), cat
+
+
+def test_elbise_ve_tulum_varsayilani_3_giyilme():
+    for cat in ("elbise", "tulum"):
+        rule = default_rule(cat)
+        assert rule.enabled and rule.wear_limit == 3, cat
+        assert not should_mark_dirty(2, rule), cat
+        assert should_mark_dirty(3, rule), cat
+
+
+def test_takim_elbise_varsayilani_manuel():
+    for cat in ("takim elbise", "takimelbise", "Takım elbise"):
+        rule = default_rule(cat)
+        assert not rule.enabled, cat
+        assert not should_mark_dirty(50, rule), cat
+
+
+def test_dis_giyim_icin_kullanici_ayari_gecerli():
+    rules = {"mont": {"enabled": True, "wear_limit": 5}}
+    assert not should_mark_dirty(4, rule_for("mont", rules))
+    assert should_mark_dirty(5, rule_for("mont", rules))
+
+
 # ── Kullanıcı ayarı varsayılanı ezer ─────────────────────────────────────────
 
 def test_kullanici_ayari_eklenir():

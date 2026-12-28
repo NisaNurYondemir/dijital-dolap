@@ -44,7 +44,7 @@ class PlannerEntryCard extends StatelessWidget {
     final week = planned.upcoming;
     final ready = week != null;
     final onCard = ready ? context.colors.onPlan : Colors.white;
-    final title = ready ? 'Haftan mükemmel planlandı' : 'Bu hafta ne giysem?';
+    final title = ready ? 'Haftan planlandı' : 'Bu hafta ne giysem?';
     final subtitle = ready
         ? '${_range(week)} için kombinlerin ayrıldı ✨'
         : 'Etkinliklerini söyle, havaya ve tarzına göre 7 günü planlayayım';

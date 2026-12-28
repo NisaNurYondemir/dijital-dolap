@@ -473,6 +473,49 @@ def test_start_out_of_range_rejected(api):
     assert client.post("/planner/week", json={"start": far.isoformat()}).status_code == 400
 
 
+def test_reserved_outfit_shows_its_own_score(api):
+    """Planda ayrılmış kombinin puanı Kombinlerim'dekiyle aynıdır."""
+    client, groups = api
+    start = date.today()
+    for offset, occasion_ids in ((2, []), (3, [groups["romantic"]])):
+        day = start + timedelta(days=offset)
+        ev = client.post("/events/", json={
+            "title": "Mülakat", "kind": "genel",
+            "event_date": f"{day.isoformat()}T12:00:00Z",
+        }).json()
+        client.post("/outfits/", json={
+            "clothing_ids": [2, 5, 8 - offset % 2], "reserved_event_id": ev["id"],
+            "occasion_ids": occasion_ids,
+        })
+    saved = {o["id"]: o["score"] for o in client.get("/outfits/").json()}
+    assert len(saved) == 2 and min(saved.values()) < 1
+
+    week = client.get(f"/planner/week?start={start.isoformat()}").json()
+    days = [{"date": d["date"], "events": d["events"]} for d in week["days"]]
+    plan = client.post("/planner/week", json={"start": start.isoformat(), "days": days}).json()
+    fixed = [s for d in plan["days"] for s in d["slots"] if s["fixed"]]
+    assert {s["reserved_outfit_id"] for s in fixed} == set(saved)
+    for slot in fixed:
+        assert slot["chosen"]["score"] == round(saved[slot["reserved_outfit_id"]], 3)
+
+
+def test_event_added_after_midnight_stays_on_its_day(api):
+    client, _ = api
+    start = date.today()
+    day = start + timedelta(days=3)
+    # Türkiye saatiyle 01.00 = UTC'de bir önceki gün 22.00.
+    ev = client.post("/events/", json={
+        "title": "Kahve", "kind": "genel",
+        "event_date": f"{(day - timedelta(days=1)).isoformat()}T22:00:00Z",
+    }).json()
+    week = client.get(f"/planner/week?start={start.isoformat()}").json()
+    assert [d["date"] for d in week["days"] if d["events"]] == [day.isoformat()]
+    outfit = client.post("/outfits/", json={
+        "clothing_ids": [2, 5, 8], "reserved_event_id": ev["id"],
+    }).json()
+    assert f"Kahve ({day.day} " in outfit["reserved_event"]["message"]
+
+
 def test_event_with_own_outfit_is_fixed_and_not_overwritten(api):
     client, groups = api
     start = date.today()

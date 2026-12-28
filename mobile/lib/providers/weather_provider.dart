@@ -14,12 +14,16 @@ class WeatherProvider extends ChangeNotifier {
 
   CitySuggestion? _city;
   WeatherInfo? _weather;
+  WeatherInfo? _tomorrow;
   bool _loading = false;
   String? _error;
   bool _gpsBusy = false;
 
   CitySuggestion? get city => _city;
   WeatherInfo? get weather => _weather;
+
+  /// Yarının tahmini; alınamadıysa null.
+  WeatherInfo? get tomorrow => _tomorrow;
   bool get loading => _loading;
   String? get error => _error;
   bool get gpsBusy => _gpsBusy;
@@ -63,20 +67,18 @@ class WeatherProvider extends ChangeNotifier {
       }
       _city = resolved;
       _weather = null;
+      _tomorrow = null;
       _loading = true;
       notifyListeners();
       // Sabah bildirimi bu konumun havasını kullanır.
       MorningNotifier.rememberLocation(
           position.latitude, position.longitude, resolved?.name);
       try {
-        _weather = await _repo.getCurrent(
-          latitude: position.latitude,
-          longitude: position.longitude,
-          city: resolved?.name,
-        );
+        await _fetch(position.latitude, position.longitude, resolved?.name);
         _error = null;
       } catch (_) {
         _weather = null;
+        _tomorrow = null;
         _error = 'Hava bilgisi alınamadı';
       } finally {
         _loading = false;
@@ -90,22 +92,35 @@ class WeatherProvider extends ChangeNotifier {
     }
   }
 
+  /// Bugünün ve yarının havasını birlikte alır. Yarının tahmini
+  /// alınamazsa bugünün bilgisi yine gösterilir.
+  Future<void> _fetch(double latitude, double longitude, String? city) async {
+    final tomorrow = _repo
+        .getTomorrow(latitude: latitude, longitude: longitude, city: city)
+        .then<WeatherInfo?>((w) => w)
+        .catchError((_) => null);
+    _weather = await _repo.getCurrent(
+      latitude: latitude,
+      longitude: longitude,
+      city: city,
+    );
+    _tomorrow = await tomorrow;
+  }
+
   Future<void> select(CitySuggestion city) async {
     _city = city;
     MorningNotifier.rememberLocation(city.latitude, city.longitude, city.name);
     _weather = null;
+    _tomorrow = null;
     _error = null;
     _loading = true;
     notifyListeners();
     try {
-      _weather = await _repo.getCurrent(
-        latitude: city.latitude,
-        longitude: city.longitude,
-        city: city.name,
-      );
+      await _fetch(city.latitude, city.longitude, city.name);
       _error = null;
     } catch (_) {
       _weather = null;
+      _tomorrow = null;
       _error = 'Hava bilgisi alınamadı';
     } finally {
       _loading = false;
@@ -117,6 +132,7 @@ class WeatherProvider extends ChangeNotifier {
   void clearCity() {
     _city = null;
     _weather = null;
+    _tomorrow = null;
     _error = null;
     notifyListeners();
   }

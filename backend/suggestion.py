@@ -51,9 +51,10 @@ for _key in SUBTYPES:
     if _slot:
         CATEGORY_GROUPS[_slot].add(normalize_category(_key))
 
-# Takım elbise "tek parça" yuvasındadır ama elbise gibi tek başına
-# giyilmez: altına gömlek benzeri bir üst eklenir, üstüne ikinci bir
-# ceket (blazer/ceket/hırka/yelek) eklenmez, terlikle önerilmez.
+# Takım elbise "tek parça" yuvasındadır ama elbise gibi giyilmez: içine
+# gömlek benzeri bir üst şarttır (dolapta yoksa takım elbise önerilmez),
+# üstüne ikinci bir ceket (blazer/ceket/hırka/yelek) eklenmez, terlikle
+# önerilmez.
 SUIT = normalize_category("takim elbise")
 SUIT_SHIRTS = {
     "gomlek", "bluz", "polo", "tshirt", "tisort", "uzunkollu", "kazak",
@@ -61,6 +62,12 @@ SUIT_SHIRTS = {
 }
 SUIT_EXCLUDED_OUTER = {"blazer", "ceket", "hirka", "yelek"}
 SUIT_EXCLUDED_SHOES = {"terlik"}
+
+WET_SHOES_REASON = "Islak havaya uygun kapalı ayakkabın yok"
+NO_SHOES_REASON = "Dolabında ayakkabı yok; ekleyince kombine katılır"
+DIRTY_SHOES_REASON = "Ayakkabıların temiz değil"
+NO_FITTING_SHOES_REASON = "Bu kombine uygun ayakkabın yok"
+NO_EVENT_SHOES_REASON = "Bu etkinliğe uygun ayakkabın yok"
 
 
 # Terlik/ev terliği dışarı çıkılan bir kombine ancak başka ayakkabı yoksa
@@ -109,6 +116,20 @@ def group_of(category: str, main_category: Optional[str] = None) -> Optional[str
 
 def group_of_item(item) -> Optional[str]:
     return group_of(item.category, getattr(item, "main_category", None))
+
+
+def shoes_of(clothes) -> list:
+    return [i for i in clothes if group_of_item(i) == "ayakkabi"]
+
+
+def _missing_shoes_reason(wardrobe, occasion_type: Optional[str]) -> str:
+    """Kombin neden ayakkabısız kaldı?"""
+    shoes = shoes_of(wardrobe)
+    if not shoes:
+        return NO_SHOES_REASON
+    if not any(s.is_wearable for s in shoes):
+        return DIRTY_SHOES_REASON
+    return NO_EVENT_SHOES_REASON if occasion_type else NO_FITTING_SHOES_REASON
 
 
 @dataclass
@@ -496,8 +517,15 @@ def suggest_outfits(
     prefs: Optional[OutfitPrefs] = None,
     disliked: Optional[set[frozenset[int]]] = None,
     liked: Optional[set[frozenset[int]]] = None,
+    wardrobe=None,
 ) -> list[Suggestion]:
     """Kombin önerileri.
+
+    include_shoes açıkken her kombine ayakkabı eklenir. Uygun ya da temiz
+    ayakkabı yoksa kombin ayakkabısız kurulur ve nedeni ilk sırada yazar.
+
+    wardrobe: dolabın tamamı. clothes önceden elenmiş bir liste ise (ör.
+    yalnız temizler) ayakkabının neden olmadığı buradan anlaşılır.
 
     disliked: kullanıcının "beğenmedim" dediği kombinlerin parça id
     kümeleri; aynısı bir daha önerilmez.
@@ -578,16 +606,28 @@ def suggest_outfits(
         )
 
     suggestions = []
+    # Islak havada yalnız açık ayakkabı varsa o eklenir, nedeninde söylenir.
     shoe_candidates = _shoe_pool(groups["ayakkabi"], weather)
+    unsuitable_shoes = not shoe_candidates and bool(groups["ayakkabi"])
+    if unsuitable_shoes:
+        shoe_candidates = groups["ayakkabi"]
+    if not shoe_candidates and season is not None:
+        # Mevsimine uygun ayakkabı yoksa ayakkabısız kalmak yerine diğerleri.
+        shoe_candidates = [
+            s for s in shoes_of(clothes)
+            if _is_candidate(s, None, occasion_type, excluded) and not prefs.dislikes(s)
+        ]
+        shoe_candidates = _shoe_pool(shoe_candidates, weather) or shoe_candidates
     for base in bases:
         outfit = list(base)
         outer_pool, shoe_pool = groups["dis"], shoe_candidates
         if len(base) == 1 and is_suit(base[0]):
             shirts = [u for u in groups["ust"] if normalize(u.category) in SUIT_SHIRTS]
-            if shirts:
-                outfit.append(_best_addition(
-                    outfit, shirts, profile_cache, occasion_type, weather
-                ))
+            if not shirts:
+                continue
+            outfit.append(_best_addition(
+                outfit, shirts, profile_cache, occasion_type, weather
+            ))
             outer_pool = [
                 d for d in outer_pool if normalize(d.category) not in SUIT_EXCLUDED_OUTER
             ]
@@ -719,6 +759,11 @@ def suggest_outfits(
         )
         if is_liked:
             reasons = ["Daha önce beğendiğin kombin", *reasons][:3]
+        if unsuitable_shoes and include_shoes:
+            reasons = [WET_SHOES_REASON, *reasons][:3]
+        if include_shoes and not shoe_pool:
+            missing = _missing_shoes_reason(wardrobe or clothes, occasion_type)
+            reasons = [missing, *reasons][:3]
         if prefs.hijab and not scarves:
             reasons = [NO_SCARF_REASON, *reasons][:3]
         suggestions.append(

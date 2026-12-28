@@ -7,7 +7,7 @@ hazırlık sinyali üretir ve Türkçe ipucu döner.
 import random
 from dataclasses import dataclass
 import os
-from datetime import datetime
+from datetime import date, datetime, timezone
 from typing import Optional
 from zoneinfo import ZoneInfo
 
@@ -16,6 +16,17 @@ from suggestion import suggest_outfits
 
 # Kullanıcıların saat dilimi: "yarın" ve "bugün" bu takvime göre hesaplanır.
 LOCAL_TZ = ZoneInfo(os.getenv("APP_TIMEZONE") or "Europe/Istanbul")
+
+
+def local_day(value: datetime) -> date:
+    """Anın kullanıcının takvimindeki günü (saat dilimi yoksa UTC sayılır).
+
+    Türkiye'de gece 01.00, UTC'de bir önceki gündür; gün UTC'ye göre
+    alınsaydı gece eklenen etkinlik bir gün önce görünürdü.
+    """
+    if value.tzinfo is None:
+        value = value.replace(tzinfo=timezone.utc)
+    return value.astimezone(LOCAL_TZ).date()
 
 
 def calendar_days(event_date: datetime, now: datetime) -> int:
@@ -88,6 +99,7 @@ def event_insights(
     now: datetime,
     saved_occasion_ids: Optional[set[int]] = None,
     window_days: int = WARNING_DAYS,
+    reserved_event_ids: Optional[set[int]] = None,
 ) -> list[EventInsight]:
     """Yaklaşan olaylar için hazırlık ipuçları üretir.
 
@@ -96,6 +108,7 @@ def event_insights(
       diğer türlerde zamanı hatırlatmak yeterli sayılır.
     """
     saved_occasion_ids = saved_occasion_ids or set()
+    reserved_event_ids = reserved_event_ids or set()
     clean = _clean(clothes)
     formal_ready: Optional[bool] = None   # gerekirse bir kez hesaplanır
 
@@ -116,6 +129,9 @@ def event_insights(
         if kind == "haftalik_plan":
             ready = True
             message = f"{event.title} {days_phrase(days)}: haftalık planındaki kombin hazır."
+        elif getattr(event, "id", 0) in reserved_event_ids:
+            ready = True
+            message = f"{event.title} {days_phrase(days)}: bu etkinlik için ayırdığın kombin hazır."
         elif has_linked_outfit:
             ready = True
             message = f"{event.title} {days_phrase(days)}: bu amaç için kaydedilmiş bir kombin var."

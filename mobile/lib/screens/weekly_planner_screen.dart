@@ -232,12 +232,16 @@ class _WeeklyPlannerScreenState extends State<WeeklyPlannerScreen> {
         _Stage.result => _bottomButton(
           icon: Icons.bookmark_added_outlined,
           label: _busy ? 'Ayrılıyor…' : 'Haftayı ayır',
-          onPressed: _busy || _replanning ? null : _reserve,
+          onPressed: _busy || _replanning || !_hasOutfit ? null : _reserve,
         ),
         _ => null,
       },
     );
   }
+
+  /// Ayrılacak en az bir kombin var mı?
+  bool get _hasOutfit =>
+      _plan?.days.any((d) => d.slots.any((s) => s.chosen != null)) ?? false;
 
   Widget _bottomButton({
     required IconData icon,
@@ -314,6 +318,7 @@ class _WeeklyPlannerScreenState extends State<WeeklyPlannerScreen> {
               : 'Senin tarzına göre hazırlandı (şehir seçersen hava da hesaba katılır)',
         ),
         const SizedBox(height: 12),
+        _ShortageCard(plan: plan),
         if (_replanning)
           const Padding(
             padding: EdgeInsets.only(bottom: 12),
@@ -579,6 +584,59 @@ class _PlanHeader extends StatelessWidget {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// Dolap haftaya yetmediğinde planın başında çıkan uyarı.
+class _ShortageCard extends StatelessWidget {
+  const _ShortageCard({required this.plan});
+
+  final WeeklyPlan plan;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = plan.shortages();
+    final lines = [
+      if (s.missing.isNotEmpty)
+        '${s.missing.join(', ')}: giyilebilecek kombin çıkmadı.',
+      if (s.laundry.isNotEmpty)
+        '${s.laundry.join(', ')}: önce çamaşır yıkaman gerekiyor.',
+      if (s.repeated.isNotEmpty)
+        '${s.repeated.join(', ')}: haftadaki bir kombin tekrar ediyor.',
+    ];
+    if (lines.isEmpty) return const SizedBox.shrink();
+    final style = TextStyle(color: context.colors.ink, height: 1.35);
+    return Container(
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: context.colors.warningSurface,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: context.colors.warning),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(Icons.warning_amber_rounded, color: context.colors.warning),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Kıyafetlerin bu haftaya yetmiyor',
+                  style: style.copyWith(fontWeight: FontWeight.w800),
+                ),
+                for (final line in lines) ...[
+                  const SizedBox(height: 4),
+                  Text(line, style: style),
+                ],
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -855,8 +913,12 @@ class _DayPlanCard extends StatelessWidget {
               const SizedBox(height: 8),
               if (slot.chosen == null)
                 Text(
-                  'Bu gün için uygun temiz kombin bulamadım',
-                  style: TextStyle(color: context.colors.slate),
+                  'Bu gün için giyilebilecek kombin çıkmadı. Dolabına uygun '
+                  'parça ekle ya da kirlileri yıka.',
+                  style: TextStyle(
+                    color: context.colors.warning,
+                    fontWeight: FontWeight.w700,
+                  ),
                 )
               else
                 _OptionView(option: slot.chosen!, items: items),

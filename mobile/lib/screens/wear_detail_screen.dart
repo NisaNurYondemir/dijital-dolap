@@ -89,7 +89,7 @@ class _WearDetailScreenState extends State<WearDetailScreen> {
   Future<void> _addPieces(WearEntry entry) async {
     final picked = await showWardrobePickerSheet(
       context,
-      excludeIds: {for (final c in entry.clothes) c.id},
+      current: entry.clothes,
     );
     if (picked == null || picked.isEmpty || !mounted) return;
     await _apply(

@@ -13,6 +13,12 @@ class OutfitCreate(BaseModel):
     occasion_ids: list[int] = []
     # İleri tarihli bir takvim etkinliği için ayırmak istenirse
     reserved_event_id: Optional[int] = None
+    # Boydan fotoğraftan kaydedilen kombin: kadraja girmeyen parça (ör.
+    # ayakkabı) eksik olabilir, tamlık denetlenmez.
+    from_photo: bool = False
+    # Uygulamanın önerdiği kombin: uygun ayakkabı bulunamadığı için
+    # ayakkabısız önerilmiş olabilir, ayakkabı aranmaz.
+    from_suggestion: bool = False
     name: Optional[str] = Field(None, max_length=60)
     description: Optional[str] = Field(None, max_length=300)
 
